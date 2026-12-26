@@ -92,3 +92,30 @@ test('disposed host bridge refuses a later reload request', async () => {
   assert.equal(fetchCalls, 0)
 })
 
+test('Ctrl+R and F5 yield cleanly when Prism is disabled, key repeats, or IME keyCode 229 fires', async () => {
+  const listeners = new Map()
+  const fakeWindow = {
+    addEventListener(type, fn) { listeners.set(type, fn) },
+    removeEventListener(type, fn) { if (listeners.get(type) === fn) listeners.delete(type) },
+  }
+  let enabled = false
+  let hostCalls = 0
+  const hotReload = { reloadHost: async () => { hostCalls += 1; return { ok: true, reloaded: true } } }
+  const cleanup = attachPageReloadLifecycle(fakeWindow, () => {}, { hotReload, isEnabled: () => enabled })
+
+  const fire = (overrides = {}) => {
+    const ev = { key: 'r', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, defaultPrevented: false, repeat: false, keyCode: 82, preventDefault() { this.prevented = true }, ...overrides }
+    listeners.get('keydown')(ev)
+    return ev
+  }
+
+  assert.equal(fire().prevented, undefined, 'disabled Prism must not intercept Ctrl+R')
+  enabled = true
+  assert.equal(fire({ repeat: true }).prevented, undefined, 'repeated Ctrl+R must not trigger hot reload')
+  assert.equal(fire({ keyCode: 229 }).prevented, undefined, 'IME keyCode 229 must not trigger hot reload')
+  assert.equal(hostCalls, 0)
+  assert.equal(fire().prevented, true, 'enabled Prism intercepts Ctrl+R')
+  assert.equal(hostCalls, 1)
+  cleanup()
+})
+

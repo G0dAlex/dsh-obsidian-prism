@@ -258,14 +258,19 @@ export function flattenModelSnapshot(snapshot) {
       const modelId = model.id ?? model.modelId ?? model.modelID ?? model.key
       if (!modelId) continue
       const efforts = Array.isArray(model.reasoning?.efforts)
-        ? model.reasoning.efforts.filter((e) => e && typeof e.id === 'string')
+        ? model.reasoning.efforts.map((e) => {
+          if (!e || e.id === undefined || e.id === null) return null
+          const id = normalizeModelIdentity(e.id)
+          return id ? { ...e, id } : null
+        }).filter(Boolean)
         : []
       const selected = Boolean(
         current && normalizeModelIdentity(currentProvider) === normalizeModelIdentity(groupId) && normalizeModelIdentity(currentModel) === normalizeModelIdentity(modelId)
       )
-      const defaultEffort = typeof model.reasoning?.defaultEffort === 'string'
-        ? model.reasoning.defaultEffort
-        : (efforts[0]?.id || null)
+      const normalizedDefaultEffort = model.reasoning?.defaultEffort !== undefined && model.reasoning?.defaultEffort !== null
+        ? normalizeModelIdentity(model.reasoning.defaultEffort)
+        : ''
+      const defaultEffort = normalizedDefaultEffort || efforts[0]?.id || null
       flat.push({
         providerId: String(groupId || ''),
         providerName: String(groupName || groupId || ''),

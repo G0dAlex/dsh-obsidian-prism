@@ -5,10 +5,18 @@ import {
   pickBookEquivalent,
   extractSessionMetrics,
   aggregateAllSessions,
+  sameSessionId,
   findNativeFooterStrip,
   parseComposerStatusFallback,
 } from '../src/client/features/session-telemetry.js'
 import { createWaterVialPhysics, mountPhysicalWaterVial } from '../src/client/features/vial-core.js'
+
+test('sameSessionId matches numeric DSH IDs with string aggregate keys', () => {
+  assert.equal(sameSessionId('42', 42), true)
+  assert.equal(sameSessionId(42, '42'), true)
+  assert.equal(sameSessionId('', 0), false)
+  assert.equal(sameSessionId(null, '42'), false)
+})
 
 test('formatCompactTokens and pickBookEquivalent format cleanly in zh-CN and en', () => {
   assert.equal(formatCompactTokens(640), '640')

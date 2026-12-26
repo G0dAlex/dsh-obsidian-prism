@@ -4,8 +4,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { attachSettingsRows } from '../src/client/settings-rows.js'
-import { attachModelPickerController } from '../src/client/features/model-picker.js'
-import { attachSessionTelemetryController, extractSessionMetrics } from '../src/client/features/session-telemetry.js'
+import { attachModelPickerController, flattenModelSnapshot } from '../src/client/features/model-picker.js'
+import { attachSessionTelemetryController, extractSessionMetrics, insertCompactIntoComposer } from '../src/client/features/session-telemetry.js'
+import { normalizeNonGitDiffResponse } from '../src/client/features/non-git-diff.js'
 import { analyzePluginConflicts } from '../src/client/features/conflict-guard.js'
 import { createOverviewCardController } from '../src/client/features/overview-card.js'
 import { evaluateContextGuard } from '../src/client/features/session-guards.js'
@@ -313,4 +314,39 @@ test('preview.109 hardening: custom contextGuardThreshold and batterySaver bound
   assert.equal(evaluateBatterySaving({ enabled: true, batterySaver: true, charging: true, level: 0.2 }), false)
   assert.equal(evaluateBatterySaving({ enabled: true, batterySaver: true, charging: false, level: Number.NaN }), true)
   assert.equal(evaluateBatterySaving({ enabled: true, batterySaver: false, charging: false, level: 0.1 }), false)
+})
+
+test('v1.0.9 audit fixes: hunk /dev/null body lines, empty defaultEffort fallback, and numeric sessionId stale check', async () => {
+  // 1. Removing a literal `-- /dev/null` line inside a hunk must not flip isNewFile to true
+  const diff = normalizeNonGitDiffResponse([
+    'diff --git a/a.txt b/a.txt',
+    '--- a/a.txt',
+    '+++ b/a.txt',
+    '@@ -1,2 +1,1 @@',
+    '--- /dev/null',
+    ' keep',
+  ].join('\n'))
+  assert.equal(diff.isNewFile, false)
+  assert.equal(diff.deletions, 1)
+
+  // 2. Empty string / empty object defaultEffort falls back to efforts[0].id
+  const flat = flattenModelSnapshot({
+    groups: [{
+      id: 'p1',
+      name: 'Provider',
+      models: [
+        { id: 'm1', name: 'M1', reasoning: { defaultEffort: '', efforts: [{ id: 1, name: 'Low' }] } },
+        { id: 'm2', name: 'M2', reasoning: { defaultEffort: {}, efforts: [{ id: 'high', name: 'High' }] } },
+      ],
+    }],
+  })
+  assert.equal(flat[0].defaultEffort, '1')
+  assert.equal(flat[1].defaultEffort, 'high')
+
+  // 3. insertCompactIntoComposer treats numeric 42 and string "42" as the same session (not stale)
+  const doc = { querySelectorAll: () => [], querySelector: () => null }
+  const res = await insertCompactIntoComposer(doc, null, '42', () => 42)
+  assert.notEqual(res, 'stale')
+  const staleRes = await insertCompactIntoComposer(doc, null, '42', () => 99)
+  assert.equal(staleRes, 'stale')
 })

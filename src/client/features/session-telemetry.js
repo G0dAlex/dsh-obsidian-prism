@@ -342,6 +342,15 @@ export function saveSessionStatsFilters(filters = {}, storage = (typeof globalTh
   return next
 }
 
+// DSH session bindings can expose numeric IDs while aggregate keys are always
+// strings (Object.keys). Compare the identity, not the transport type.
+export function sameSessionId(left, right) {
+  if (left === undefined || left === null || right === undefined || right === null) return false
+  const a = String(left).trim()
+  const b = String(right).trim()
+  return Boolean(a) && a === b
+}
+
 export function aggregateAllSessions(byId, rangeDays = 0, nowMs = Date.now(), filters = {}) {
   const rows = []
   const cutoff = rangeDays > 0 ? nowMs - rangeDays * 86400000 : 0
@@ -530,7 +539,7 @@ function saveVialMode(mode) {
 
 export async function insertCompactIntoComposer(doc, composerEl, sessionId, readSession) {
   const cmd = '/compact'
-  const stale = () => readSession && readSession() !== sessionId
+  const stale = () => Boolean(readSession && (readSession() !== sessionId && !sameSessionId(readSession(), sessionId)))
   if (stale()) return 'stale'
   try {
     const emptyComposer = () => {
@@ -1240,7 +1249,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
             const result = await insertCompactIntoComposer(doc, live.composer, sessionId, readSession)
             if (disposed || !compactBtn.isConnected) return
             compactBtn.disabled = false
-            if (result === 'stale' || readSession() !== sessionId) return
+            if (result === 'stale' || (readSession() !== sessionId && !sameSessionId(readSession(), sessionId))) return
             compactBtn.textContent = result === 'failed' ? t('annCopyFailed')
               : '✓ ' + t(result === 'inserted' ? 'pulseInserted' : 'pulseCopied')
             if (compactResetTimer) clearTimeout(compactResetTimer)
@@ -1704,7 +1713,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
                 const rowBtn = doc.createElement('button')
                 rowBtn.type = 'button'
                 rowBtn.className = 'op-pulse-sess-row'
-                rowBtn.setAttribute('data-current', item.id === sessionId ? '1' : '0')
+                rowBtn.setAttribute('data-current', sameSessionId(item.id, sessionId) ? '1' : '0')
 
                 const topLine = doc.createElement('div')
                 topLine.className = 'op-pulse-sess-top'

@@ -28,3 +28,8 @@ test('Session Outline keeps a visible fallback when color-mix is unavailable', (
   assert.match(css, /#op-prism-outline::after[\s\S]*?rgba\(102, 157, 246, \.12\)/i)
   assert.match(css, /#op-prism-outline\s*>\s*\.op-outline-search[\s\S]*?background:\s*rgba\(10, 14, 24, \.66\)/i)
 })
+
+test('Session Outline hover and search focus backgrounds override resting !important declarations', () => {
+  assert.match(css, /#op-prism-outline\s*>\s*\.op-outline-search:focus\s*\{[\s\S]*?background:[^;\n]+!important/i)
+  assert.match(css, /#op-prism-outline\s+\.op-outline-item:hover,\s*\r?\n#op-prism-outline\s+\.op-outline-item:focus-visible\s*\{[\s\S]*?background:[^;\n]+!important/i)
+})

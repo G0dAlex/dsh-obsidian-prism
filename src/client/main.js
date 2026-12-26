@@ -210,7 +210,10 @@ export function createClientPlugin(React, bundledCss, version) {
             mounted = false
           }
 
-          removePageReloadLifecycle = attachPageReloadLifecycle(window, dispose, { hotReload: hostHotReload })
+          removePageReloadLifecycle = attachPageReloadLifecycle(window, dispose, {
+            hotReload: hostHotReload,
+            isEnabled: () => Boolean(store.get().enabled),
+          })
 
           try {
             if (typeof window !== 'undefined') {

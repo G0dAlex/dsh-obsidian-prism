@@ -47,8 +47,8 @@ This project brings the visual identity, optical glass surfaces, WebGL2 physical
 - [x] Accept native model snapshot aliases for providers, selection, IDs, names and items (`preview.71`)
 - [x] 91 automated unit tests plus preview.69–71 DOM and characterization regression gates
 
-## Phase 7 — Native Preview Coverage, Hot Reload & v1.0.x Hardening (Done · `v1.0.8`)
+## Phase 7 — Native Preview Coverage, Hot Reload & v1.0.x Hardening (Done · `v1.0.9`)
 - [x] Extend Omni preview discovery to safe local text, image, media and PDF/document formats while preserving stock-first DSH ownership, 200 MiB guard, and sensitive-path/URL/traversal blocks.
 - [x] Context Vial optional quota windows, persisted model provider filter & grid toggle, resilient stream-fade fallback, Side Stage accessible annotations, and universal coexistence with 12+ DSH marketplace appearance plugins & `dsh-plugin-wallpaper-engine`.
-- [x] Page-refresh and `dsh-unlag` host hot-reload safety (`src/client/hot-reload.js`), plus smoked-glass Session Outline with Chromium fallbacks and host dialog override protection.
-- [x] Smooth Caret (`#dsh-prism-caret`) ancestor scroll-container clipping, zero duplicate factory-scope function hardening in flat-bundled `client.js`, and 100% zero-dependency `npm run verify` regression suite.
+- [x] Page-refresh and `dsh-unlag` host hot-reload safety (`src/client/hot-reload.js`, yielding when disabled), plus smoked-glass Session Outline with Chromium fallbacks, hover/focus parity, and host dialog override protection.
+- [x] Smooth Caret (`#dsh-prism-caret`) ancestor scroll-container clipping, hardened non-Git diff & numeric effort/session ID normalization, zero duplicate factory-scope function hardening in flat-bundled `client.js`, and 100% zero-dependency `npm run verify` regression suite.

@@ -247,6 +247,19 @@ test('flattenModelSnapshot extracts providers, models, selection and efforts', (
   assert.equal(flat[1].brand, 'claude')
 })
 
+test('flattenModelSnapshot normalizes numeric reasoning effort IDs', () => {
+  const flat = flattenModelSnapshot({
+    current: { provider: 7, model: 42, reasoningEffort: 2 },
+    groups: [{ id: 7, models: [{ id: 42, reasoning: {
+      defaultEffort: 2,
+      efforts: [{ id: 1, name: 'Low' }, { id: 2, name: 'High' }],
+    } }] }],
+  })
+  assert.equal(flat[0].selected, true)
+  assert.deepEqual(flat[0].efforts.map(e => e.id), ['1', '2'])
+  assert.equal(flat[0].defaultEffort, '2')
+})
+
 test('createSessionModelPickerBridge enhances open menu, selects model/effort, and restores losslessly', async () => {
   const doc = createMockDoc()
   const composer = doc.createElement('div')

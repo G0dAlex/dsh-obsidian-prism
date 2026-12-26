@@ -40,6 +40,13 @@ test('payload extraction accepts the host bridge metadata fallback', () => {
   assert.equal(payload.fileName, 'bridge.ts')
 })
 
+test('payload extraction does not coerce null or blank bridge step metadata to zero', () => {
+  const nullBridge = { readStepMeta: () => ({ cascadeId: 'null-step', stepIndex: null, uri: 'C:/work/null.ts' }) }
+  const blankBridge = { readStepMeta: () => ({ cascadeId: 'blank-step', stepIndex: '  ', uri: 'C:/work/blank.ts' }) }
+  assert.equal(extractNonGitDiffPayload(node(), node(), { __dshHostLsBridge: nullBridge }).stepIndex, null)
+  assert.equal(extractNonGitDiffPayload(node(), node(), { __dshHostLsBridge: blankBridge }).stepIndex, null)
+})
+
 test('unified response is normalized without exposing raw HTML', () => {
   const result = normalizeNonGitDiffResponse({ diff: '--- a/app.js\n+++ b/app.js\n@@ -1 +1 @@\n-old\n+new' })
   assert.equal(result.additions, 1)
@@ -62,6 +69,63 @@ test('new-file responses and structured lines preserve bounded state', () => {
   assert.equal(result.isNewFile, true)
   assert.equal(result.lines[0].text, '<b>safe text</b>')
   assert.equal(result.lines.length, 1)
+})
+
+test('structured diff lines reject blank and negative line numbers', () => {
+  const result = normalizeNonGitDiffResponse({ lines: [
+    { kind: 'context', text: 'blank', oldLine: '', newLine: '  ' },
+    { kind: 'add', text: 'negative', oldLine: -1, newLine: '-2' },
+  ] })
+  assert.equal(result.lines[0].oldLine, null)
+  assert.equal(result.lines[0].newLine, null)
+  assert.equal(result.lines[1].oldLine, null)
+  assert.equal(result.lines[1].newLine, null)
+})
+
+test('diff statistics fall back to rendered lines for empty or negative host counts', () => {
+  const result = normalizeNonGitDiffResponse({
+    lines: [
+      { kind: 'add', text: 'added' },
+      { kind: 'del', text: 'removed' },
+      { kind: 'context', text: 'same' },
+    ],
+    additions: null,
+    deletions: '  ',
+    totalLines: -1,
+  })
+  assert.equal(result.additions, 1)
+  assert.equal(result.deletions, 1)
+  assert.equal(result.totalLines, 3)
+})
+
+test('unified Diff no-newline markers stay metadata instead of becoming code lines', () => {
+  const result = normalizeNonGitDiffResponse({ diff: '--- a/app.js\n+++ b/app.js\n@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file' })
+  assert.deepEqual(result.lines.map(line => line.kind), ['meta', 'meta', 'meta', 'del', 'meta', 'add', 'meta'])
+  assert.equal(result.lines[4].text, '\\ No newline at end of file')
+})
+
+test('unified Diff hunk lines beginning with triple signs remain additions/deletions', () => {
+  const result = normalizeNonGitDiffResponse({ diff: '--- a/app.js\n+++ b/app.js\n@@ -1 +1 @@\n--- old\n+++ new' })
+  assert.deepEqual(result.lines.map(line => line.kind), ['meta', 'meta', 'meta', 'del', 'add'])
+  assert.equal(result.lines[3].text, '-- old')
+  assert.equal(result.lines[4].text, '++ new')
+})
+
+test('unified Diff trailing newline does not add a phantom context row', () => {
+  const result = normalizeNonGitDiffResponse({ diff: '--- a/app.js\n+++ b/app.js\n@@ -1 +1 @@\n-old\n+new\n' })
+  assert.deepEqual(result.lines.map(line => line.kind), ['meta', 'meta', 'meta', 'del', 'add'])
+  assert.equal(result.totalLines, 5)
+})
+
+test('binary unified Diff markers remain metadata instead of rendered context', () => {
+  const result = normalizeNonGitDiffResponse({ diff: 'diff --git a/image.png b/image.png\nindex 123..456 100644\nBinary files a/image.png and b/image.png differ' })
+  assert.deepEqual(result.lines.map(line => line.kind), ['meta', 'meta', 'meta'])
+  assert.equal(result.totalLines, 3)
+})
+
+test('git binary patch payload remains metadata until the next file block', () => {
+  const result = normalizeNonGitDiffResponse({ diff: 'diff --git a/image.png b/image.png\nindex 123..456 100644\nGIT binary patch\nliteral 12\nQmFzZTY=\ndiff --git a/app.js b/app.js\n@@ -1 +1 @@\n-old\n+new' })
+  assert.deepEqual(result.lines.map(line => line.kind), ['meta', 'meta', 'meta', 'meta', 'meta', 'meta', 'meta', 'del', 'add'])
 })
 
 test('provider discovery is passive and prefers host service methods', () => {

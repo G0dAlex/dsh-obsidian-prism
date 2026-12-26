@@ -2,6 +2,12 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.0.9] - 2026-12-27 (Defensive diff/identity fixes & audit hardening)
+
+- **Non-Git Diff Parser (`src/client/features/non-git-diff.js`)**: Reject empty/invalid `stepIndex`, structured line numbers, and diff statistic counts instead of coercing `null`/`''` to `0`; preserve unified diff metadata markers (`diff `, `index `, `\ No newline at end of file`, `Binary files `, `GIT binary patch`), ignore trailing split newline artifacts, guard `isNewFile` against hunk body lines, and deduplicate integer validation helpers.
+- **Model Picker & Telemetry Identity (`model-picker.js`, `session-telemetry.js`)**: Normalize numeric reasoning effort IDs with clean fallback when `defaultEffort` is empty, and apply `sameSessionId` consistently across session list highlighting and `/compact` stale-session checks.
+- **Session Outline & Hot Reload Audit Fixes (`context-annotations.css`, `hot-reload.js`, `main.js`)**: Restore visible hover/focus highlight on Session Outline rows and search input over resting `!important` glass rules; make `Ctrl+R` / `F5` hot-reload interception yield cleanly when Prism is disabled, repeating, or composing (`keyCode === 229`).
+
 ## [1.0.8] - 2026-12-25 (Smooth caret scroll clipping, flat-bundle hardening & zero-dep test suite)
 
 - **Smooth Caret (`#dsh-prism-caret`)**: Intersect caret bounds with all scrolling/clipping ancestor containers (`overflow` / `contain`) and the viewport in `src/client/features/smooth-caret.js` so the fixed-position caret never floats outside a scrollable Lexical composer or `<textarea>` when long text is scrolled out of view; trim partial-edge height cleanly and watch the nearest clipping ancestor via `ResizeObserver`.

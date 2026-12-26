@@ -51,6 +51,27 @@ function numberAttr(node, names) {
   return Number.isSafeInteger(number) && number >= 0 ? number : null
 }
 
+// Host bridge metadata is not DOM text: Number(null) and Number('') both
+// produce 0, which can silently redirect a diff request to the first step.
+// Accept only an actual non-negative integer or a non-empty decimal string.
+function safeNonNegativeInt(value) {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null
+  }
+  if (typeof value !== 'string' || !/^\d+$/.test(value.trim())) return null
+  const number = Number(value.trim())
+  return Number.isSafeInteger(number) ? number : null
+}
+
+function safeStatCount(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 ? Math.trunc(value) : null
+  }
+  if (typeof value !== 'string' || !/^\d+(?:\.\d+)?$/.test(value.trim())) return null
+  const number = Number(value.trim())
+  return Number.isFinite(number) ? Math.trunc(number) : null
+}
+
 export function isSensitiveDiffPath(raw) {
   let value = ngdStr(raw)
   if (!value) return false
@@ -83,7 +104,8 @@ export function extractNonGitDiffPayload(badge, row, win = globalThis) {
       const meta = bridge.readStepMeta(badge) || bridge.readStepMeta(row)
       if (meta && typeof meta === 'object') {
         cascadeId = ngdStr(meta.cascadeId || meta.conversationId)
-        if (Number.isSafeInteger(Number(meta.stepIndex)) && Number(meta.stepIndex) >= 0) stepIndex = Number(meta.stepIndex)
+        const metaStepIndex = safeNonNegativeInt(meta.stepIndex)
+        if (metaStepIndex !== null) stepIndex = metaStepIndex
         uri = ngdStr(meta.uri || meta.filePath || meta.path)
         workspaceRoot = ngdStr(meta.workspaceRoot || meta.cwd)
         sessionId = ngdStr(meta.sessionId || meta.conversationId)
@@ -112,27 +134,45 @@ function lineObject(value) {
   const kind = rawKind === 'add' || rawKind === '+' || rawKind === 'addition' ? 'add'
     : rawKind === 'del' || rawKind === '-' || rawKind === 'deletion' || rawKind === 'remove' ? 'del'
       : rawKind === 'meta' || rawKind === 'hunk' || rawKind === '@@' ? 'meta' : 'context'
-  const oldLine = Number.isSafeInteger(Number(value.oldLine ?? value.oldLineNumber)) ? Number(value.oldLine ?? value.oldLineNumber) : null
-  const newLine = Number.isSafeInteger(Number(value.newLine ?? value.newLineNumber ?? value.lineNumber)) ? Number(value.newLine ?? value.newLineNumber ?? value.lineNumber) : null
+  const oldLine = safeNonNegativeInt(value.oldLine ?? value.oldLineNumber)
+  const newLine = safeNonNegativeInt(value.newLine ?? value.newLineNumber ?? value.lineNumber)
   return { kind, text: text.slice(0, MAX_LINE_CHARS), oldLine, newLine }
 }
 
 function parseUnified(text) {
   const source = String(text).slice(0, MAX_BYTES)
-  const lines = source.split(/\r?\n/).slice(0, MAX_LINES)
+  const lines = source.split(/\r?\n/)
+  if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
+  lines.splice(MAX_LINES)
   let isNewFile = false
   let oldLine = null
   let newLine = null
+  let inHunk = false
+  let inBinaryPatch = false
   const result = []
   for (const line of lines) {
-    if (line === '--- /dev/null' || line.startsWith('--- /dev/null\t')) isNewFile = true
-    if (line === '+++ /dev/null' || line.startsWith('+++ /dev/null\t')) isNewFile = false
+    if (!inHunk && !inBinaryPatch) {
+      if (line === '--- /dev/null' || line.startsWith('--- /dev/null\t')) isNewFile = true
+      if (line === '+++ /dev/null' || line.startsWith('+++ /dev/null\t')) isNewFile = false
+    }
     const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line)
     if (hunk) {
+      inHunk = true
+      inBinaryPatch = false
       oldLine = Number(hunk[1]); newLine = Number(hunk[3])
       result.push({ kind: 'meta', text: line.slice(0, MAX_LINE_CHARS), oldLine: null, newLine: null })
-    } else if (line.startsWith('+++ ') || line.startsWith('--- ') || line.startsWith('diff ') || line.startsWith('index ')) {
+    } else if (line.startsWith('diff ')) {
+      inHunk = false
+      inBinaryPatch = false
       result.push({ kind: 'meta', text: line.slice(0, MAX_LINE_CHARS), oldLine: null, newLine: null })
+    } else if (!inHunk && (line.startsWith('+++ ') || line.startsWith('--- ') || line.startsWith('index ')
+      || line.startsWith('Binary files ') || line === 'GIT binary patch')) {
+      inBinaryPatch = line === 'GIT binary patch'
+      result.push({ kind: 'meta', text: line.slice(0, MAX_LINE_CHARS), oldLine: null, newLine: null })
+    } else if (inBinaryPatch) {
+      result.push({ kind: 'meta', text: line.slice(0, MAX_LINE_CHARS), oldLine: null, newLine: null })
+    } else if (line === '\\ No newline at end of file') {
+      result.push({ kind: 'meta', text: line, oldLine: null, newLine: null })
     } else if (line.startsWith('+')) {
       result.push({ kind: 'add', text: line.slice(1, MAX_LINE_CHARS + 1), oldLine: null, newLine })
       if (newLine !== null) newLine++
@@ -187,14 +227,17 @@ export function normalizeNonGitDiffResponse(raw) {
     lines = source.slice(0, MAX_LINES).map(lineObject).filter(Boolean)
   }
   if (!lines.length) return null
-  const additions = Number.isFinite(Number(payload?.additions)) ? Number(payload.additions) : lines.filter(line => line.kind === 'add').length
-  const deletions = Number.isFinite(Number(payload?.deletions)) ? Number(payload.deletions) : lines.filter(line => line.kind === 'del').length
+  const reportedAdditions = safeStatCount(payload?.additions)
+  const reportedDeletions = safeStatCount(payload?.deletions)
+  const reportedTotalLines = safeStatCount(payload?.totalLines)
+  const additions = reportedAdditions ?? lines.filter(line => line.kind === 'add').length
+  const deletions = reportedDeletions ?? lines.filter(line => line.kind === 'del').length
   return {
     lines,
     additions: Math.max(0, Math.trunc(additions)),
     deletions: Math.max(0, Math.trunc(deletions)),
     isNewFile: Boolean(isNewFile || (additions > 0 && deletions === 0)),
-    totalLines: Number.isFinite(Number(payload?.totalLines)) ? Number(payload.totalLines) : lines.length,
+    totalLines: reportedTotalLines ?? lines.length,
     truncated: lines.length >= MAX_LINES || String(text).length > MAX_BYTES,
     fileName: ngdStr(payload?.fileName),
     mode: ngdStr(payload?.mode) || 'ls-step-diff',

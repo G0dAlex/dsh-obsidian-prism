@@ -122,7 +122,7 @@ export function createHostHotReloadBridge({
 }
 
 /** Attach a non-cancelable page lifecycle hook and return its cleanup. */
-export function attachPageReloadLifecycle(windowLike, dispose, { hotReload = null, locationLike = defaultLocation() } = {}) {
+export function attachPageReloadLifecycle(windowLike, dispose, { hotReload = null, locationLike = defaultLocation(), isEnabled = null } = {}) {
   if (!windowLike || typeof windowLike.addEventListener !== 'function' || typeof dispose !== 'function') {
     return () => {}
   }
@@ -130,7 +130,8 @@ export function attachPageReloadLifecycle(windowLike, dispose, { hotReload = nul
     try { dispose() } catch { /* teardown is best-effort during navigation */ }
   }
   const onRefreshGesture = (event) => {
-    if (!hotReload || event?.defaultPrevented || event?.isComposing) return
+    if (!hotReload || event?.defaultPrevented || event?.repeat || event?.isComposing || event?.keyCode === 229) return
+    if (typeof isEnabled === 'function' && !isEnabled()) return
     const key = String(event?.key || '').toLowerCase()
     const ctrlRefresh = key === 'r' && (event?.ctrlKey || event?.metaKey)
       && !event?.altKey && !event?.shiftKey
