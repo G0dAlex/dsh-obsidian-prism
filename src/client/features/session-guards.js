@@ -437,7 +437,21 @@ export function createSessionGuardsController(store, ctx) {
   document.addEventListener('keydown', onKeyDown, true)
   document.addEventListener('click', onClick, true)
 
-  const unsubs = [store.subscribe(() => syncAll())]
+  const syncPollTimer = () => {
+    const cfg = store.get()
+    const needsPoll = !disposed && Boolean(cfg.enabled && (cfg.draftGuard || cfg.contextGuard))
+    if (!needsPoll) {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+      return
+    }
+    if (!pollTimer) {
+      pollTimer = setInterval(() => {
+        if (!document.hidden) syncAll()
+      }, 1500)
+    }
+  }
+
+  const unsubs = [store.subscribe(() => { syncPollTimer(); syncAll() })]
   try {
     const sessSvc = getService('sessions')
     if (typeof sessSvc?.list?.subscribe === 'function') {
@@ -451,10 +465,7 @@ export function createSessionGuardsController(store, ctx) {
     }
   } catch { /* ignore */ }
 
-  pollTimer = setInterval(() => {
-    if (!document.hidden) syncAll()
-  }, 1500)
-
+  syncPollTimer()
   syncAll()
 
   return {

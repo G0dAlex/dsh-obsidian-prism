@@ -24,7 +24,7 @@
  *   - 100% fail-open via non-blocking Cordis `ctx.inject(['slots', 'sessions'], ...)`
  */
 import { createTranslator } from '../../shared/i18n.js'
-import { estimateDshContextTokens } from './liquid-vial.js'
+import { estimateDshContextTokens } from './context-estimator.js'
 import { mountPhysicalWaterVial } from './vial-core.js'
 import { findPrismComposer, prismComposerHasCaret } from './composer-target.js'
 import { prismSessionId } from './reading-nav.js'

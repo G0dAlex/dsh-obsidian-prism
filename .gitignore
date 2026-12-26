@@ -4,3 +4,6 @@ Thumbs.db
 *.log
 *.tgz
 coverage/
+*-transaction/
+install-preview*/
+*-latest.stdout.txt

@@ -2,6 +2,12 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.0.10] - 2026-12-27 (CSS token parity, on-demand DOM observers & bundle trim)
+
+- **CSS Token & Light-Theme Parity (`tokens.css`, `workbench.css`)**: Bridged all 15 previously undefined `--op-*` aliases (`--op-radius-sm/md/lg`, `--op-font-sans`, `--op-font-mono`, `--op-code-font`, `--op-surface`, `--op-text`, `--op-muted`, `--op-line`, `--op-iris/amber/cobalt`, light/dark `--op-diff-add/del`) so corner scales, body/code fonts, and light themes (`Daylight Crystal` / `Warm Alabaster Light`) apply consistently to Model Picker, Overview Card, Telemetry HUD, Inline Diff, Side Stage, Prompt Hints, and Theme Gallery; added `prefers-reduced-motion` guard for `op-codex-flow-pulse` and `corner-shape: round !important;` on `.op-side-stage-annotation-count`.
+- **On-Demand Observers & Timers (`side-panel-vtabs.js`, `prompt-hints.js`, `codex-flow.js`, `non-git-diff.js`, `omni-preview.js`, `side-stage.js`, `session-guards.js`)**: Controllers now connect `document.body` `MutationObserver` and polling intervals only when enabled and active, immediately disconnecting when turned off (zero idle/disabled overhead during AI streaming); `side-panel-vtabs` and `codex-flow` update attributes incrementally without teardown thrash, and `non-git-diff` skips DOM queries when no host diff bridge exists.
+- **Bundle & Repo Hygiene (`context-estimator.js`, `scripts/build.mjs`, `.gitignore`)**: Extracted the 25-line `estimateDshContextTokens` helper so the unused legacy `createLiquidVialController` (~13 KB) is no longer bundled into `client.js`; hardened `.gitignore` against `*-transaction/`, `install-preview*/`, and `*-latest.stdout.txt`.
+
 ## [1.0.9] - 2026-12-27 (Defensive diff/identity fixes & audit hardening)
 
 - **Non-Git Diff Parser (`src/client/features/non-git-diff.js`)**: Reject empty/invalid `stepIndex`, structured line numbers, and diff statistic counts instead of coercing `null`/`''` to `0`; preserve unified diff metadata markers (`diff `, `index `, `\ No newline at end of file`, `Binary files `, `GIT binary patch`), ignore trailing split newline artifacts, guard `isNewFile` against hunk body lines, and deduplicate integer validation helpers.

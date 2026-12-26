@@ -41,8 +41,39 @@ export function createCodexFlowController(store, options = {}) {
   let destroyed = false
   let timer = null
   let observer = null
+  let observing = false
   let count = 0
   const owned = new Set()
+  const isActive = () => store?.get?.().codexFlow !== false && store?.get?.().enabled !== false
+  const stopObserving = () => {
+    if (timer !== null) { clearTimeout(timer); timer = null }
+    if (observer && observing) {
+      try { observer.disconnect() } catch { /* ignore */ }
+      observing = false
+    }
+  }
+  const startObserving = () => {
+    if (destroyed || observing || typeof MutationObserver !== 'function') return
+    const target = doc.body || doc.documentElement
+    if (!target) return
+    try {
+      if (!observer) {
+        observer = new MutationObserver(records => {
+          if (destroyed) return
+          for (const record of records) {
+            if (record.type === 'attributes' || record.addedNodes.length || record.removedNodes.length) { schedule(); break }
+          }
+        })
+      }
+      observer.observe(target, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['data-status', 'data-state', 'data-step-status', 'data-turn-status', 'data-process-status', 'aria-busy', 'data-streaming', 'data-chat-running'],
+      })
+      observing = true
+    } catch { observer = null; observing = false }
+  }
 
   const cleanup = () => {
     for (const node of owned) {
@@ -58,7 +89,8 @@ export function createCodexFlowController(store, options = {}) {
 
   const scan = () => {
     if (destroyed) return 0
-    if (store?.get?.().codexFlow === false || store?.get?.().enabled === false) { cleanup(); return 0 }
+    if (!isActive()) { stopObserving(); cleanup(); return 0 }
+    startObserving()
     let nodes = []
     try { nodes = [...doc.querySelectorAll(FLOW_SELECTOR)] } catch { return 0 }
     const seen = new Set(nodes)
@@ -71,41 +103,37 @@ export function createCodexFlowController(store, options = {}) {
         if (parent.matches?.(FLOW_SELECTOR)) depth++
         parent = parent.parentElement
       }
-      node.setAttribute(OWN_ATTR, '1')
-      node.setAttribute(STATE_ATTR, state)
-      node.setAttribute(DEPTH_ATTR, String(depth))
+      const depthStr = String(depth)
+      if (node.getAttribute?.(OWN_ATTR) !== '1') node.setAttribute(OWN_ATTR, '1')
+      if (node.getAttribute?.(STATE_ATTR) !== state) node.setAttribute(STATE_ATTR, state)
+      if (node.getAttribute?.(DEPTH_ATTR) !== depthStr) node.setAttribute(DEPTH_ATTR, depthStr)
       owned.add(node)
     }
     count = nodes.length
     return count
   }
-  const schedule = () => { if (timer === null) timer = setTimeout(() => { timer = null; scan() }, 100) }
-  try {
-    observer = new MutationObserver(records => {
-      if (destroyed) return
-      for (const record of records) {
-        if (record.type === 'attributes' || record.addedNodes.length || record.removedNodes.length) { schedule(); break }
-      }
-    })
-    observer.observe(doc.body || doc.documentElement, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['data-status', 'data-state', 'data-step-status', 'data-turn-status', 'data-process-status', 'aria-busy', 'data-streaming', 'data-chat-running'],
-    })
-  } catch { observer = null }
-  const unsub = store?.subscribe?.(() => schedule())
-  schedule()
+  const schedule = () => {
+    if (destroyed || !isActive()) { stopObserving(); cleanup(); return }
+    if (timer === null) timer = setTimeout(() => { timer = null; scan() }, 100)
+  }
+  const syncMode = () => {
+    if (destroyed) return
+    if (!isActive()) { stopObserving(); cleanup(); return }
+    startObserving()
+    schedule()
+  }
+  const unsub = store?.subscribe?.(syncMode)
+  syncMode()
   return {
     scan,
     dispose() {
       if (destroyed) return
       destroyed = true
-      if (timer !== null) clearTimeout(timer)
-      try { observer?.disconnect() } catch { /* ignore */ }
+      stopObserving()
+      observer = null
       try { unsub?.() } catch { /* ignore */ }
       cleanup()
     },
-    getDebugState: () => ({ destroyed, count }),
+    getDebugState: () => ({ destroyed, observing, count }),
   }
 }

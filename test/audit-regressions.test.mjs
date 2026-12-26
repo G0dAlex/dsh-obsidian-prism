@@ -11,6 +11,12 @@ import { analyzePluginConflicts } from '../src/client/features/conflict-guard.js
 import { createOverviewCardController } from '../src/client/features/overview-card.js'
 import { evaluateContextGuard } from '../src/client/features/session-guards.js'
 import { evaluateBatterySaving } from '../src/client/features/ux-enhancements.js'
+import { createSidePanelVtabsController } from '../src/client/features/side-panel-vtabs.js'
+import { createPromptHintsController } from '../src/client/features/prompt-hints.js'
+import { createCodexFlowController } from '../src/client/features/codex-flow.js'
+import { createSideStageController } from '../src/client/features/side-stage.js'
+import { createNonGitDiffController } from '../src/client/features/non-git-diff.js'
+import { createOmniPreviewController } from '../src/client/features/omni-preview.js'
 import { DEFAULT_CONFIG } from '../src/shared/config-schema.js'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
@@ -349,4 +355,81 @@ test('v1.0.9 audit fixes: hunk /dev/null body lines, empty defaultEffort fallbac
   assert.notEqual(res, 'stale')
   const staleRes = await insertCompactIntoComposer(doc, null, '42', () => 99)
   assert.equal(staleRes, 'stale')
+})
+
+test('v1.0.10 CSS token contract: zero undefined --op-* custom properties across all stylesheets', () => {
+  const stylesDir = path.join(ROOT, 'src/client/styles')
+  const cssFiles = fs.readdirSync(stylesDir).filter((f) => f.endsWith('.css'))
+  const defined = new Set()
+  const used = new Map()
+  for (const file of cssFiles) {
+    const txt = fs.readFileSync(path.join(stylesDir, file), 'utf8')
+    for (const m of txt.matchAll(/(--op-[a-z0-9-]+)\s*:/g)) defined.add(m[1])
+    for (const m of txt.matchAll(/var\(\s*(--op-[a-z0-9-]+)/g)) {
+      if (!used.has(m[1])) used.set(m[1], new Set())
+      used.get(m[1]).add(file)
+    }
+  }
+  for (const rel of [
+    'src/client/state.js',
+    'src/client/studio-panel.js',
+    'src/client/features/wallpaper.js',
+    'src/client/features/overview-card.js',
+    'src/client/features/session-telemetry.js',
+    'src/client/features/theme-gallery.js',
+    'src/client/features/model-picker.js',
+  ]) {
+    const txt = fs.readFileSync(path.join(ROOT, rel), 'utf8')
+    for (const m of txt.matchAll(/(--op-[a-z0-9-]+)\s*(?:['"]|:)/g)) defined.add(m[1])
+  }
+  const missing = [...used.entries()]
+    .filter(([token]) => !defined.has(token))
+    .map(([token, files]) => `${token} (${[...files].join(', ')})`)
+  assert.deepEqual(missing, [], `Undefined --op-* CSS variables found: ${missing.join('; ')}`)
+})
+
+test('v1.0.10 performance: DOM observer controllers stay disconnected when disabled and toggle cleanly on demand', () => {
+  const prevMO = globalThis.MutationObserver
+  let activeObservers = 0
+  let observeCalls = 0
+  let disconnectCalls = 0
+  globalThis.MutationObserver = class FakeMO {
+    constructor(cb) { this.cb = cb; this.connected = false }
+    observe() { if (!this.connected) { this.connected = true; activeObservers += 1; observeCalls += 1 } }
+    disconnect() { if (this.connected) { this.connected = false; activeObservers -= 1; disconnectCalls += 1 } }
+  }
+  const fakeDoc = {
+    body: { nodeType: 1 },
+    documentElement: { nodeType: 1 },
+    querySelectorAll: () => [],
+    createElement: () => ({ setAttribute() {}, removeAttribute() {}, appendChild() {}, append() {}, addEventListener() {}, remove() {} }),
+  }
+  try {
+    // With default config: sidePanelVtabs & promptHints are OFF -> must NOT attach any observer!
+    const store = makeMockStore({ enabled: true, sidePanelVtabs: false, promptHints: false })
+    const vtabs = createSidePanelVtabsController(store, { document: fakeDoc })
+    const hints = createPromptHintsController(store, { document: fakeDoc })
+    assert.equal(activeObservers, 0, 'Default-off controllers must not attach document.body MutationObservers')
+    assert.equal(vtabs.getDebugState().observing, false)
+    assert.equal(hints.getDebugState().observing, false)
+
+    // Turning them on attaches observers; disabling master switch disconnects all 6 cleanly
+    const flow = createCodexFlowController(store, { document: fakeDoc })
+    const stage = createSideStageController(store, { document: fakeDoc })
+    const diff = createNonGitDiffController({}, store, { document: fakeDoc, window: {} })
+    const omni = createOmniPreviewController({}, store, { document: fakeDoc, window: {} })
+    assert.equal(activeObservers, 4)
+
+    store.update({ sidePanelVtabs: true, promptHints: true })
+    assert.equal(activeObservers, 6)
+
+    store.update({ enabled: false })
+    assert.equal(activeObservers, 0, 'Disabling Prism must disconnect every feature MutationObserver')
+    assert.ok(observeCalls >= 6 && disconnectCalls >= 6)
+
+    for (const c of [vtabs, hints, flow, stage, diff, omni]) c.dispose()
+    assert.equal(activeObservers, 0)
+  } finally {
+    globalThis.MutationObserver = prevMO
+  }
 })

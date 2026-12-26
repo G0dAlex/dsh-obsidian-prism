@@ -153,28 +153,53 @@ export function createSideStageController(store, options = {}) {
     ownedButtons.clear()
     try { for (const dialog of doc.querySelectorAll(`[${SIDE_STAGE_DIALOG}="1"]`)) dialog.remove() } catch { /* ignore */ }
   }
+  let observing = false
+  const isActive = () => store?.get?.().sideStage !== false && store?.get?.().enabled !== false
+  const stopObserving = () => {
+    if (timer !== null) { clearTimeout(timer); timer = null }
+    if (observer && observing) {
+      try { observer.disconnect() } catch { /* ignore */ }
+      observing = false
+    }
+  }
+  const startObserving = () => {
+    if (destroyed || observing || typeof MutationObserver !== 'function') return
+    const target = doc.body || doc.documentElement
+    if (!target) return
+    try {
+      if (!observer) observer = new MutationObserver(schedule)
+      observer.observe(target, { childList: true, subtree: true })
+      observing = true
+    } catch { observer = null; observing = false }
+  }
   const scan = () => {
     if (destroyed) return
-    if (store?.get?.().sideStage === false || store?.get?.().enabled === false) { cleanup(); return }
+    if (!isActive()) { stopObserving(); cleanup(); return }
+    startObserving()
     try { for (const panel of doc.querySelectorAll('[data-dsh-prism-inline-diff-panel="1"]')) attach(panel) } catch { /* host DOM may be transient */ }
   }
-  const schedule = () => { if (timer === null) timer = setTimeout(() => { timer = null; scan() }, 120) }
-  try {
-    observer = new MutationObserver(schedule)
-    observer.observe(doc.body || doc.documentElement, { childList: true, subtree: true })
-  } catch { observer = null }
-  const unsub = store?.subscribe?.(() => schedule())
-  schedule()
+  const schedule = () => {
+    if (destroyed || !isActive()) { stopObserving(); cleanup(); return }
+    if (timer === null) timer = setTimeout(() => { timer = null; scan() }, 120)
+  }
+  const syncMode = () => {
+    if (destroyed) return
+    if (!isActive()) { stopObserving(); cleanup(); return }
+    startObserving()
+    schedule()
+  }
+  const unsub = store?.subscribe?.(syncMode)
+  syncMode()
   return {
     scan,
     dispose() {
       if (destroyed) return
       destroyed = true
-      if (timer !== null) clearTimeout(timer)
-      try { observer?.disconnect() } catch { /* ignore */ }
+      stopObserving()
+      observer = null
       try { unsub?.() } catch { /* ignore */ }
       cleanup()
     },
-    getDebugState: () => ({ destroyed, buttons: doc.querySelectorAll?.(`[${SIDE_STAGE_BUTTON}="1"]`).length || 0, dialogs: doc.querySelectorAll?.(`[${SIDE_STAGE_DIALOG}="1"]`).length || 0 }),
+    getDebugState: () => ({ destroyed, observing, buttons: doc.querySelectorAll?.(`[${SIDE_STAGE_BUTTON}="1"]`).length || 0, dialogs: doc.querySelectorAll?.(`[${SIDE_STAGE_DIALOG}="1"]`).length || 0 }),
   }
 }

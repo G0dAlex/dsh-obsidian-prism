@@ -33,6 +33,36 @@ html[data-dsh-prism="on"] {
   /* Typography defaults (inherit host unless explicitly selected) */
   --op-font-sans-default: 'Inter', 'Segoe UI Variable', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei UI', system-ui, sans-serif;
   --op-font-mono-default: 'Cascadia Code', 'JetBrains Mono', Consolas, ui-monospace, monospace;
+  --op-font-sans: var(--op-font-sans-default);
+  --op-font-mono: var(--op-font-mono-default);
+  --op-code-font: var(--op-font-mono);
+
+  /* Semantic geometry & spectrum aliases consumed by overlays and panels */
+  --op-radius-sm: var(--op-r-sm);
+  --op-radius-md: var(--op-r-md);
+  --op-radius-lg: var(--op-r-lg);
+  --op-iris: var(--op-prism-iris);
+  --op-amber: var(--op-prism-amber);
+  --op-cobalt: var(--op-prism-cobalt);
+}
+
+html[data-dsh-prism="on"] body {
+  --op-radius-sm: var(--op-r-sm);
+  --op-radius-md: var(--op-r-md);
+  --op-radius-lg: var(--op-r-lg);
+  --op-surface: var(--op-popover, var(--dsw-alias-bg-layer-1));
+  --op-text: var(--op-ink-1, var(--dsw-alias-label-primary));
+  --op-muted: var(--op-ink-3, var(--dsw-alias-label-tertiary));
+  --op-line: var(--op-line-2, var(--dsw-alias-border-l2));
+  --op-font-mono: var(--op-code-stack, var(--op-font-mono-default));
+  --op-code-font: var(--op-font-mono);
+  --op-diff-add: #15803D;
+  --op-diff-del: #B91C1C;
+}
+
+html[data-dsh-prism="on"] body[data-ds-dark-theme] {
+  --op-diff-add: #7EE787;
+  --op-diff-del: #FF9B95;
 }
 
 /* --------------------------------------------------------------------------
@@ -569,17 +599,29 @@ html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] 
 /* --------------------------------------------------------------------------
  * Typography Overrides (Chat & Code Fonts + Ligatures)
  * -------------------------------------------------------------------------- */
+html[data-dsh-prism="on"][data-dsh-prism-chat-font="system-sans"] {
+  --op-font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+}
 html[data-dsh-prism="on"][data-dsh-prism-chat-font="system-sans"] body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  font-family: var(--op-font-sans);
+}
+html[data-dsh-prism="on"][data-dsh-prism-chat-font="noto-sans"] {
+  --op-font-sans: 'Noto Sans SC', 'Noto Sans', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
 }
 html[data-dsh-prism="on"][data-dsh-prism-chat-font="noto-sans"] body {
-  font-family: 'Noto Sans SC', 'Noto Sans', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  font-family: var(--op-font-sans);
+}
+html[data-dsh-prism="on"][data-dsh-prism-chat-font="inter"] {
+  --op-font-sans: 'Inter', 'Segoe UI Variable', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
 }
 html[data-dsh-prism="on"][data-dsh-prism-chat-font="inter"] body {
-  font-family: 'Inter', 'Segoe UI Variable', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
+  font-family: var(--op-font-sans);
+}
+html[data-dsh-prism="on"][data-dsh-prism-chat-font="harmony"] {
+  --op-font-sans: 'HarmonyOS Sans SC', 'HarmonyOS Sans', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
 }
 html[data-dsh-prism="on"][data-dsh-prism-chat-font="harmony"] body {
-  font-family: 'HarmonyOS Sans SC', 'HarmonyOS Sans', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  font-family: var(--op-font-sans);
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-code-font="jetbrains"] {

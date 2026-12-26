@@ -58,7 +58,7 @@ function buildClient() {
     'src/client/features/smooth-caret.js',
     'src/client/features/wallpaper.js',
     'src/client/features/pixel-mascots.js',
-    'src/client/features/liquid-vial.js',
+    'src/client/features/context-estimator.js',
     'src/client/features/vial-core.js',
     'src/client/features/workbench-enhancer.js',
     'src/client/features/slider-themes.js',

@@ -88,9 +88,28 @@ export function createPromptHintsController(store, options = {}) {
   let destroyed = false
   let timer = null
   let observer = null
+  let observing = false
   let activeDialog = null
   const buttons = new Set()
   const translate = () => createTranslator(store?.get?.().language || 'auto').t
+  const isActive = () => store?.get?.().promptHints === true && store?.get?.().enabled !== false
+  const stopObserving = () => {
+    if (timer !== null) { clearTimeout(timer); timer = null }
+    if (observer && observing) {
+      try { observer.disconnect() } catch { /* ignore */ }
+      observing = false
+    }
+  }
+  const startObserving = () => {
+    if (destroyed || observing || typeof MutationObserver !== 'function') return
+    const target = doc.body || doc.documentElement
+    if (!target) return
+    try {
+      if (!observer) observer = new MutationObserver(schedule)
+      observer.observe(target, { childList: true, subtree: true })
+      observing = true
+    } catch { observer = null; observing = false }
+  }
 
   const closeDialog = () => {
     if (!activeDialog) return
@@ -189,26 +208,32 @@ export function createPromptHintsController(store, options = {}) {
   }
   const scan = () => {
     if (destroyed) return
-    if (store?.get?.().promptHints !== true || store?.get?.().enabled === false) { cleanup(); return }
+    if (!isActive()) { stopObserving(); cleanup(); return }
+    startObserving()
     try { for (const input of doc.querySelectorAll(PROMPT_HINTS_INPUT_SELECTOR)) attach(input) } catch { /* host DOM may be transient */ }
   }
-  const schedule = () => { if (timer === null) timer = setTimeout(() => { timer = null; scan() }, 140) }
-  try {
-    observer = new MutationObserver(schedule)
-    observer.observe(doc.body || doc.documentElement, { childList: true, subtree: true })
-  } catch { observer = null }
-  const unsub = store?.subscribe?.(() => schedule())
-  schedule()
+  const schedule = () => {
+    if (destroyed || !isActive()) { stopObserving(); cleanup(); return }
+    if (timer === null) timer = setTimeout(() => { timer = null; scan() }, 140)
+  }
+  const syncMode = () => {
+    if (destroyed) return
+    if (!isActive()) { stopObserving(); cleanup(); return }
+    startObserving()
+    schedule()
+  }
+  const unsub = store?.subscribe?.(syncMode)
+  syncMode()
   return {
     scan,
     dispose() {
       if (destroyed) return
       destroyed = true
-      if (timer !== null) clearTimeout(timer)
-      try { observer?.disconnect() } catch { /* ignore */ }
+      stopObserving()
+      observer = null
       try { unsub?.() } catch { /* ignore */ }
       cleanup()
     },
-    getDebugState: () => ({ destroyed, buttons: doc.querySelectorAll?.(`[${PROMPT_HINTS_OWN_BUTTON}="1"]`).length || 0, dialogs: doc.querySelectorAll?.(`[${PROMPT_HINTS_OWN_DIALOG}="1"]`).length || 0 }),
+    getDebugState: () => ({ destroyed, observing, buttons: doc.querySelectorAll?.(`[${PROMPT_HINTS_OWN_BUTTON}="1"]`).length || 0, dialogs: doc.querySelectorAll?.(`[${PROMPT_HINTS_OWN_DIALOG}="1"]`).length || 0 }),
   }
 }

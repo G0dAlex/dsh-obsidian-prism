@@ -180,30 +180,55 @@ export function createOmniPreviewController(ctx, store, options = {}) {
     row.appendChild(button)
     mounted.add(button)
   }
+  let observing = false
+  const isActive = () => store?.get?.().omniPreview !== false && store?.get?.().enabled !== false
+  const stopObserving = () => {
+    if (timer !== null) { clearTimeout(timer); timer = null }
+    if (observer && observing) {
+      try { observer.disconnect() } catch { /* ignore */ }
+      observing = false
+    }
+  }
+  const startObserving = () => {
+    if (destroyed || observing || typeof MutationObserver !== 'function') return
+    const target = doc.body || doc.documentElement
+    if (!target) return
+    try {
+      if (!observer) observer = new MutationObserver(schedule)
+      observer.observe(target, { childList: true, subtree: true })
+      observing = true
+    } catch { observer = null; observing = false }
+  }
   const scan = () => {
     if (destroyed) return
-    if (store?.get?.().omniPreview === false || store?.get?.().enabled === false) { cleanup(); return }
+    if (!isActive()) { stopObserving(); cleanup(); return }
+    startObserving()
     const provider = findOmniPreviewProvider(get)
     if (!provider) return
     try { for (const node of doc.querySelectorAll(FILE_SELECTOR)) attach(node) } catch { /* host DOM may be transient */ }
   }
-  const schedule = () => { if (timer === null) timer = setTimeout(() => { timer = null; scan() }, 140) }
-  try {
-    observer = new MutationObserver(schedule)
-    observer.observe(doc.body || doc.documentElement, { childList: true, subtree: true })
-  } catch { observer = null }
-  const unsub = store?.subscribe?.(() => schedule())
-  schedule()
+  const schedule = () => {
+    if (destroyed || !isActive()) { stopObserving(); cleanup(); return }
+    if (timer === null) timer = setTimeout(() => { timer = null; scan() }, 140)
+  }
+  const syncMode = () => {
+    if (destroyed) return
+    if (!isActive()) { stopObserving(); cleanup(); return }
+    startObserving()
+    schedule()
+  }
+  const unsub = store?.subscribe?.(syncMode)
+  syncMode()
   return {
     scan,
     dispose() {
       if (destroyed) return
       destroyed = true
-      if (timer !== null) clearTimeout(timer)
-      try { observer?.disconnect() } catch { /* ignore */ }
+      stopObserving()
+      observer = null
       try { unsub?.() } catch { /* ignore */ }
       cleanup()
     },
-    getDebugState: () => ({ destroyed, mountedButtons: doc.querySelectorAll?.(`[${OMNI_OWN_BUTTON}="1"]`).length || 0 }),
+    getDebugState: () => ({ destroyed, observing, mountedButtons: doc.querySelectorAll?.(`[${OMNI_OWN_BUTTON}="1"]`).length || 0 }),
   }
 }
