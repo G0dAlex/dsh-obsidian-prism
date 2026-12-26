@@ -548,6 +548,72 @@ html[data-dsh-prism="on"][data-dsh-prism-palette]:not([data-dsh-prism-palette="h
 }
 
 /* --------------------------------------------------------------------------
+ * Universal Host Token Bridge (`palette="host"` or third-party theme yield)
+ * Maps Prism's `--op-*` overlay variables directly onto DSH's live `--dsw-*`
+ * tokens so Stock DSH Dark/Light, Codex UI, or any community theme integrates
+ * seamlessly without hardcoded dark fallbacks.
+ * -------------------------------------------------------------------------- */
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"] body,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"] body {
+  --op-surface-0: var(--dsw-alias-bg-base);
+  --op-surface-1: var(--dsw-alias-bg-layer-1);
+  --op-surface-2: var(--dsw-alias-bg-layer-3, var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1)));
+  --op-surface-3: var(--dsw-alias-bg-layer-3, var(--dsw-alias-bg-layer-2));
+  --op-sidebar: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-base));
+  --op-overlay: var(--dsw-alias-bg-overlay, rgba(0, 0, 0, 0.45));
+
+  --op-ink-1: var(--dsw-alias-label-primary);
+  --op-ink-2: var(--dsw-alias-label-secondary);
+  --op-ink-3: var(--dsw-alias-label-tertiary);
+  --op-ink-4: var(--dsw-alias-label-caption);
+  --op-ink-dim: var(--dsw-alias-label-dimmed);
+
+  --op-line-1: var(--dsw-alias-border-l1);
+  --op-line-2: var(--dsw-alias-border-l2);
+  --op-line-3: var(--dsw-alias-border-l3);
+  --op-line-4: var(--dsw-alias-border-l4);
+
+  --op-accent: var(--dsw-alias-brand-primary);
+  --op-accent-deep: var(--dsw-alias-button-primary-hover, var(--dsw-alias-brand-primary));
+  --op-accent-soft: color-mix(in srgb, var(--dsw-alias-brand-primary, #669DF6) 13%, transparent);
+  --op-accent-soft-2: color-mix(in srgb, var(--dsw-alias-brand-primary, #669DF6) 22%, transparent);
+  --op-on-accent: var(--dsw-alias-label-primary-foreground, #FFFFFF);
+
+  --op-hover: var(--dsw-alias-interactive-bg-hover);
+  --op-active: var(--dsw-alias-interactive-bg-hover-accent, var(--dsw-alias-interactive-bg-hover));
+  --op-menu: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1));
+  --op-popover: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1));
+  --op-menu-head: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1));
+  --op-toast-bg: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1));
+  --op-toast-ink: var(--dsw-alias-label-primary);
+  --op-tooltip-bg: var(--dsw-specific-tip, var(--dsw-alias-bg-layer-2));
+  --op-switch-thumb: #FFFFFF;
+
+  --op-bubble: var(--dsw-specific-bubble, var(--dsw-alias-bg-layer-2));
+  --op-bubble-hl: var(--dsw-specific-bubble-highlight, var(--dsw-alias-bg-layer-3));
+  --op-selection: var(--dsw-alias-bg-document-selection, rgba(102, 157, 246, 0.24));
+  --op-scroll: var(--dsh-scrollbar-thumb, rgba(146, 148, 156, 0.34));
+  --op-scroll-hover: var(--dsh-scrollbar-thumb-hover, rgba(146, 148, 156, 0.56));
+  --op-specular: rgba(255, 255, 255, 0.88);
+  --op-menu-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.55), transparent 46%);
+  --op-shadow-1: var(--dsw-shadow-lv1, 0 1px 3px rgba(15, 23, 42, 0.08));
+  --op-shadow-2: var(--dsw-shadow-lv2, 0 6px 18px -4px rgba(15, 23, 42, 0.12));
+  --op-shadow-3: var(--dsw-shadow-lv3, 0 14px 36px -10px rgba(15, 23, 42, 0.18));
+  --op-aura-a: color-mix(in srgb, var(--dsw-alias-brand-primary, #669DF6) 14%, transparent);
+  --op-aura-b: color-mix(in srgb, var(--dsw-alias-brand-primary, #9B72CB) 10%, transparent);
+  --op-aura-c: color-mix(in srgb, var(--dsw-alias-brand-primary, #5CC6FC) 10%, transparent);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"] body[data-ds-dark-theme],
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"] body[data-ds-dark-theme] {
+  --op-specular: rgba(255, 255, 255, 0.10);
+  --op-menu-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 46%);
+  --op-shadow-1: var(--dsw-shadow-lv1, 0 2px 6px rgba(0, 0, 0, 0.34));
+  --op-shadow-2: var(--dsw-shadow-lv2, 0 8px 22px -6px rgba(0, 0, 0, 0.52));
+  --op-shadow-3: var(--dsw-shadow-lv3, 0 18px 44px -12px rgba(0, 0, 0, 0.68));
+}
+
+/* --------------------------------------------------------------------------
  * Live Coexistence Token Bridge for `dsh-theme-cyrene` (`palette="host"` or `host-first`)
  * When yielding global colors to Cyrene, every Prism overlay dynamically adopts
  * Cyrene's live `--cy-*` palette!

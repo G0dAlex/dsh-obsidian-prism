@@ -385,7 +385,7 @@ body:not([data-ds-dark-theme]) .op-share-dialog {
   max-height: min(680px, 78vh);
   /* Keep a visible surface even in embedded Chromium builds without color-mix(). */
   border: 1px solid rgba(153, 174, 224, .46) !important;
-  border-radius: 16px;
+  border-radius: var(--op-radius-lg, 16px);
   background:
     radial-gradient(130% 92% at 0% 0%, rgba(102, 157, 246, .22), transparent 58%),
     radial-gradient(110% 90% at 100% 100%, rgba(192, 132, 252, .18), transparent 68%),
@@ -588,9 +588,60 @@ body:not([data-ds-dark-theme]) .op-share-dialog {
 #op-prism-artifacts [role="status"]:not(:empty) { padding:0 16px 8px; font-size:12px; }
 #op-reading-return {
   position:fixed; bottom:22px; right:18px; z-index:1100; display:flex;
-  overflow:hidden; border-radius:18px; border:1px solid var(--op-line-2,#697585);
+  overflow:hidden; border-radius:999px; corner-shape: round !important;
+  border:1px solid var(--op-line-2,#697585);
   background:var(--op-popover,#161922); color:var(--op-ink-1,#eef3ff);
-  box-shadow:0 4px 16px #0003;
+  box-shadow:var(--op-shadow-2, 0 4px 16px #0003);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+}
+body:not([data-ds-dark-theme]) #op-prism-artifacts,
+body:not([data-ds-dark-theme]) #op-prism-outline {
+  border-color: var(--op-line-2, rgba(15, 23, 42, .14)) !important;
+  background:
+    radial-gradient(130% 92% at 0% 0%, color-mix(in srgb, var(--op-accent, #2563EB) 10%, transparent), transparent 58%),
+    linear-gradient(145deg, var(--op-popover, rgba(255, 255, 255, .97)), var(--op-surface-0, #F4F7FB)) !important;
+  color: var(--op-ink-1, #0F172A);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 24px 64px rgba(15, 23, 42, .18),
+    0 0 0 1px color-mix(in srgb, var(--op-accent, #2563EB) 14%, transparent) !important;
+}
+body:not([data-ds-dark-theme]) #op-prism-artifacts::backdrop,
+body:not([data-ds-dark-theme]) #op-prism-outline::backdrop {
+  background: rgba(15, 23, 42, .26) !important;
+}
+body:not([data-ds-dark-theme]) #op-prism-outline > .op-outline-head {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--op-accent, #2563EB) 7%, transparent), transparent 72%) !important;
+  border-bottom-color: var(--op-line-1, rgba(15, 23, 42, .10)) !important;
+}
+body:not([data-ds-dark-theme]) #op-prism-outline .op-outline-close {
+  background: var(--op-hover, rgba(15, 23, 42, .05));
+  color: var(--op-ink-1, #0F172A);
+}
+body:not([data-ds-dark-theme]) #op-prism-outline > .op-outline-search {
+  background: var(--op-surface-1, #FFFFFF) !important;
+  border-color: var(--op-line-2, rgba(15, 23, 42, .14));
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, .05);
+}
+body:not([data-ds-dark-theme]) #op-prism-outline > .op-outline-search:focus {
+  background: #FFFFFF !important;
+}
+body:not([data-ds-dark-theme]) #op-prism-outline .op-outline-item {
+  background: linear-gradient(105deg, color-mix(in srgb, var(--op-accent, #2563EB) 4%, var(--op-surface-1, #FFFFFF)), var(--op-surface-1, #FFFFFF) 75%) !important;
+  color: var(--op-ink-1, #0F172A);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 1px 2px rgba(15, 23, 42, .04);
+}
+body:not([data-ds-dark-theme]) #op-prism-outline .op-outline-item:hover,
+body:not([data-ds-dark-theme]) #op-prism-outline .op-outline-item:focus-visible {
+  background: linear-gradient(105deg, color-mix(in srgb, var(--op-accent, #2563EB) 12%, #FFFFFF), #FFFFFF 80%) !important;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, .10), 0 0 0 1px color-mix(in srgb, var(--op-accent, #2563EB) 16%, transparent) inset;
+}
+body:not([data-ds-dark-theme]) #op-reading-return {
+  background: var(--op-popover, rgba(255, 255, 255, 0.95));
+  border-color: var(--op-line-2, rgba(15, 23, 42, 0.14));
+  color: var(--op-ink-1, #0F172A);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 10px 26px -8px rgba(15, 23, 42, 0.18);
 }
 #op-reading-return button {
   border:0; font:inherit; font-size:12px; background:transparent; color:inherit;

@@ -2,6 +2,13 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.0.11] - 2026-12-27 (Native DSH theme/light-mode parity, Shadow DOM styles & layout anchoring)
+
+- **Prism Dock Shadow DOM Styles (`studio-panel.js`)**: Added complete dark & light Shadow DOM rules for the 9 previously unstyled classes (`.op-theme-gallery*`, `.op-shortcut-row`, `.undo-shortcut`, `.placement-notice`) so Theme Gallery cards and swatches render cleanly inside `Ctrl+Alt+O`, and added an automated regression test verifying every rendered Shadow DOM class exists in `SHADOW_CSS`.
+- **Universal Host Token Bridge (`tokens.css`)**: Mapped all `--op-*` overlay variables onto DSH's live `--dsw-*` tokens whenever `palette="host"` or third-party theme yield (`ext-theme-yield="1"`) is active, so Stock DSH Dark/Light, Codex UI, and other community themes integrate naturally without dark hardcoded fallbacks (Cyrene `--cy-*` bridge layers cleanly on top).
+- **Light-Mode Porcelain Parity (`overview-card.css`, `context-annotations.css`)**: Restored crisp porcelain light surfaces and soft shadows on the Overview Card, topbar toggle icon, Session Outline dialog (`#op-prism-outline`), Artifact Picker (`#op-prism-artifacts`), and Reading Return pill (`#op-reading-return`).
+- **DSH Layout-Aware Floating Anchoring (`session-guards.js`, `telemetry.css`, `reading-nav.js`, `context-annotations.js`)**: Dynamically anchor the context-guard reminder banner above `[data-composer-card]` (`z-index: 1080`, tracked via `ResizeObserver`) so tall multi-line drafts are never covered, and auto-shift `#op-reading-return` and `#dsh-prism-ann-basket` clear of open DSH right sidebars and bottom-right desktop pets (`dsh-pet` / Prism mascots).
+
 ## [1.0.10] - 2026-12-27 (CSS token parity, on-demand DOM observers & bundle trim)
 
 - **CSS Token & Light-Theme Parity (`tokens.css`, `workbench.css`)**: Bridged all 15 previously undefined `--op-*` aliases (`--op-radius-sm/md/lg`, `--op-font-sans`, `--op-font-mono`, `--op-code-font`, `--op-surface`, `--op-text`, `--op-muted`, `--op-line`, `--op-iris/amber/cobalt`, light/dark `--op-diff-add/del`) so corner scales, body/code fonts, and light themes (`Daylight Crystal` / `Warm Alabaster Light`) apply consistently to Model Picker, Overview Card, Telemetry HUD, Inline Diff, Side Stage, Prompt Hints, and Theme Gallery; added `prefers-reduced-motion` guard for `op-codex-flow-pulse` and `corner-shape: round !important;` on `.op-side-stage-annotation-count`.

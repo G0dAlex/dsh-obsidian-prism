@@ -42,6 +42,33 @@ function readingIdentity(el) {
 }
 
 // A single explicit return, never a scroll listener or continuous scroll lock.
+export function computeBottomRightAvoidance(doc, win, baseRight = 18, baseBottom = 22) {
+  let right = baseRight
+  let bottom = baseBottom
+  const vw = Number(win?.innerWidth) || 0
+  const vh = Number(win?.innerHeight) || 0
+  if (!doc || !(vw > 0 && vh > 0)) return { right, bottom }
+  try {
+    const rightPanels = doc.querySelectorAll?.('[data-sidebar-right-open]') || []
+    for (const el of rightPanels) {
+      if (typeof el.getBoundingClientRect !== 'function') continue
+      const r = el.getBoundingClientRect()
+      if (r.width > 40 && r.height > 80 && r.left > 0 && r.left < vw) {
+        right = Math.max(right, Math.round(vw - r.left + 14))
+      }
+    }
+    const petNodes = doc.querySelectorAll?.('#dsh-prism-mascot-stage, [data-dsh-pet], [id*="dsh-pet"]') || []
+    for (const pet of petNodes) {
+      if (typeof pet.getBoundingClientRect !== 'function') continue
+      const r = pet.getBoundingClientRect()
+      if (r.width > 20 && r.height > 20 && r.right >= vw - right - 160 && r.bottom >= vh - bottom - 160) {
+        right = Math.max(right, Math.round(vw - r.left + 14))
+      }
+    }
+  } catch { /* best-effort layout avoidance */ }
+  return { right: Math.min(right, Math.max(baseRight, Math.round(vw * 0.45))), bottom }
+}
+
 export function createReadingNav(store, ctx) {
   let mark = null
   const sid = () => prismSessionId(ctx)
@@ -69,6 +96,9 @@ export function createReadingNav(store, ctx) {
     const {t} = createTranslator(store.get().language)
     const box = document.createElement('div')
     box.id = 'op-reading-return'
+    const avoid = computeBottomRightAvoidance(document, window, 18, 22)
+    box.style.right = `${avoid.right}px`
+    box.style.bottom = `${avoid.bottom}px`
     const back = document.createElement('button')
     back.type = 'button'
     back.textContent = '↩ ' + t('navReturn')

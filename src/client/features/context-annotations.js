@@ -501,6 +501,28 @@ export function createContextAnnotationsController(store, ctx) {
     bar.appendChild(clearBtn)
     wrap.appendChild(bar)
 
+    // Avoid open DSH right sidebar and bottom-right desktop pet if present
+    try {
+      const vw = window.innerWidth || 0
+      const vh = window.innerHeight || 0
+      let rightOffset = 18
+      if (vw > 0 && vh > 0) {
+        for (const el of document.querySelectorAll('[data-sidebar-right-open]')) {
+          const r = el.getBoundingClientRect()
+          if (r.width > 40 && r.height > 80 && r.left > 0 && r.left < vw) {
+            rightOffset = Math.max(rightOffset, Math.round(vw - r.left + 14))
+          }
+        }
+        for (const pet of document.querySelectorAll('#dsh-prism-mascot-stage, [data-dsh-pet], [id*="dsh-pet"]')) {
+          const r = pet.getBoundingClientRect()
+          if (r.width > 20 && r.height > 20 && r.right >= vw - rightOffset - 160 && r.bottom >= vh - 220) {
+            rightOffset = Math.max(rightOffset, Math.round(vw - r.left + 14))
+          }
+        }
+      }
+      wrap.style.right = `${Math.min(rightOffset, Math.max(18, Math.round(vw * 0.45)))}px`
+    } catch { /* best-effort avoidance */ }
+
     document.body.appendChild(wrap)
     basketEl = wrap
   }

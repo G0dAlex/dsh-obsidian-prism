@@ -9,7 +9,8 @@ import { attachSessionTelemetryController, extractSessionMetrics, insertCompactI
 import { normalizeNonGitDiffResponse } from '../src/client/features/non-git-diff.js'
 import { analyzePluginConflicts } from '../src/client/features/conflict-guard.js'
 import { createOverviewCardController } from '../src/client/features/overview-card.js'
-import { evaluateContextGuard } from '../src/client/features/session-guards.js'
+import { evaluateContextGuard, computeComposerBannerPosition } from '../src/client/features/session-guards.js'
+import { computeBottomRightAvoidance } from '../src/client/features/reading-nav.js'
 import { evaluateBatterySaving } from '../src/client/features/ux-enhancements.js'
 import { createSidePanelVtabsController } from '../src/client/features/side-panel-vtabs.js'
 import { createPromptHintsController } from '../src/client/features/prompt-hints.js'
@@ -432,4 +433,64 @@ test('v1.0.10 performance: DOM observer controllers stay disconnected when disab
   } finally {
     globalThis.MutationObserver = prevMO
   }
+})
+
+test('v1.0.11 native adaptation: studio Shadow DOM styles cover every rendered class and tokens bridge host themes', () => {
+  const studio = fs.readFileSync(path.join(ROOT, 'src/client/studio-panel.js'), 'utf8')
+  const cssMatch = studio.match(/const SHADOW_CSS = `([\s\S]*?)`/)
+  assert.ok(cssMatch, 'Expected SHADOW_CSS template literal in studio-panel.js')
+  const shadowCss = cssMatch[1]
+  const body = studio.slice(cssMatch.index + cssMatch[0].length)
+  const usedClasses = new Set()
+  for (const m of body.matchAll(/className:\s*'([^']+)'/g)) {
+    for (const cls of m[1].split(/\s+/)) if (cls) usedClasses.add(cls)
+  }
+  const missing = [...usedClasses].filter(
+    (cls) => !new RegExp('\\.' + cls.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&') + '(?![a-zA-Z0-9_-])').test(shadowCss),
+  )
+  assert.deepEqual(missing, [], `Shadow DOM classes missing from SHADOW_CSS: ${missing.join(', ')}`)
+
+  const tokensCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/tokens.css'), 'utf8')
+  assert.match(tokensCss, /html\[data-dsh-prism="on"\]\[data-dsh-prism-palette="host"\]\s+body/)
+  assert.match(tokensCss, /--op-popover:\s*var\(--dsw-specific-menu/)
+
+  const ovCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/overview-card.css'), 'utf8')
+  assert.match(ovCss, /html\[data-dsh-prism="on"\]:not\(\[data-dsh-prism-palette="host"\]\)\s+body:not\(\[data-ds-dark-theme\]\)\s+#dsh-prism-overview-card/)
+
+  const annCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/context-annotations.css'), 'utf8')
+  assert.match(annCss, /body:not\(\[data-ds-dark-theme\]\)\s+#op-prism-outline\s*\{/)
+  assert.match(annCss, /body:not\(\[data-ds-dark-theme\]\)\s+#op-reading-return\s*\{/)
+})
+
+test('v1.0.11 layout anchoring: context guard floats above tall composer and bottom-right pills avoid right sidebar & pets', () => {
+  // Tall multi-line composer centered in chat pane (left sidebar = 260px, viewport 1440x900)
+  const pos = computeComposerBannerPosition(
+    { left: 400, right: 1200, top: 620, bottom: 860, width: 800, height: 240 },
+    { width: 1440, height: 900 },
+  )
+  assert.deepEqual(pos, { left: 800, bottom: 290 })
+  assert.equal(computeComposerBannerPosition(null, { width: 1440, height: 900 }), null)
+
+  // Bottom-right avoidance when DSH right sidebar or desktop pet occupies corner
+  const fakeDoc = {
+    querySelectorAll(sel) {
+      if (sel === '[data-sidebar-right-open]') {
+        return [{ getBoundingClientRect: () => ({ left: 1080, right: 1440, top: 48, bottom: 900, width: 360, height: 852 }) }]
+      }
+      return []
+    },
+  }
+  const avoidSidebar = computeBottomRightAvoidance(fakeDoc, { innerWidth: 1440, innerHeight: 900 }, 18, 22)
+  assert.equal(avoidSidebar.right, 374)
+
+  const petDoc = {
+    querySelectorAll(sel) {
+      if (sel.includes('dsh-pet')) {
+        return [{ getBoundingClientRect: () => ({ left: 1320, right: 1432, top: 760, bottom: 892, width: 112, height: 132 }) }]
+      }
+      return []
+    },
+  }
+  const avoidPet = computeBottomRightAvoidance(petDoc, { innerWidth: 1440, innerHeight: 900 }, 18, 22)
+  assert.equal(avoidPet.right, 134)
 })

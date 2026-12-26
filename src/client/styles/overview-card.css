@@ -145,17 +145,17 @@ html[data-dsh-prism-motion="off"] #dsh-prism-overview-card {
 
 .op-ov-header-toggle:hover {
   background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.08));
-  color: var(--dsw-alias-label-primary, #FFFFFF);
+  color: var(--dsw-alias-label-primary, inherit);
 }
 
 .op-ov-header-toggle[data-active="1"] {
   background: var(--dsw-alias-interactive-bg-hover, rgba(186, 210, 255, 0.12));
-  color: var(--dsw-alias-label-primary, #FFFFFF);
-  box-shadow: inset 0 1px 0 rgba(235, 243, 255, 0.14);
+  color: var(--dsw-alias-label-primary, inherit);
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(235, 243, 255, 0.14));
 }
 
 .op-ov-header-toggle[data-running="1"] {
-  color: var(--dsw-alias-label-primary, #FFFFFF);
+  color: var(--dsw-alias-label-primary, inherit);
 }
 
 .op-ov-header-toggle > svg {
@@ -779,19 +779,29 @@ html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-
 /* Cohesive page chrome: keep the overview card in the active Prism surface
  * system instead of introducing a separate saturated blue/purple island. */
 html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card {
-  background-color: var(--op-surface-2, rgba(16, 18, 24, 0.91));
+  background-color: var(--op-popover, var(--op-surface-2, rgba(16, 18, 24, 0.91)));
   border-color: color-mix(in srgb, var(--op-line-2, rgba(218, 228, 255, 0.13)) 82%, transparent);
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--op-ink-1, #FFFFFF) 12%, transparent),
+    inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.12)),
     inset 0 2px 12px -8px color-mix(in srgb, var(--op-accent, #669DF6) 10%, transparent),
-    0 18px 40px -16px rgba(0, 0, 0, 0.62),
-    0 2px 8px -4px rgba(0, 0, 0, 0.38);
+    var(--op-shadow-3, 0 18px 40px -16px rgba(0, 0, 0, 0.62)),
+    var(--op-shadow-1, 0 2px 8px -4px rgba(0, 0, 0, 0.38));
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) body:not([data-ds-dark-theme]) #dsh-prism-overview-card {
+  background-color: var(--op-popover, rgba(255, 255, 255, 0.94));
+  border-color: var(--op-line-2, rgba(15, 23, 42, 0.12));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 2px 12px -8px color-mix(in srgb, var(--op-accent, #2563EB) 10%, transparent),
+    0 18px 40px -14px rgba(15, 23, 42, 0.16),
+    0 2px 8px -2px rgba(15, 23, 42, 0.07);
 }
 
 html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card::before {
   background-image:
     radial-gradient(124% 86px at 50% -6px, color-mix(in srgb, var(--op-accent, #669DF6) 10%, transparent) 0%, color-mix(in srgb, var(--op-accent-deep, #8AB4F8) 6%, transparent) 48%, transparent 78%),
-    linear-gradient(180deg, color-mix(in srgb, var(--op-ink-1, #FFFFFF) 4%, transparent), transparent 36%);
+    linear-gradient(180deg, color-mix(in srgb, var(--op-specular, #FFFFFF) 35%, transparent), transparent 36%);
 }
 
 html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card > .op-ov-rim {
@@ -806,15 +816,15 @@ html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overvi
 html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card[data-running="1"] {
   border-color: color-mix(in srgb, var(--op-accent, #669DF6) 28%, var(--op-line-2, transparent));
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--op-accent-deep, #8AB4F8) 22%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--op-accent-deep, #8AB4F8) 22%, var(--op-specular, transparent)),
     inset 0 2px 12px -6px color-mix(in srgb, var(--op-accent, #669DF6) 16%, transparent),
-    0 20px 42px -16px rgba(0, 0, 0, 0.66),
+    var(--op-shadow-3, 0 20px 42px -16px rgba(0, 0, 0, 0.66)),
     0 0 24px -14px color-mix(in srgb, var(--op-accent, #669DF6) 18%, transparent);
 }
 
 html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card[data-running="1"]::before,
 html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card[data-running="1"]::after {
-  background-image: radial-gradient(118% 82px at 50% 0, color-mix(in srgb, var(--op-accent, #669DF6) 14%, transparent) 0%, color-mix(in srgb, var(--op-accent-deep, #8AB4F8) 7%, transparent) 48%, transparent 80%), linear-gradient(180deg, color-mix(in srgb, var(--op-ink-1, #FFFFFF) 4%, transparent), transparent 38%);
+  background-image: radial-gradient(118% 82px at 50% 0, color-mix(in srgb, var(--op-accent, #669DF6) 14%, transparent) 0%, color-mix(in srgb, var(--op-accent-deep, #8AB4F8) 7%, transparent) 48%, transparent 80%), linear-gradient(180deg, color-mix(in srgb, var(--op-specular, #FFFFFF) 35%, transparent), transparent 38%);
 }
 
 html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card .op-ov-head:hover,

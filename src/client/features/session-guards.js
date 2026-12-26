@@ -99,6 +99,20 @@ export function evaluateContextGuard({
   return true
 }
 
+export function computeComposerBannerPosition(composerRect, viewport) {
+  const vw = Number(viewport?.width) || 0
+  const vh = Number(viewport?.height) || 0
+  if (!composerRect || !(composerRect.width > 0 && composerRect.height > 0) || !(vw > 0 && vh > 0)) {
+    return null
+  }
+  const rawCenter = composerRect.left + composerRect.width / 2
+  const pad = Math.min(140, Math.round(vw * 0.2))
+  const left = Math.round(Math.max(pad, Math.min(vw - pad, rawCenter)))
+  const rawBottom = Math.round(vh - composerRect.top + 10)
+  const bottom = Math.max(76, Math.min(Math.max(112, vh - 96), rawBottom))
+  return { left, bottom }
+}
+
 function sgReadEditorText(el) {
   if (!el) return ''
   if (String(el.tagName || '').toUpperCase() === 'TEXTAREA') {
@@ -155,7 +169,33 @@ export function createSessionGuardsController(store, ctx) {
   let guardNode = null
   let guardLabel = null
   let guardCompactBtn = null
+  let guardComposerRo = null
+  let guardResizeBound = false
   let currentGuardSid = ''
+
+  const detachGuardLayout = () => {
+    if (guardComposerRo) {
+      try { guardComposerRo.disconnect() } catch { /* ignore */ }
+      guardComposerRo = null
+    }
+    if (guardResizeBound) {
+      try { window.removeEventListener('resize', positionGuardBanner) } catch { /* ignore */ }
+      guardResizeBound = false
+    }
+  }
+
+  const positionGuardBanner = () => {
+    if (!guardNode || !guardNode.isConnected) return
+    const card = document.querySelector('[data-composer-card]') || findPrismComposer(document, currentGuardSid)
+    if (!card || typeof card.getBoundingClientRect !== 'function') return
+    const pos = computeComposerBannerPosition(card.getBoundingClientRect(), {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    })
+    if (!pos) return
+    guardNode.style.left = `${pos.left}px`
+    guardNode.style.bottom = `${pos.bottom}px`
+  }
 
   let storage = null
   try { storage = window.localStorage } catch { /* storage blocked by host */ }
@@ -184,6 +224,7 @@ export function createSessionGuardsController(store, ctx) {
   }
 
   const removeGuardBanner = () => {
+    detachGuardLayout()
     try {
       if (guardNode && guardNode.parentNode) guardNode.parentNode.removeChild(guardNode)
     } catch { /* ignore */ }
@@ -249,6 +290,19 @@ export function createSessionGuardsController(store, ctx) {
       guardNode = wrap
       guardLabel = lbl
       guardCompactBtn = act
+      if (!guardResizeBound) {
+        window.addEventListener('resize', positionGuardBanner, { passive: true })
+        guardResizeBound = true
+      }
+      if (typeof ResizeObserver === 'function') {
+        const card = document.querySelector('[data-composer-card]') || findPrismComposer(document, sid)
+        if (card) {
+          try {
+            guardComposerRo = new ResizeObserver(() => positionGuardBanner())
+            guardComposerRo.observe(card)
+          } catch { guardComposerRo = null }
+        }
+      }
     }
 
     currentGuardSid = sid
@@ -258,6 +312,7 @@ export function createSessionGuardsController(store, ctx) {
     if (guardCompactBtn) {
       guardCompactBtn.textContent = t('cgActionCompact')
     }
+    positionGuardBanner()
   }
 
   const checkContextGuard = () => {
