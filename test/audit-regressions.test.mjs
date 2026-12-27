@@ -1016,6 +1016,7 @@ test('v1.0.19 Antigravity top-right header bar: folds extra DSH/plugin buttons b
       if (sel === '[data-conversation-header-corner]') return [corner]
       if (sel === '[data-op-ag-utilities]') return allNodes.filter((n) => n.getAttribute('data-op-ag-utilities') !== null)
       if (sel === '[data-op-ag-extra]') return allNodes.filter((n) => n.getAttribute('data-op-ag-extra') !== null)
+      if (sel === '[data-op-ag-role]') return allNodes.filter((n) => n.getAttribute('data-op-ag-role') !== null)
       return []
     },
   }
@@ -1028,7 +1029,9 @@ test('v1.0.19 Antigravity top-right header bar: folds extra DSH/plugin buttons b
   assert.equal(extraUnlag.getAttribute('data-op-ag-extra'), '1')
   assert.equal(nativeMore.getAttribute('data-op-ag-extra'), '1')
   assert.equal(prismOverview.getAttribute('data-op-ag-extra'), null)
+  assert.equal(prismOverview.getAttribute('data-op-ag-role'), 'overview')
   assert.equal(prismTheme.getAttribute('data-op-ag-extra'), null)
+  assert.equal(prismTheme.getAttribute('data-op-ag-role'), 'theme')
 
   // Expanding flips expanded flag to 1 without losing tags
   tagAntigravityHeaderUtilities(fakeDoc, true, true)
@@ -1039,5 +1042,6 @@ test('v1.0.19 Antigravity top-right header bar: folds extra DSH/plugin buttons b
   assert.equal(utilities.getAttribute('data-op-ag-utilities'), null)
   assert.equal(utilities.getAttribute('data-op-ag-expanded'), null)
   assert.equal(extraSessionPanel.getAttribute('data-op-ag-extra'), null)
+  assert.equal(prismOverview.getAttribute('data-op-ag-role'), null)
   assert.equal(nativeMore.getAttribute('data-op-ag-extra'), null)
 })

@@ -145,13 +145,12 @@ html[data-dsh-prism-motion="off"] #dsh-prism-overview-card {
   border: none;
   border-radius: 7px;
   background: transparent;
-  color: var(--dsw-alias-label-secondary, rgba(226, 232, 244, 0.72));
+  color: var(--dsw-alias-label-secondary, rgba(226, 232, 244, 0.68));
   cursor: pointer;
   flex: none;
   transition:
     background-color 140ms ease,
-    color 140ms ease,
-    box-shadow 140ms ease;
+    color 140ms ease;
 }
 
 .op-ov-header-toggle:hover,
@@ -162,9 +161,8 @@ html[data-dsh-prism-motion="off"] #dsh-prism-overview-card {
 
 .op-ov-header-toggle[data-active="1"],
 .op-ag-header-btn[data-active="1"] {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.10));
+  background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.09));
   color: var(--dsw-alias-label-primary, inherit);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.14));
 }
 
 .op-ov-header-toggle[data-running="1"] {
@@ -173,12 +171,15 @@ html[data-dsh-prism-motion="off"] #dsh-prism-overview-card {
 
 .op-ov-header-toggle > svg,
 .op-ag-header-btn > svg {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   flex: none;
 }
 
-/* Antigravity unified top-right bar: tuck extra DSH/third-party buttons cleanly behind `⋮` */
+/* Antigravity unified top-right bar:
+ * Flatten the slot wrapper with `display: contents` so flex `order` keeps ALL tucked
+ * extra items strictly to the LEFT of `⋮` (`order: 1`) while our fixed Antigravity bar
+ * (`⋮` 10 -> `[≡]` 20 -> `☾` 30 -> `△` 40 -> `[◨]`) NEVER interleaves or shifts! */
 html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"] {
   display: inline-flex;
   align-items: center;
@@ -186,20 +187,48 @@ html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"] > [data-slot="conversation.session.header.utilities"] {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
+  display: contents;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"] [data-op-ag-extra="1"] {
+  order: 1;
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"][data-op-ag-expanded="0"] [data-op-ag-extra="1"] {
   display: none !important;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"][data-op-ag-expanded="1"] {
-  padding: 2px 4px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1, var(--op-surface-1, #141418)) 86%, transparent);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08));
+html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"] [data-op-ag-role="overflow"] {
+  order: 10;
+  position: relative;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"][data-op-ag-expanded="1"] [data-op-ag-role="overflow"] {
+  margin-left: 6px;
+  padding-left: 6px;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"][data-op-ag-expanded="1"] [data-op-ag-role="overflow"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 1px;
+  background: var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.10));
+  pointer-events: none;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"] [data-op-ag-role="overview"] {
+  order: 20;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"] [data-op-ag-role="theme"] {
+  order: 30;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"] [data-op-ag-role="prism"] {
+  order: 40;
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-conversation-header-corner] {
@@ -228,14 +257,12 @@ html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) .op-ov-header-toggle[da
 html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) .op-ag-header-btn[data-active="1"] {
   background: rgba(15, 23, 42, 0.07);
   color: #0F172A;
-  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.10);
 }
 
 html[data-dsh-prism="on"][data-cyrene="on"] .op-ov-header-toggle[data-active="1"],
 html[data-dsh-prism="on"][data-cyrene="on"] .op-ag-header-btn[data-active="1"] {
-  background: var(--cy-hover, rgba(255, 255, 255, 0.09));
+  background: var(--cy-hover, rgba(255, 255, 255, 0.08));
   color: var(--cy-ink, inherit);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cy-accent, #E091C0) 32%, var(--cy-line-1, transparent));
 }
 
 /* Restrained optical crown depth (blends into DSH chrome; intensifies gently when running) */

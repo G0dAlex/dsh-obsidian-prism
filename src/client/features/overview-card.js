@@ -251,8 +251,8 @@ const OV_ICONS = Object.freeze({
   taskDone: ['M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8z', 'M5.4 8.2l1.8 1.8 3.6-3.8'],
   chevronDown: ['M4.2 6.2L8 10l3.8-3.8'],
   chevronRight: ['M6.2 4.2L10 8l-3.8 3.8'],
-  panelRightClose: ['M2.2 2.8h11.6a1 1 0 0 1 1 1v8.4a1 1 0 0 1-1 1H2.2a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z', 'M4.4 5.6h7.2', 'M4.4 8h7.2', 'M4.4 10.4h5.2'],
-  panelRightOpen: ['M2.2 2.8h11.6a1 1 0 0 1 1 1v8.4a1 1 0 0 1-1 1H2.2a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z', 'M4.4 5.6h7.2', 'M4.4 8h7.2', 'M4.4 10.4h5.2'],
+  panelRightClose: ['M3.2 2.4h9.6a1.2 1.2 0 0 1 1.2 1.2v8.8a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 12.4V3.6a1.2 1.2 0 0 1 1.2-1.2z', 'M4.8 5.4h6.4', 'M4.8 8h6.4', 'M4.8 10.6h4.2'],
+  panelRightOpen: ['M3.2 2.4h9.6a1.2 1.2 0 0 1 1.2 1.2v8.8a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 12.4V3.6a1.2 1.2 0 0 1 1.2-1.2z', 'M4.8 5.4h6.4', 'M4.8 8h6.4', 'M4.8 10.6h4.2'],
 })
 
 function ovIsElementVisible(el) {
@@ -630,7 +630,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
             viewBox: '0 0 16 16',
             fill: 'none',
             stroke: 'currentColor',
-            strokeWidth: '1.45',
+            strokeWidth: '1.3',
             strokeLinecap: 'round',
             strokeLinejoin: 'round',
             'aria-hidden': 'true',

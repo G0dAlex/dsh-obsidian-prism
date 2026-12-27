@@ -21,31 +21,31 @@ const AG_SLOT_PRISM = 'dsh-obsidian-prism:ag-prism'
 
 const AG_ICONS = Object.freeze({
   moreVertical: [
-    'M8 3.2a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5z',
-    'M8 7.25a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5z',
-    'M8 11.3a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5z',
+    'M8 3.6a.65.65 0 1 0 0 1.3.65.65 0 0 0 0-1.3z',
+    'M8 7.35a.65.65 0 1 0 0 1.3.65.65 0 0 0 0-1.3z',
+    'M8 11.1a.65.65 0 1 0 0 1.3.65.65 0 0 0 0-1.3z',
   ],
-  moon: ['M12.6 9.8A5.4 5.4 0 0 1 6.2 3.4a5.5 5.5 0 1 0 6.4 6.4z'],
+  moon: ['M12.4 9.6A5 5 0 0 1 6.4 3.6a5.1 5.1 0 1 0 6 6z'],
   sun: [
-    'M8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z',
-    'M8 1.6v1.4', 'M8 13v1.4', 'M1.6 8H3', 'M13 8h1.4',
-    'M3.5 3.5l1 1', 'M11.5 11.5l1 1', 'M12.5 3.5l-1 1', 'M4.5 11.5l-1 1',
+    'M8 5.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2z',
+    'M8 2v1.2', 'M8 12.8V14', 'M2 8h1.2', 'M12.8 8H14',
+    'M3.8 3.8l.85.85', 'M11.35 11.35l.85.85', 'M12.2 3.8l-.85.85', 'M4.65 11.35l-.85.85',
   ],
   prism: [
-    'M8 2.4L13.8 12.6H2.2L8 2.4z',
-    'M8 2.4L10.3 12.6',
+    'M8 2.6L13.4 12.4H2.6L8 2.6z',
+    'M8 2.6v9.8',
   ],
 })
 
-function agHeaderIsPrismNode(node) {
-  if (!node || typeof node.getAttribute !== 'function') return false
+function agHeaderPrismRole(node) {
+  if (!node || typeof node.getAttribute !== 'function') return null
   const slotItem = node.getAttribute('data-slot-item') || ''
-  if (slotItem.startsWith('dsh-obsidian-prism:')) return true
-  if (node.getAttribute('data-op-ov-header-toggle') === '1' || node.getAttribute('data-op-ag-btn') === '1') return true
-  if (typeof node.querySelector === 'function') {
-    return Boolean(node.querySelector('[data-op-ov-header-toggle="1"], [data-op-ag-btn="1"]'))
-  }
-  return false
+  if (slotItem.endsWith(':ag-overflow') || node.getAttribute('data-op-ag-overflow') === '1' || node.querySelector?.('[data-op-ag-overflow="1"]')) return 'overflow'
+  if (slotItem.endsWith(':overview-toggle') || node.getAttribute('data-op-ov-header-toggle') === '1' || node.querySelector?.('[data-op-ov-header-toggle="1"]')) return 'overview'
+  if (slotItem.endsWith(':ag-theme') || node.getAttribute('data-op-ag-theme') === '1' || node.querySelector?.('[data-op-ag-theme="1"]')) return 'theme'
+  if (slotItem.endsWith(':ag-prism') || node.getAttribute('data-op-ag-prism') === '1' || node.querySelector?.('[data-op-ag-prism="1"]')) return 'prism'
+  if (slotItem.startsWith('dsh-obsidian-prism:') || node.getAttribute('data-op-ag-btn') === '1' || node.querySelector?.('[data-op-ag-btn="1"]')) return 'prism'
+  return null
 }
 
 export function tagAntigravityHeaderUtilities(doc, enabled, expanded) {
@@ -63,28 +63,32 @@ export function tagAntigravityHeaderUtilities(doc, enabled, expanded) {
     if (!enabled) {
       utilities.removeAttribute('data-op-ag-utilities')
       utilities.removeAttribute('data-op-ag-expanded')
-      const tagged = utilities.querySelectorAll?.('[data-op-ag-extra]') || []
-      for (const el of tagged) el.removeAttribute('data-op-ag-extra')
+      const tagged = utilities.querySelectorAll?.('[data-op-ag-extra],[data-op-ag-role]') || []
+      for (const el of tagged) {
+        el.removeAttribute('data-op-ag-extra')
+        el.removeAttribute('data-op-ag-role')
+      }
       continue
     }
     utilities.setAttribute('data-op-ag-utilities', '1')
     utilities.setAttribute('data-op-ag-expanded', expanded ? '1' : '0')
     const slotWrap = utilities.querySelector?.('[data-slot="conversation.session.header.utilities"]')
+    const tagItem = (el) => {
+      const role = agHeaderPrismRole(el)
+      if (role) {
+        el.removeAttribute('data-op-ag-extra')
+        el.setAttribute('data-op-ag-role', role)
+      } else {
+        el.removeAttribute('data-op-ag-role')
+        el.setAttribute('data-op-ag-extra', '1')
+        extraCount += 1
+      }
+    }
     for (const child of Array.from(utilities.children || [])) {
       if (child === slotWrap) {
-        for (const item of Array.from(slotWrap.children || [])) {
-          if (agHeaderIsPrismNode(item)) {
-            item.removeAttribute('data-op-ag-extra')
-          } else {
-            item.setAttribute('data-op-ag-extra', '1')
-            extraCount += 1
-          }
-        }
-      } else if (agHeaderIsPrismNode(child)) {
-        child.removeAttribute('data-op-ag-extra')
+        for (const item of Array.from(slotWrap.children || [])) tagItem(item)
       } else {
-        child.setAttribute('data-op-ag-extra', '1')
-        extraCount += 1
+        tagItem(child)
       }
     }
   }
@@ -99,6 +103,9 @@ export function clearAntigravityHeaderTags(doc) {
   }
   for (const el of doc.querySelectorAll('[data-op-ag-extra]')) {
     el.removeAttribute('data-op-ag-extra')
+  }
+  for (const el of doc.querySelectorAll('[data-op-ag-role]')) {
+    el.removeAttribute('data-op-ag-role')
   }
 }
 
@@ -260,7 +267,7 @@ export function createHeaderBarController(store, ctx, deps = {}) {
       viewBox: '0 0 16 16',
       fill: 'none',
       stroke: 'currentColor',
-      strokeWidth: '1.45',
+      strokeWidth: '1.3',
       strokeLinecap: 'round',
       strokeLinejoin: 'round',
       'aria-hidden': 'true',

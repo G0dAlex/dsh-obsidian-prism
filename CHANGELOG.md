@@ -2,6 +2,12 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.0.20] - 2026-12-27 (Antigravity top-right bar ordering, hairline separator & crisp 14px icons)
+
+- **Clean Non-Interleaved Overflow Ordering (`overview-card.css`, `header-bar.js`, `overview-card.js`)**:
+  - Flattened `[data-slot="conversation.session.header.utilities"]` with `display: contents` and explicit flex `order` (`[data-op-ag-extra="1"]` = `1`, `⋮` = `10`, `[≡]` = `20`, `☾/☀` = `30`, `△` = `40`) so expanding `⋮` reveals all tucked DSH/plugin buttons strictly to the **left** of `⋮` separated by a quiet 1px vertical hairline — never interleaving between Prism icons and removing the bulky outer wrapper pill and active border box.
+  - Refined the `[≡]`, `☾/☀`, and `△` icons to delicate, symmetrical `14px` `1.3px`-stroke geometry matching Antigravity's chrome.
+
 ## [1.0.19] - 2026-12-27 (Antigravity 1:1 Top-Right Header Bar: `⋮ · [≡] · ☾ · △ · [◨]`)
 
 - **Antigravity Compact Top-Right Bar (`src/client/features/header-bar.js`, `overview-card.js`, `overview-card.css`)**:
