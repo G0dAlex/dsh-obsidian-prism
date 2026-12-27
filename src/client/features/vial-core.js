@@ -1742,6 +1742,10 @@ const DSH_VIAL_CORE = (() => {
           glCanvas.removeEventListener('webglcontextlost', onGlLost)
           glCanvas.removeEventListener('webglcontextrestored', onGlRestored)
         }
+        if (canvas && canvas !== glCanvas && canvas.removeEventListener) {
+          canvas.removeEventListener('webglcontextlost', onGlLost)
+          canvas.removeEventListener('webglcontextrestored', onGlRestored)
+        }
         if (fbCanvas) {
           try { fbCanvas.width = fbCanvas.height = 0 } catch { /* ignore */ }
           fbCanvas = null
@@ -1757,6 +1761,9 @@ const DSH_VIAL_CORE = (() => {
             if (ext) ext.loseContext()
           } catch { /* ignore */ }
           glState = null
+        }
+        if (glCanvas) {
+          try { glCanvas.width = glCanvas.height = 0 } catch { /* ignore */ }
         }
         if (scaleCanvas) {
           try { scaleCanvas.width = scaleCanvas.height = 0 } catch { /* ignore */ }

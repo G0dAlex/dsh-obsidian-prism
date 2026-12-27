@@ -279,7 +279,7 @@ export function createPixelMascotsController(store, hostCtx = null) {
         movedDuringDrag = true
         pos = { x: ev.clientX - dragOffX, y: ev.clientY - dragOffY }
         applyPosition()
-      })
+      }, { passive: true })
 
       stage.addEventListener('pointerup', () => {
         if (!dragging) return
@@ -384,10 +384,11 @@ export function createPixelMascotsController(store, hostCtx = null) {
   }
 
   const onInput = () => {
+    if (destroyed || !isEnabled()) return
     const now = Date.now()
     lastActivityAt = now
     lastTypingAt = now
-    if (!destroyed && isEnabled()) scheduleNext(0)
+    scheduleNext(0)
   }
 
   const onResize = () => { if (stage && isEnabled()) applyPosition() }

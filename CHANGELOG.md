@@ -2,6 +2,12 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.0.14] - 2026-12-27 (Model-picker observer parity, IME/passive listeners & zero-leak stress gate)
+
+- **Model Picker DSH `0.3.0` Observer Parity (`src/client/features/model-picker.js`)**: Detect `[data-model-menu]` portal mounts inside `isRelevantMenuNode`, and disconnect the `document.body` `MutationObserver` whenever Prism or the unified model picker is disabled.
+- **IME, Passive Events & WebGL2 GPU Cleanup (`session-telemetry.js`, `ux-enhancements.js`, `pixel-mascots.js`, `vial-core.js`)**: Guard Escape dismissal in telemetry popover and middle-click autoscroll against IME composition (`isComposing` / `keyCode === 229`), mark read-only hot `pointermove` / `wheel` listeners `{ passive: true }`, use `var(--op-accent)` for the middle-scroll reticle center dot, skip `pixel-mascots` input timestamp work when disabled, and zero out `glCanvas` dimensions on `vial-core` dispose so Chromium immediately reclaims WebGL2 backing stores.
+- **Zero-Leak Repeated Mount/Dispose Stress Gate (`test/audit-regressions.test.mjs`)**: Added an automated isolated-VM stress test verifying repeated `client.js` mount → live palette/toggle churn → dispose cycles leave zero intervals, zero `MutationObserver`s, zero `data-dsh-prism*` root attributes, zero `#dsh-prism-*`/`#op-*` DOM nodes, and zero global owner properties.
+
 ## [1.0.13] - 2026-12-27 (Host boot/stream safety, inline code-fold stability, Mica theme sync & prism-rim guards)
 
 - **Host Entry Hardening (`src/host/index.js`)**: Fixed `BOOT_SCRIPT` ternary dark-mode detection so Light DSH on Dark OS never flashes dark; yield at boot when `dsh-plugin-wallpaper-engine` (`data-we-wallpaper` / `data-we-glass-page`) is active; wrapped wallpaper media streaming in `pipeMediaStream` with `'error'` handling and `res.on('close')` stream cleanup.

@@ -208,7 +208,7 @@ export function createUxEnhancementsController(store) {
       return sp
     }
     const dot = document.createElement('span')
-    dot.style.cssText = `width:4px;height:4px;border-radius:999px;corner-shape:round;background:${dark ? '#8ab4f8' : '#2563eb'};`
+    dot.style.cssText = `width:4px;height:4px;border-radius:999px;corner-shape:round;background:var(--op-accent, ${dark ? '#8ab4f8' : '#2563eb'});`
     midUpArrow = mkArrow(true)
     midDnArrow = mkArrow(false)
     ring.appendChild(midUpArrow)
@@ -288,6 +288,7 @@ export function createUxEnhancementsController(store) {
   const onMidVisibility = () => { if (document.hidden) stopAutoscroll() }
   const onMidCancel = () => stopAutoscroll()
   const onMidKey = (ev) => {
+    if (ev.isComposing || ev.keyCode === 229) return
     if (ev.key === 'Escape') stopAutoscroll()
   }
 
@@ -315,11 +316,11 @@ export function createUxEnhancementsController(store) {
     mountReticle(midAnchorX, midAnchorY)
     if (!midBound) {
       midBound = true
-      window.addEventListener('pointermove', onMidMove, true)
+      window.addEventListener('pointermove', onMidMove, { capture: true, passive: true })
       window.addEventListener('pointerup', onMidUp, true)
       window.addEventListener('pointercancel', onMidPointerCancel, true)
       document.addEventListener('visibilitychange', onMidVisibility)
-      window.addEventListener('wheel', onMidCancel, true)
+      window.addEventListener('wheel', onMidCancel, { capture: true, passive: true })
       window.addEventListener('keydown', onMidKey, true)
       window.addEventListener('blur', stopAutoscroll)
     }

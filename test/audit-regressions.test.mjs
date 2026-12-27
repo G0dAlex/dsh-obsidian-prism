@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import vm from 'node:vm'
 
 import { attachSettingsRows } from '../src/client/settings-rows.js'
 import { attachModelPickerController, flattenModelSnapshot } from '../src/client/features/model-picker.js'
@@ -545,4 +546,220 @@ test('v1.0.13 runtime hardening: host boot ternary/WE yield/stream cleanup, inli
   assert.match(rimJs, /dsh-prism-battery-saver-change/)
   assert.match(rimJs, /data-dsh-prism-ext-theme-yield/)
   assert.match(rimJs, /borderTopLeftRadius/)
+})
+
+test('v1.0.14 lifecycle & zero-leak stress: [data-model-menu] observer parity, IME/passive listeners, and repeated client.js mount/dispose leaves zero observers, timers, or DOM nodes', () => {
+  const mpJs = fs.readFileSync(path.join(ROOT, 'src/client/features/model-picker.js'), 'utf8')
+  const telJs = fs.readFileSync(path.join(ROOT, 'src/client/features/session-telemetry.js'), 'utf8')
+  const uxJs = fs.readFileSync(path.join(ROOT, 'src/client/features/ux-enhancements.js'), 'utf8')
+  assert.match(mpJs, /hasAttribute\('data-model-menu'\)/)
+  assert.match(mpJs, /const syncObserverMode = \(\) =>/)
+  assert.match(telJs, /window\.addEventListener\('pointermove',\s*onWindowMove,\s*\{\s*capture:\s*true,\s*passive:\s*true\s*\}\)/)
+  assert.match(uxJs, /window\.addEventListener\('wheel',\s*onMidCancel,\s*\{\s*capture:\s*true,\s*passive:\s*true\s*\}\)/)
+
+  // Full built client.js repeated mount -> live toggles -> dispose leak audit in an isolated VM
+  const clientCode = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8')
+  let activeIntervals = 0
+  let activeObservers = 0
+  const intervals = new Set()
+  const timeouts = new Set()
+  let nextTimerId = 1
+
+  const makeEl = (tag) => {
+    const attrs = new Map()
+    const styleMap = new Map()
+    const classes = new Set()
+    const el = {
+      nodeType: 1,
+      tagName: String(tag || 'DIV').toUpperCase(),
+      nodeName: String(tag || 'DIV').toUpperCase(),
+      children: [],
+      childNodes: [],
+      parentNode: null,
+      parentElement: null,
+      isConnected: false,
+      dataset: {},
+      style: new Proxy({}, {
+        set(_t, k, v) { styleMap.set(k, v); return true },
+        get(_t, k) {
+          if (k === 'setProperty') return (p, v) => styleMap.set(p, v)
+          if (k === 'removeProperty') return (p) => styleMap.delete(p)
+          return styleMap.get(k) || ''
+        },
+      }),
+      classList: {
+        add: (...c) => c.forEach((x) => classes.add(x)),
+        remove: (...c) => c.forEach((x) => classes.delete(x)),
+        contains: (c) => classes.has(c),
+      },
+      get id() { return attrs.get('id') || '' },
+      set id(v) { attrs.set('id', String(v)) },
+      get className() { return [...classes].join(' ') },
+      set className(v) { classes.clear(); String(v || '').split(/\s+/).filter(Boolean).forEach((x) => classes.add(x)) },
+      get firstChild() { return el.children[0] || null },
+      get childElementCount() { return el.children.length },
+      setAttribute(k, v) { attrs.set(k, String(v)) },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null },
+      hasAttribute(k) { return attrs.has(k) },
+      removeAttribute(k) { attrs.delete(k) },
+      getAttributeNames: () => [...attrs.keys()],
+      appendChild(child) {
+        if (!child) return child
+        if (child.parentNode && child.parentNode.removeChild) child.parentNode.removeChild(child)
+        child.parentNode = el
+        child.parentElement = el
+        child.isConnected = el.isConnected
+        el.children.push(child)
+        el.childNodes.push(child)
+        return child
+      },
+      insertBefore(child, ref) {
+        if (!child) return child
+        if (child.parentNode && child.parentNode.removeChild) child.parentNode.removeChild(child)
+        child.parentNode = el
+        child.parentElement = el
+        child.isConnected = el.isConnected
+        const idx = el.children.indexOf(ref)
+        if (idx >= 0) { el.children.splice(idx, 0, child); el.childNodes.splice(idx, 0, child) }
+        else { el.children.push(child); el.childNodes.push(child) }
+        return child
+      },
+      removeChild(child) {
+        const idx = el.children.indexOf(child)
+        if (idx >= 0) el.children.splice(idx, 1)
+        const cidx = el.childNodes.indexOf(child)
+        if (cidx >= 0) el.childNodes.splice(cidx, 1)
+        child.parentNode = null
+        child.parentElement = null
+        child.isConnected = false
+        return child
+      },
+      remove() { if (el.parentNode) el.parentNode.removeChild(el) },
+      append(...nodes) { for (const n of nodes) if (n && typeof n === 'object') el.appendChild(n) },
+      addEventListener() {},
+      removeEventListener() {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      closest: () => null,
+      contains: (other) => other === el || el.children.includes(other),
+      matches: () => false,
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }),
+      attachShadow: () => makeEl('shadow'),
+    }
+    return el
+  }
+
+  const html = makeEl('html'); html.isConnected = true
+  const head = makeEl('head'); head.isConnected = true
+  const body = makeEl('body'); body.isConnected = true
+  body.setAttribute('data-ds-dark-theme', '')
+  html.appendChild(head)
+  html.appendChild(body)
+
+  const findById = (root, id) => {
+    if (root.id === id) return root
+    for (const c of root.children) {
+      const hit = findById(c, id)
+      if (hit) return hit
+    }
+    return null
+  }
+
+  const storage = new Map()
+  const doc = {
+    readyState: 'complete',
+    hidden: false,
+    documentElement: html,
+    head,
+    body,
+    activeElement: null,
+    createElement: makeEl,
+    createElementNS: (_ns, t) => makeEl(t),
+    createTextNode: (t) => ({ nodeType: 3, data: String(t || '') }),
+    getElementById: (id) => findById(html, id),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {},
+    removeEventListener() {},
+  }
+
+  let loadedMod = null
+  const sandbox = {
+    console,
+    URL,
+    Date,
+    Math,
+    JSON,
+    Map,
+    Set,
+    WeakMap,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    Promise,
+    Float32Array,
+    Uint8Array,
+    document: doc,
+    location: { search: '', pathname: '/', hash: '', href: 'https://dsh.local/' },
+    navigator: {},
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: (k) => storage.delete(k),
+    },
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    setTimeout: (fn) => { const id = nextTimerId++; timeouts.add(id); return id },
+    clearTimeout: (id) => timeouts.delete(id),
+    setInterval: (fn) => { const id = nextTimerId++; intervals.add(id); activeIntervals += 1; return id },
+    clearInterval: (id) => { if (intervals.delete(id)) activeIntervals -= 1 },
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame: () => {},
+    MutationObserver: class StressMO {
+      constructor() { this.on = false }
+      observe() { if (!this.on) { this.on = true; activeObservers += 1 } }
+      disconnect() { if (this.on) { this.on = false; activeObservers -= 1 } }
+    },
+    __ModuleLoader__: { load(m) { loadedMod = m } },
+    innerWidth: 1440,
+    innerHeight: 900,
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  sandbox.window = sandbox
+  sandbox.globalThis = sandbox
+
+  vm.createContext(sandbox)
+  vm.runInContext(clientCode, sandbox)
+  assert.ok(loadedMod && typeof loadedMod.factory === 'function')
+  const mod = loadedMod.factory(() => fakeReact)
+
+  // Mount twice in a row (simulating hot-reload takeover + clean dispose)
+  for (let cycle = 0; cycle < 2; cycle++) {
+    const cleanups = []
+    const fakeCtx = {
+      effect(fn) { const d = fn(); if (typeof d === 'function') cleanups.push(d) },
+      inject() { return () => {} },
+      get() { return undefined },
+    }
+    mod.apply(fakeCtx)
+    assert.ok(sandbox.__dshObsidianPrism, `Cycle ${cycle}: API should mount`)
+    sandbox.__dshObsidianPrism.updateConfig({ palette: 'warm', sidePanelVtabs: true, promptHints: true })
+    sandbox.__dshObsidianPrism.updateConfig({ palette: 'host', enabled: false })
+    sandbox.__dshObsidianPrism.updateConfig({ enabled: true, palette: 'obsidian' })
+    for (const d of cleanups.splice(0)) d()
+
+    assert.equal(activeIntervals, 0, `Cycle ${cycle}: zero intervals may remain after dispose`)
+    assert.equal(activeObservers, 0, `Cycle ${cycle}: zero MutationObservers may remain after dispose`)
+    assert.equal(sandbox.__dshObsidianPrism, undefined, `Cycle ${cycle}: global API must be cleaned`)
+    assert.equal(sandbox.__dshObsidianPrismOwner, undefined, `Cycle ${cycle}: owner token must be cleaned`)
+    const leftoverPrismAttrs = html.getAttributeNames().filter((a) => a.startsWith('data-dsh-prism'))
+    assert.deepEqual(leftoverPrismAttrs, [], `Cycle ${cycle}: zero data-dsh-prism* attrs may remain`)
+    const leftoverNodes = [...head.children, ...body.children].filter((n) => /^(?:dsh-prism-|op-)/.test(n.id || ''))
+    assert.deepEqual(leftoverNodes.map((n) => n.id), [], `Cycle ${cycle}: zero Prism DOM nodes may remain`)
+  }
 })

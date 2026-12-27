@@ -1816,6 +1816,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
           setOpen(false)
         }
         const onKey = (ev) => {
+          if (ev.isComposing || ev.keyCode === 229) return
           if (ev.key === 'Escape') setOpen(false)
         }
 
@@ -1830,7 +1831,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
           }
         } catch { /* ignore */ }
 
-        window.addEventListener('pointermove', onWindowMove, true)
+        window.addEventListener('pointermove', onWindowMove, { capture: true, passive: true })
         window.addEventListener('pointerup', onWindowUp, true)
         window.addEventListener('pointercancel', onWindowUp, true)
         window.addEventListener('resize', positionPopover, { passive: true })

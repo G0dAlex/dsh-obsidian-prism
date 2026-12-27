@@ -2435,55 +2435,84 @@ export function createSessionModelPickerBridge({
     }
   }
 
-  const unsubStore = store.subscribe(() => scheduleScan())
-  const unsubDir = dirAccess.subscribe(() => scheduleScan())
-
   const isRelevantMenuNode = (node) => {
     if (!node || node.nodeType !== 1) return false
+    if (typeof node.hasAttribute === 'function' && node.hasAttribute('data-model-menu')) return true
     const role = typeof node.getAttribute === 'function' ? node.getAttribute('role') : null
     if (role === 'menu' || role === 'group' || role === 'menuitem' || role === 'menuitemradio') return true
-    if (typeof node.querySelector === 'function' && node.querySelector('[role="menu"], [role="group"]')) return true
+    if (typeof node.querySelector === 'function' && node.querySelector('[data-model-menu], [role="menu"], [role="group"]')) return true
     return false
   }
 
-  if (typeof MutationObserver === 'function' && doc && doc.body) {
-    observer = new MutationObserver((mutations) => {
-      for (let i = 0; i < mutations.length; i += 1) {
-        const m = mutations[i]
-        if (panelRoot && m.target && panelRoot.contains(m.target)) continue
-        if (m.type === 'attributes') {
-          scheduleScan()
-          return
-        }
-        if (m.type === 'childList') {
-          if (activeMenu && (m.target === activeMenu || !activeMenu.isConnected)) {
-            scheduleScan()
-            return
-          }
-          for (let j = 0; j < m.addedNodes.length; j += 1) {
-            if (isRelevantMenuNode(m.addedNodes[j])) {
+  let observing = false
+  const isPickerEnabled = () => {
+    const cfg = store.get()
+    return Boolean(cfg.enabled && cfg.unifiedModelPicker)
+  }
+  const stopObserving = () => {
+    if (observer && observing) {
+      try { observer.disconnect() } catch { /* ignore */ }
+      observing = false
+    }
+  }
+  const startObserving = () => {
+    if (disposed || observing || typeof MutationObserver !== 'function' || !doc || !doc.body) return
+    try {
+      if (!observer) {
+        observer = new MutationObserver((mutations) => {
+          for (let i = 0; i < mutations.length; i += 1) {
+            const m = mutations[i]
+            if (panelRoot && m.target && panelRoot.contains(m.target)) continue
+            if (m.type === 'attributes') {
               scheduleScan()
               return
             }
-          }
-          for (let j = 0; j < m.removedNodes.length; j += 1) {
-            if (isRelevantMenuNode(m.removedNodes[j])) {
-              scheduleScan()
-              return
+            if (m.type === 'childList') {
+              if (activeMenu && (m.target === activeMenu || !activeMenu.isConnected)) {
+                scheduleScan()
+                return
+              }
+              for (let j = 0; j < m.addedNodes.length; j += 1) {
+                if (isRelevantMenuNode(m.addedNodes[j])) {
+                  scheduleScan()
+                  return
+                }
+              }
+              for (let j = 0; j < m.removedNodes.length; j += 1) {
+                if (isRelevantMenuNode(m.removedNodes[j])) {
+                  scheduleScan()
+                  return
+                }
+              }
             }
           }
-        }
+        })
       }
-    })
-    observer.observe(doc.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['aria-expanded', 'aria-controls'],
-    })
+      observer.observe(doc.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['aria-expanded', 'aria-controls'],
+      })
+      observing = true
+    } catch { observer = null; observing = false }
   }
 
-  scheduleScan()
+  const syncObserverMode = () => {
+    if (disposed) return
+    if (!isPickerEnabled()) {
+      stopObserving()
+      scheduleScan()
+      return
+    }
+    startObserving()
+    scheduleScan()
+  }
+
+  const unsubStore = store.subscribe(() => syncObserverMode())
+  const unsubDir = dirAccess.subscribe(() => { if (isPickerEnabled()) scheduleScan() })
+
+  syncObserverMode()
 
   return {
     scan,
@@ -2499,10 +2528,8 @@ export function createSessionModelPickerBridge({
       }
       try { unsubStore() } catch { /* ignore */ }
       try { unsubDir() } catch { /* ignore */ }
-      if (observer) {
-        try { observer.disconnect() } catch { /* ignore */ }
-        observer = null
-      }
+      stopObserving()
+      observer = null
       nativeMenu = null
       detachMenu()
       restoreTrigger()

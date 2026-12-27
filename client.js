@@ -1,5 +1,5 @@
 /**
- * dsh-obsidian-prism v1.0.13 — Built Browser Entry (do not edit directly; run `npm run build`)
+ * dsh-obsidian-prism v1.0.14 — Built Browser Entry (do not edit directly; run `npm run build`)
  * Community DeepSeek Harness (DSH) port inspired by Obsidian Prism (RMvdesi/obsidian-prism).
  * License: GPL-3.0-only — see LICENSE, NOTICE, and THIRD_PARTY_NOTICES.md.
  */
@@ -10,7 +10,7 @@ window.__ModuleLoader__.load({
     'use strict'
 
     const MODULE_ID = "dsh-obsidian-prism"
-    const VERSION = "1.0.13"
+    const VERSION = "1.0.14"
 
     let React = null
     try {
@@ -3604,7 +3604,7 @@ function createPixelMascotsController(store, hostCtx = null) {
         movedDuringDrag = true
         pos = { x: ev.clientX - dragOffX, y: ev.clientY - dragOffY }
         applyPosition()
-      })
+      }, { passive: true })
 
       stage.addEventListener('pointerup', () => {
         if (!dragging) return
@@ -3709,10 +3709,11 @@ function createPixelMascotsController(store, hostCtx = null) {
   }
 
   const onInput = () => {
+    if (destroyed || !isEnabled()) return
     const now = Date.now()
     lastActivityAt = now
     lastTypingAt = now
-    if (!destroyed && isEnabled()) scheduleNext(0)
+    scheduleNext(0)
   }
 
   const onResize = () => { if (stage && isEnabled()) applyPosition() }
@@ -5526,6 +5527,10 @@ const DSH_VIAL_CORE = (() => {
           glCanvas.removeEventListener('webglcontextlost', onGlLost)
           glCanvas.removeEventListener('webglcontextrestored', onGlRestored)
         }
+        if (canvas && canvas !== glCanvas && canvas.removeEventListener) {
+          canvas.removeEventListener('webglcontextlost', onGlLost)
+          canvas.removeEventListener('webglcontextrestored', onGlRestored)
+        }
         if (fbCanvas) {
           try { fbCanvas.width = fbCanvas.height = 0 } catch { /* ignore */ }
           fbCanvas = null
@@ -5541,6 +5546,9 @@ const DSH_VIAL_CORE = (() => {
             if (ext) ext.loseContext()
           } catch { /* ignore */ }
           glState = null
+        }
+        if (glCanvas) {
+          try { glCanvas.width = glCanvas.height = 0 } catch { /* ignore */ }
         }
         if (scaleCanvas) {
           try { scaleCanvas.width = scaleCanvas.height = 0 } catch { /* ignore */ }
@@ -9522,55 +9530,84 @@ function createSessionModelPickerBridge({
     }
   }
 
-  const unsubStore = store.subscribe(() => scheduleScan())
-  const unsubDir = dirAccess.subscribe(() => scheduleScan())
-
   const isRelevantMenuNode = (node) => {
     if (!node || node.nodeType !== 1) return false
+    if (typeof node.hasAttribute === 'function' && node.hasAttribute('data-model-menu')) return true
     const role = typeof node.getAttribute === 'function' ? node.getAttribute('role') : null
     if (role === 'menu' || role === 'group' || role === 'menuitem' || role === 'menuitemradio') return true
-    if (typeof node.querySelector === 'function' && node.querySelector('[role="menu"], [role="group"]')) return true
+    if (typeof node.querySelector === 'function' && node.querySelector('[data-model-menu], [role="menu"], [role="group"]')) return true
     return false
   }
 
-  if (typeof MutationObserver === 'function' && doc && doc.body) {
-    observer = new MutationObserver((mutations) => {
-      for (let i = 0; i < mutations.length; i += 1) {
-        const m = mutations[i]
-        if (panelRoot && m.target && panelRoot.contains(m.target)) continue
-        if (m.type === 'attributes') {
-          scheduleScan()
-          return
-        }
-        if (m.type === 'childList') {
-          if (activeMenu && (m.target === activeMenu || !activeMenu.isConnected)) {
-            scheduleScan()
-            return
-          }
-          for (let j = 0; j < m.addedNodes.length; j += 1) {
-            if (isRelevantMenuNode(m.addedNodes[j])) {
+  let observing = false
+  const isPickerEnabled = () => {
+    const cfg = store.get()
+    return Boolean(cfg.enabled && cfg.unifiedModelPicker)
+  }
+  const stopObserving = () => {
+    if (observer && observing) {
+      try { observer.disconnect() } catch { /* ignore */ }
+      observing = false
+    }
+  }
+  const startObserving = () => {
+    if (disposed || observing || typeof MutationObserver !== 'function' || !doc || !doc.body) return
+    try {
+      if (!observer) {
+        observer = new MutationObserver((mutations) => {
+          for (let i = 0; i < mutations.length; i += 1) {
+            const m = mutations[i]
+            if (panelRoot && m.target && panelRoot.contains(m.target)) continue
+            if (m.type === 'attributes') {
               scheduleScan()
               return
             }
-          }
-          for (let j = 0; j < m.removedNodes.length; j += 1) {
-            if (isRelevantMenuNode(m.removedNodes[j])) {
-              scheduleScan()
-              return
+            if (m.type === 'childList') {
+              if (activeMenu && (m.target === activeMenu || !activeMenu.isConnected)) {
+                scheduleScan()
+                return
+              }
+              for (let j = 0; j < m.addedNodes.length; j += 1) {
+                if (isRelevantMenuNode(m.addedNodes[j])) {
+                  scheduleScan()
+                  return
+                }
+              }
+              for (let j = 0; j < m.removedNodes.length; j += 1) {
+                if (isRelevantMenuNode(m.removedNodes[j])) {
+                  scheduleScan()
+                  return
+                }
+              }
             }
           }
-        }
+        })
       }
-    })
-    observer.observe(doc.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['aria-expanded', 'aria-controls'],
-    })
+      observer.observe(doc.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['aria-expanded', 'aria-controls'],
+      })
+      observing = true
+    } catch { observer = null; observing = false }
   }
 
-  scheduleScan()
+  const syncObserverMode = () => {
+    if (disposed) return
+    if (!isPickerEnabled()) {
+      stopObserving()
+      scheduleScan()
+      return
+    }
+    startObserving()
+    scheduleScan()
+  }
+
+  const unsubStore = store.subscribe(() => syncObserverMode())
+  const unsubDir = dirAccess.subscribe(() => { if (isPickerEnabled()) scheduleScan() })
+
+  syncObserverMode()
 
   return {
     scan,
@@ -9586,10 +9623,8 @@ function createSessionModelPickerBridge({
       }
       try { unsubStore() } catch { /* ignore */ }
       try { unsubDir() } catch { /* ignore */ }
-      if (observer) {
-        try { observer.disconnect() } catch { /* ignore */ }
-        observer = null
-      }
+      stopObserving()
+      observer = null
       nativeMenu = null
       detachMenu()
       restoreTrigger()
@@ -14320,6 +14355,7 @@ function attachSessionTelemetryController(ctx, React, store) {
           setOpen(false)
         }
         const onKey = (ev) => {
+          if (ev.isComposing || ev.keyCode === 229) return
           if (ev.key === 'Escape') setOpen(false)
         }
 
@@ -14334,7 +14370,7 @@ function attachSessionTelemetryController(ctx, React, store) {
           }
         } catch { /* ignore */ }
 
-        window.addEventListener('pointermove', onWindowMove, true)
+        window.addEventListener('pointermove', onWindowMove, { capture: true, passive: true })
         window.addEventListener('pointerup', onWindowUp, true)
         window.addEventListener('pointercancel', onWindowUp, true)
         window.addEventListener('resize', positionPopover, { passive: true })
@@ -15211,7 +15247,7 @@ function createUxEnhancementsController(store) {
       return sp
     }
     const dot = document.createElement('span')
-    dot.style.cssText = `width:4px;height:4px;border-radius:999px;corner-shape:round;background:${dark ? '#8ab4f8' : '#2563eb'};`
+    dot.style.cssText = `width:4px;height:4px;border-radius:999px;corner-shape:round;background:var(--op-accent, ${dark ? '#8ab4f8' : '#2563eb'});`
     midUpArrow = mkArrow(true)
     midDnArrow = mkArrow(false)
     ring.appendChild(midUpArrow)
@@ -15291,6 +15327,7 @@ function createUxEnhancementsController(store) {
   const onMidVisibility = () => { if (document.hidden) stopAutoscroll() }
   const onMidCancel = () => stopAutoscroll()
   const onMidKey = (ev) => {
+    if (ev.isComposing || ev.keyCode === 229) return
     if (ev.key === 'Escape') stopAutoscroll()
   }
 
@@ -15318,11 +15355,11 @@ function createUxEnhancementsController(store) {
     mountReticle(midAnchorX, midAnchorY)
     if (!midBound) {
       midBound = true
-      window.addEventListener('pointermove', onMidMove, true)
+      window.addEventListener('pointermove', onMidMove, { capture: true, passive: true })
       window.addEventListener('pointerup', onMidUp, true)
       window.addEventListener('pointercancel', onMidPointerCancel, true)
       document.addEventListener('visibilitychange', onMidVisibility)
-      window.addEventListener('wheel', onMidCancel, true)
+      window.addEventListener('wheel', onMidCancel, { capture: true, passive: true })
       window.addEventListener('keydown', onMidKey, true)
       window.addEventListener('blur', stopAutoscroll)
     }
