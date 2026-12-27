@@ -2,6 +2,12 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.0.12] - 2026-12-27 (DSH 0.3.0 [data-model-menu], 5-Zone Mica body tint & host-first yield parity)
+
+- **DSH 0.3.0 `[data-model-menu]` Parity (`model-picker.css`)**: Extended light-mode, Cyrene coexistence (both `palette="host"` and `host-first` yield), and sibling-row alignment selectors to include `[data-model-menu][data-op-mp-enhanced="1"]`.
+- **5-Zone Mica Live Tinting Fix (`surfaces.css`)**: Targeted `body` (plus `:not([data-dsh-prism-ext-theme-yield="1"])`) for `--dsw-specific-sidebar-fill` and `--dsw-specific-input-major` so wallpaper Mica colors override `tokens.css` `body` variables instead of being shadowed on `html`.
+- **Host-First Yield & Light-Mode Telemetry (`overview-card.css`, `surfaces.css`, `telemetry.css`, `studio-panel.js`)**: Guarded all remaining non-host rules with `:not([data-dsh-prism-ext-theme-yield="1"])` and mirrored Cyrene overrides for `host-first` yield; added light-mode porcelain styles for All-Sessions range pills, filter dropdowns, and session rows; added an on-demand `body[data-ds-dark-theme]` observer inside Prism Dock while open so Light/Dark switches update the open control center instantaneously.
+
 ## [1.0.11] - 2026-12-27 (Native DSH theme/light-mode parity, Shadow DOM styles & layout anchoring)
 
 - **Prism Dock Shadow DOM Styles (`studio-panel.js`)**: Added complete dark & light Shadow DOM rules for the 9 previously unstyled classes (`.op-theme-gallery*`, `.op-shortcut-row`, `.undo-shortcut`, `.placement-notice`) so Theme Gallery cards and swatches render cleanly inside `Ctrl+Alt+O`, and added an automated regression test verifying every rendered Shadow DOM class exists in `SHADOW_CSS`.

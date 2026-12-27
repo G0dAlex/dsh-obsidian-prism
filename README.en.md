@@ -23,9 +23,9 @@
 
 **.111 Theme Gallery**: Add local descriptions, light/dark mode tags, accessible titles, and two-line preview cards for the four built-in themes; no remote theme or DLC download.
 
-**`v1.0.0` – `v1.0.11` Native DSH Integration & Performance Hardening**: Adds universal host `--dsw-*` token bridging (seamless `palette="host"` and third-party/light-mode integration), complete Shadow DOM Theme Gallery styling inside Prism Dock, porcelain light-mode parity for Overview Card and Session Outline, layout-aware floating anchoring (above tall composers, clear of open right sidebars and desktop pets), on-demand `MutationObserver`/timer lifecycles, and a 100% zero-dependency `npm run verify` gate.
+**`v1.0.0` – `v1.0.12` Native DSH Integration & Performance Hardening**: Adds universal host `--dsw-*` token bridging (`palette="host"` and `host-first` yield parity across every overlay), DSH `0.3.0` `[data-model-menu]` light/Cyrene coverage, body-scoped 5-Zone Mica sidebar/composer tinting, complete Shadow DOM Theme Gallery styling & live Light/Dark sync inside Prism Dock, porcelain light-mode parity for Overview Card, Session Outline, and All-Sessions filters, layout-aware floating anchoring, on-demand `MutationObserver`/timer lifecycles, and a 100% zero-dependency `npm run verify` gate.
 
-## Complete Feature Suite (`v1.0.11`)
+## Complete Feature Suite (`v1.0.12`)
 
 ### 1. Four Optical Themes, Full-Site Ch29 Skin & Prism Dock v3
 - **Four Auto-Adaptive Optical Themes**: **Obsidian Dark**, **Alabaster Warm Dark**, **Daylight Crystal Light**, and **Warm Alabaster Light**, plus a **Follow Host (`host`)** palette mode for effortless coexistence with other themes.

@@ -455,7 +455,7 @@ test('v1.0.11 native adaptation: studio Shadow DOM styles cover every rendered c
   assert.match(tokensCss, /--op-popover:\s*var\(--dsw-specific-menu/)
 
   const ovCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/overview-card.css'), 'utf8')
-  assert.match(ovCss, /html\[data-dsh-prism="on"\]:not\(\[data-dsh-prism-palette="host"\]\)\s+body:not\(\[data-ds-dark-theme\]\)\s+#dsh-prism-overview-card/)
+  assert.match(ovCss, /html\[data-dsh-prism="on"\]:not\(\[data-dsh-prism-palette="host"\]\):not\(\[data-dsh-prism-ext-theme-yield="1"\]\)\s+body:not\(\[data-ds-dark-theme\]\)\s+#dsh-prism-overview-card/)
 
   const annCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/context-annotations.css'), 'utf8')
   assert.match(annCss, /body:not\(\[data-ds-dark-theme\]\)\s+#op-prism-outline\s*\{/)
@@ -493,4 +493,28 @@ test('v1.0.11 layout anchoring: context guard floats above tall composer and bot
   }
   const avoidPet = computeBottomRightAvoidance(petDoc, { innerWidth: 1440, innerHeight: 900 }, 18, 22)
   assert.equal(avoidPet.right, 134)
+})
+
+test('v1.0.12 DSH 0.3.0 parity: [data-model-menu] light/Cyrene rules, Mica body override, host-first yield, and telemetry light filters', () => {
+  const mpCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/model-picker.css'), 'utf8')
+  const surfCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/surfaces.css'), 'utf8')
+  const ovCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/overview-card.css'), 'utf8')
+  const telCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/telemetry.css'), 'utf8')
+
+  // DSH 0.3.0 [data-model-menu] covered in light mode, Cyrene coexistence, and sibling rows
+  assert.match(mpCss, /body:not\(\[data-ds-dark-theme\]\)\s+\[data-model-menu\]\[data-op-mp-enhanced="1"\]/)
+  assert.match(mpCss, /\[data-dsh-prism-ext-theme-yield="1"\]\[data-cyrene="on"\]\[data-dsh-prism-model-picker="1"\]\s+\[data-model-menu\]\[data-op-mp-enhanced="1"\]/)
+
+  // 5-Zone Mica targets body so it overrides tokens.css body --dsw-specific-* declarations
+  assert.match(surfCss, /\[data-dsh-prism-wallpaper-mica="1"\][^\n]*:not\(\[data-dsh-prism-ext-theme-yield="1"\]\):not\(\[data-dsh-prism-ext-wallpaper="1"\]\)\s+body\s*\{/)
+
+  // Zero :not([data-dsh-prism-palette="host"]) selectors left unguarded against ext-theme-yield="1"
+  for (const [name, txt] of [['overview-card.css', ovCss], ['surfaces.css', surfCss]]) {
+    const unguarded = txt.split(/\r?\n/).filter((l) => l.includes(':not([data-dsh-prism-palette="host"])') && !l.includes('ext-theme-yield'))
+    assert.deepEqual(unguarded, [], `${name} has non-host rules missing ext-theme-yield guard: ${unguarded.join(' | ')}`)
+  }
+
+  // Telemetry All-Sessions filters & rows have explicit light-mode styles
+  assert.match(telCss, /body:not\(\[data-ds-dark-theme\]\)\s+\.op-pulse-filter-select/)
+  assert.match(telCss, /body:not\(\[data-ds-dark-theme\]\)\s+\.op-pulse-sess-row/)
 })

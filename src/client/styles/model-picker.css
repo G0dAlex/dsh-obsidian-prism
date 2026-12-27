@@ -45,6 +45,7 @@ html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] [role="group"][data-o
   -webkit-backdrop-filter: none !important;
 }
 
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] body:not([data-ds-dark-theme]) [data-model-menu][data-op-mp-enhanced="1"],
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] body:not([data-ds-dark-theme]) [role="menu"][data-op-mp-enhanced="1"],
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] body:not([data-ds-dark-theme]) [role="group"][data-op-mp-enhanced="1"] {
   background-color: var(--op-popover, rgba(252, 253, 255, 0.985)) !important;
@@ -56,8 +57,12 @@ html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] body:not([data-ds-dar
 }
 
 /* Cyrene live-adapted model popover surface & canopy glow */
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"][data-dsh-prism-model-picker="1"] [data-model-menu][data-op-mp-enhanced="1"],
 html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"][data-dsh-prism-model-picker="1"] [role="menu"][data-op-mp-enhanced="1"],
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"][data-dsh-prism-model-picker="1"] [role="group"][data-op-mp-enhanced="1"] {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"][data-dsh-prism-model-picker="1"] [role="group"][data-op-mp-enhanced="1"],
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"][data-dsh-prism-model-picker="1"] [data-model-menu][data-op-mp-enhanced="1"],
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"][data-dsh-prism-model-picker="1"] [role="menu"][data-op-mp-enhanced="1"],
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"][data-dsh-prism-model-picker="1"] [role="group"][data-op-mp-enhanced="1"] {
   background-color: var(--cy-menu, var(--cy-surface-1)) !important;
   background-image:
     radial-gradient(110% 48px at 50% 0, color-mix(in srgb, var(--cy-accent, #E091C0) 12%, transparent), transparent 72%),
@@ -66,6 +71,7 @@ html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"][data-
 }
 
 /* Keep remaining official sibling rows (e.g. dsh-codex-effort-slider or team toggle) neatly aligned */
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] [data-model-menu][data-op-mp-enhanced="1"] > button[role="menuitem"]:not([data-op-mp-hidden="1"]),
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] [role="menu"][data-op-mp-enhanced="1"] > button[role="menuitem"]:not([data-op-mp-hidden="1"]),
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] [role="group"][data-op-mp-enhanced="1"] > button[role="menuitem"]:not([data-op-mp-hidden="1"]) {
   flex-shrink: 0;

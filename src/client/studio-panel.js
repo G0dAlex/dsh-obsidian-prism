@@ -1922,17 +1922,40 @@ export function createStudioPanel(store, services = {}) {
     if (saved > 0) bodyEl.scrollTop = saved
   }
 
+  let bodyThemeObs = null
+  const syncThemeWatcher = () => {
+    if (!isOpen) {
+      if (bodyThemeObs) {
+        try { bodyThemeObs.disconnect() } catch { /* ignore */ }
+        bodyThemeObs = null
+      }
+      return
+    }
+    if (!bodyThemeObs && document.body && typeof MutationObserver === 'function') {
+      try {
+        bodyThemeObs = new MutationObserver(() => {
+          if (!isOpen || !backdrop) return
+          const isLight = !document.body.hasAttribute('data-ds-dark-theme')
+          backdrop.setAttribute('data-light', isLight ? '1' : '0')
+        })
+        bodyThemeObs.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
+      } catch { bodyThemeObs = null }
+    }
+  }
+
   const open = (tab) => {
     if (!isOpen) returnFocus = document.activeElement
     ensureHost()
     if (tab && DOCK_TABS.some((x) => x.id === tab)) activeTab = tab
     isOpen = true
+    syncThemeWatcher()
     render()
   }
 
   const close = () => {
     const restore = isOpen && document.activeElement === host
     isOpen = false
+    syncThemeWatcher()
     cssDraft = null
     statusText = ''
     render()
@@ -1975,6 +1998,8 @@ export function createStudioPanel(store, services = {}) {
   })
 
   const dispose = () => {
+    isOpen = false
+    syncThemeWatcher()
     captureCancel?.()
     stopPlacement?.()
     unsub()

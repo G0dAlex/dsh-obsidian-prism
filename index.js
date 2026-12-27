@@ -1,5 +1,5 @@
 /**
- * dsh-obsidian-prism v1.0.11 — Built Host Entry (do not edit directly; edit src/host/index.js)
+ * dsh-obsidian-prism v1.0.12 — Built Host Entry (do not edit directly; edit src/host/index.js)
  * License: GPL-3.0-only — see LICENSE, NOTICE, and THIRD_PARTY_NOTICES.md
  */
 /**

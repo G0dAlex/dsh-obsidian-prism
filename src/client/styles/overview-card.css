@@ -693,7 +693,8 @@ html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) #dsh-prism-overview-car
  * Overview card surface, volumetric canopy glow, running halo, pointer rim,
  * pulse bar & top-bar dot dynamically adopt Cyrene's live `--cy-*` palette!
  * -------------------------------------------------------------------------- */
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card {
   background-color: var(--cy-menu, var(--cy-surface-1, rgba(22, 18, 30, 0.92)));
   color: var(--cy-ink, var(--dsw-alias-label-primary));
   border-color: var(--cy-line-2, rgba(220, 200, 235, 0.16));
@@ -703,13 +704,15 @@ html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-
     0 20px 44px -14px rgba(0, 0, 0, 0.42);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card::before {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card::before,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card::before {
   background-image:
     radial-gradient(124% 86px at 50% -6px, var(--cy-glow-a, color-mix(in srgb, var(--cy-accent, #E091C0) 20%, transparent)) 0%, var(--cy-glow-b, color-mix(in srgb, var(--cy-brand, #9B72CB) 11%, transparent)) 48%, transparent 78%),
     linear-gradient(180deg, color-mix(in srgb, var(--cy-accent, #FFFFFF) 8%, transparent), transparent 36%);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card[data-running="1"] {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card[data-running="1"],
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card[data-running="1"] {
   border-color: color-mix(in srgb, var(--cy-accent, #E091C0) 42%, var(--cy-line-2, transparent));
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--cy-accent, #FFFFFF) 48%, #FFFFFF),
@@ -718,17 +721,20 @@ html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-
     0 0 28px -12px color-mix(in srgb, var(--cy-accent, #E091C0) 32%, transparent);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card[data-running="1"]::before {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card[data-running="1"]::before,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card[data-running="1"]::before {
   background-image:
     radial-gradient(118% 82px at 50% 0, color-mix(in srgb, var(--cy-accent, #E091C0) 24%, transparent) 0%, color-mix(in srgb, var(--cy-brand, #9B72CB) 14%, transparent) 48%, transparent 80%),
     linear-gradient(180deg, color-mix(in srgb, var(--cy-accent, #FFFFFF) 9%, transparent), transparent 38%);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card[data-running="1"]::after {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card[data-running="1"]::after,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card[data-running="1"]::after {
   background: radial-gradient(96% 68px at 50% 0, color-mix(in srgb, var(--cy-accent, #E091C0) 20%, transparent), color-mix(in srgb, var(--cy-brand, #9B72CB) 12%, transparent) 50%, transparent 82%);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card > .op-ov-rim {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card > .op-ov-rim,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card > .op-ov-rim {
   background: radial-gradient(
     200px circle at var(--op-ov-px, -999px) var(--op-ov-py, -999px),
     color-mix(in srgb, var(--cy-accent, #E091C0) 78%, #FFFFFF),
@@ -739,46 +745,60 @@ html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-
 
 html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-title,
 html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-row,
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-title,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-row,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item {
   color: var(--cy-ink-2, var(--cy-ink));
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-sec-head {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-sec-head,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-sec-head {
   color: var(--cy-ink-3, var(--cy-ink-2));
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-row:hover,
 html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-sec-head:hover,
 html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item:hover,
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-head:hover {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-head:hover,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-row:hover,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-sec-head:hover,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item:hover,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-head:hover {
   background: var(--cy-hover, rgba(255, 255, 255, 0.08));
   color: var(--cy-ink, inherit);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-divider {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-divider,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-divider {
   background: linear-gradient(90deg, transparent, var(--cy-line-2, rgba(255, 255, 255, 0.12)) 14%, var(--cy-line-2, rgba(255, 255, 255, 0.12)) 86%, transparent);
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-live-dot,
 html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] .op-ov-header-dot,
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item[data-row-running="1"] .op-ov-item-dot {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item[data-row-running="1"] .op-ov-item-dot,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-live-dot,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] .op-ov-header-dot,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item[data-row-running="1"] .op-ov-item-dot {
   background: var(--cy-accent, #E091C0);
   box-shadow: 0 0 8px color-mix(in srgb, var(--cy-accent, #E091C0) 78%, transparent);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item[data-row-running="1"] {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item[data-row-running="1"],
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item[data-row-running="1"] {
   background-image:
     radial-gradient(92px 150% at 18px 50%, color-mix(in srgb, var(--cy-accent, #E091C0) 16%, transparent), color-mix(in srgb, var(--cy-brand, #9B72CB) 8%, transparent) 48%, transparent),
     linear-gradient(90deg, color-mix(in srgb, var(--cy-accent, #E091C0) 10%, transparent), transparent 56%);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item[data-row-running="1"]::before {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item[data-row-running="1"]::before,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-item[data-row-running="1"]::before {
   background: linear-gradient(transparent, var(--cy-accent, #E091C0) 30%, var(--cy-brand, #9B72CB) 70%, transparent);
 }
 
 /* Cohesive page chrome: keep the overview card in the active Prism surface
  * system instead of introducing a separate saturated blue/purple island. */
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card {
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) #dsh-prism-overview-card {
   background-color: var(--op-popover, var(--op-surface-2, rgba(16, 18, 24, 0.91)));
   border-color: color-mix(in srgb, var(--op-line-2, rgba(218, 228, 255, 0.13)) 82%, transparent);
   box-shadow:
@@ -788,7 +808,7 @@ html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overvi
     var(--op-shadow-1, 0 2px 8px -4px rgba(0, 0, 0, 0.38));
 }
 
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) body:not([data-ds-dark-theme]) #dsh-prism-overview-card {
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) #dsh-prism-overview-card {
   background-color: var(--op-popover, rgba(255, 255, 255, 0.94));
   border-color: var(--op-line-2, rgba(15, 23, 42, 0.12));
   box-shadow:
@@ -798,13 +818,13 @@ html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) body:not([data-ds
     0 2px 8px -2px rgba(15, 23, 42, 0.07);
 }
 
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card::before {
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) #dsh-prism-overview-card::before {
   background-image:
     radial-gradient(124% 86px at 50% -6px, color-mix(in srgb, var(--op-accent, #669DF6) 10%, transparent) 0%, color-mix(in srgb, var(--op-accent-deep, #8AB4F8) 6%, transparent) 48%, transparent 78%),
     linear-gradient(180deg, color-mix(in srgb, var(--op-specular, #FFFFFF) 35%, transparent), transparent 36%);
 }
 
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card > .op-ov-rim {
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) #dsh-prism-overview-card > .op-ov-rim {
   background: radial-gradient(
     200px circle at var(--op-ov-px, -999px) var(--op-ov-py, -999px),
     color-mix(in srgb, var(--op-ink-1, #FFFFFF) 46%, transparent),
@@ -813,7 +833,7 @@ html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overvi
   );
 }
 
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card[data-running="1"] {
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) #dsh-prism-overview-card[data-running="1"] {
   border-color: color-mix(in srgb, var(--op-accent, #669DF6) 28%, var(--op-line-2, transparent));
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--op-accent-deep, #8AB4F8) 22%, var(--op-specular, transparent)),
@@ -822,14 +842,14 @@ html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overvi
     0 0 24px -14px color-mix(in srgb, var(--op-accent, #669DF6) 18%, transparent);
 }
 
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card[data-running="1"]::before,
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card[data-running="1"]::after {
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) #dsh-prism-overview-card[data-running="1"]::before,
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) #dsh-prism-overview-card[data-running="1"]::after {
   background-image: radial-gradient(118% 82px at 50% 0, color-mix(in srgb, var(--op-accent, #669DF6) 14%, transparent) 0%, color-mix(in srgb, var(--op-accent-deep, #8AB4F8) 7%, transparent) 48%, transparent 80%), linear-gradient(180deg, color-mix(in srgb, var(--op-specular, #FFFFFF) 35%, transparent), transparent 38%);
 }
 
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card .op-ov-head:hover,
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card .op-ov-row:hover,
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card .op-ov-sec-head:hover,
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]) #dsh-prism-overview-card .op-ov-item:hover {
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) #dsh-prism-overview-card .op-ov-head:hover,
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) #dsh-prism-overview-card .op-ov-row:hover,
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) #dsh-prism-overview-card .op-ov-sec-head:hover,
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) #dsh-prism-overview-card .op-ov-item:hover {
   background: color-mix(in srgb, var(--op-accent, #669DF6) 9%, transparent);
 }

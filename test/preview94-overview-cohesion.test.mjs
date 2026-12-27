@@ -10,7 +10,7 @@ test('overview card cohesion follows active Prism surface and accent tokens', ()
   assert.match(css, /--op-surface-2/)
   assert.match(css, /--op-accent/)
   assert.match(css, /color-mix\(in srgb, var\(--op-accent/)
-  assert.match(css, /:not\(\[data-dsh-prism-palette="host"\]\) #dsh-prism-overview-card/)
+  assert.match(css, /:not\(\[data-dsh-prism-palette="host"\]\)(?::not\(\[data-dsh-prism-ext-theme-yield="1"\]\))? #dsh-prism-overview-card/)
   assert.match(css, /\.op-ov-head:hover[\s\S]*\.op-ov-item:hover/)
 })
 

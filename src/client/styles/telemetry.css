@@ -93,7 +93,8 @@ body:not([data-ds-dark-theme]) #dsh-prism-pulse-popover {
 }
 
 /* Cyrene live-adapted Context Vial & Telemetry Popover */
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-pulse-popover {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-pulse-popover,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-pulse-popover {
   background-color: var(--cy-menu, var(--cy-surface-1));
   background-image:
     radial-gradient(110% 52px at 50% 0, color-mix(in srgb, var(--cy-accent, #E091C0) 12%, transparent), transparent 72%),
@@ -102,22 +103,27 @@ html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-
   color: var(--cy-ink, var(--dsw-alias-label-primary));
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] .op-pulse-tab[data-active="1"] {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] .op-pulse-tab[data-active="1"],
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] .op-pulse-tab[data-active="1"] {
   background: color-mix(in srgb, var(--cy-accent, #E091C0) 18%, transparent);
   color: var(--cy-ink, var(--dsw-alias-label-primary));
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] .op-pulse-compact {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] .op-pulse-compact,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] .op-pulse-compact {
   color: var(--cy-accent-deep, var(--cy-accent));
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] [data-op-pulse-footer="1"]:hover,
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] [data-op-pulse-footer="1"][data-op-pulse-open="1"] {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] [data-op-pulse-footer="1"][data-op-pulse-open="1"],
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] [data-op-pulse-footer="1"]:hover,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] [data-op-pulse-footer="1"][data-op-pulse-open="1"] {
   background-color: var(--cy-hover, rgba(255, 255, 255, 0.08)) !important;
   box-shadow: inset 0 0 0 1px var(--cy-line-2, rgba(255, 255, 255, 0.14));
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-context-guard {
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"] #dsh-prism-context-guard,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] #dsh-prism-context-guard {
   background: var(--cy-menu, var(--cy-surface-1));
   border-color: color-mix(in srgb, var(--cy-accent, #E091C0) 44%, var(--cy-line-2, transparent));
   color: var(--cy-ink, var(--dsw-alias-label-primary));
@@ -916,4 +922,38 @@ body:not([data-ds-dark-theme]) .op-pulse-qrow-trk {
   text-align: center;
   font-size: 10.5px;
   color: var(--op-ink-3, var(--dsw-alias-label-tertiary));
+}
+
+/* Light-mode porcelain parity for All-Sessions filters & session rows */
+body:not([data-ds-dark-theme]) .op-pulse-range-pill,
+body:not([data-ds-dark-theme]) .op-pulse-filter-select {
+  background: var(--op-surface-2, rgba(15, 23, 42, 0.04));
+  border-color: var(--op-line-2, rgba(15, 23, 42, 0.12));
+  color: var(--op-ink-2, #334155);
+}
+
+body:not([data-ds-dark-theme]) .op-pulse-range-pill[data-active="1"] {
+  background: var(--op-accent-soft-2, rgba(37, 99, 235, 0.14));
+  border-color: color-mix(in srgb, var(--op-accent, #2563EB) 34%, transparent);
+  color: var(--op-ink-1, #0F172A);
+}
+
+body:not([data-ds-dark-theme]) .op-pulse-sess-row {
+  background: var(--op-surface-2, rgba(15, 23, 42, 0.03));
+  color: var(--op-ink-2, #334155);
+}
+
+body:not([data-ds-dark-theme]) .op-pulse-sess-row:hover {
+  background: var(--op-hover, rgba(15, 23, 42, 0.06));
+  border-color: var(--op-line-2, rgba(15, 23, 42, 0.12));
+  color: var(--op-ink-1, #0F172A);
+}
+
+body:not([data-ds-dark-theme]) .op-pulse-sess-row[data-current="1"] {
+  background: var(--op-accent-soft, rgba(37, 99, 235, 0.09));
+  border-color: color-mix(in srgb, var(--op-accent, #2563EB) 26%, transparent);
+}
+
+body:not([data-ds-dark-theme]) .op-pulse-sess-bar {
+  background: rgba(15, 23, 42, 0.08);
 }
