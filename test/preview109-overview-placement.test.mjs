@@ -13,7 +13,7 @@ test('overview card starts below the measured DSH header instead of a fixed top 
   assert.equal(placement.hidden, false)
   assert.equal(placement.placement, 'top-right')
   assert.equal(placement.top, 122)
-  assert.equal(placement.right, 14)
+  assert.equal(placement.right, 16)
 })
 
 test('a top-right occluder moves the card to the bottom when space remains clear', () => {
@@ -54,5 +54,5 @@ test('the left-shift fallback is selected when the right edge is occupied', () =
   })
   assert.equal(placement.hidden, false)
   assert.equal(placement.placement, 'top-right-shifted')
-  assert.equal(placement.right, 252)
+  assert.equal(placement.right, 254)
 })

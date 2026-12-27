@@ -73,6 +73,7 @@ function buildClient() {
     'src/client/features/side-panel-vtabs.js',
     'src/client/features/prompt-hints.js',
     'src/client/features/overview-card.js',
+    'src/client/features/overlay-scrollbar.js',
     'src/client/features/header-bar.js',
     'src/client/features/session-telemetry.js',
     'src/client/features/composer-target.js',

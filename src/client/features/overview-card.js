@@ -151,6 +151,82 @@ export function shouldStartOverviewCollapsed(mode) {
   return String(mode || '').toLowerCase() === 'auto'
 }
 
+export function shouldPushOverviewLayout({
+  enabled = true,
+  pushEnabled = true,
+  cardOpen = false,
+  nativePanelOpen = false,
+  rightSidebarOpen = false,
+  viewportWidth = 1280,
+} = {}) {
+  if (!enabled || !pushEnabled || !cardOpen) return false
+  if (nativePanelOpen || rightSidebarOpen) return false
+  if (typeof viewportWidth === 'number' && viewportWidth > 0 && viewportWidth < 1060) return false
+  return true
+}
+
+export function invokeSidebarTabOpen({
+  sidebarRight,
+  betterSidebar,
+  querySelector,
+  activeSessionId = null,
+  type,
+  fallbackLabel,
+  dshTabKinds = [type],
+} = {}) {
+  // 1. Prefer official DSH sidebarRight (`openTabFromTarget` handles guide replacement, focus, and expand on DSH 0.4.0+)
+  if (sidebarRight) {
+    let target
+    if (typeof sidebarRight.commandTarget === 'function') {
+      try { target = sidebarRight.commandTarget(null) } catch { target = undefined }
+    }
+    for (const kind of dshTabKinds) {
+      if (target !== undefined && typeof sidebarRight.openTabFromTarget === 'function') {
+        try {
+          sidebarRight.openTabFromTarget(kind, target)
+          return true
+        } catch { /* fall through to openTab */ }
+      }
+      if (typeof sidebarRight.openTab === 'function') {
+        try {
+          sidebarRight.openTab(kind)
+          if (typeof sidebarRight.isExpanded === 'function' && !sidebarRight.isExpanded()) {
+            try { sidebarRight.toggleExpanded?.() } catch { /* ignore */ }
+          }
+          return true
+        } catch { /* try openTabIn or next kind */ }
+      }
+      if (activeSessionId && typeof sidebarRight.openTabIn === 'function') {
+        try {
+          sidebarRight.openTabIn(activeSessionId, kind)
+          if (typeof sidebarRight.isExpanded === 'function' && !sidebarRight.isExpanded()) {
+            try { sidebarRight.toggleExpanded?.() } catch { /* ignore */ }
+          }
+          return true
+        } catch { /* try next kind */ }
+      }
+    }
+  }
+  // 2. Fallback to third-party betterSidebar (e.g. DSH 0.2.x) only when official sidebarRight did not handle the tab
+  if (betterSidebar && typeof betterSidebar.openTab === 'function') {
+    try {
+      betterSidebar.openTab({ type, title: fallbackLabel })
+      return true
+    } catch { /* ignore */ }
+  }
+  // 3. Last-resort DOM fallback on DSH's right-sidebar expand button
+  if (typeof querySelector === 'function') {
+    try {
+      const expandBtn = querySelector('[data-sidebar-right-expand]')
+      if (expandBtn && typeof expandBtn.click === 'function') {
+        expandBtn.click()
+        return true
+      }
+    } catch { /* ignore */ }
+  }
+  return false
+}
+
 function ovClamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
 }
@@ -177,9 +253,9 @@ function ovIntersectionArea(a, b) {
 export function computeOverviewCardPlacement(options = {}) {
   const viewportWidth = Math.max(320, Number(options.viewportWidth) || 1280)
   const viewportHeight = Math.max(240, Number(options.viewportHeight) || 900)
-  const cardWidth = ovClamp(Number(options.cardWidth) || 228, 160, viewportWidth - 24)
+  const cardWidth = ovClamp(Number(options.cardWidth) || 260, 160, viewportWidth - 24)
   const cardHeight = ovClamp(Number(options.cardHeight) || 420, 120, viewportHeight - 24)
-  const safeRight = Math.max(8, Number(options.safeRight) || 14)
+  const safeRight = Math.max(8, Number(options.safeRight) || 16)
   const safeBottom = Math.max(8, Number(options.safeBottom) || 16)
   const headerBottom = Math.max(Number(options.safeTop) || 48, Number(options.headerBottom) || 56)
   const gap = Math.max(6, Number(options.gap) || 10)
@@ -290,6 +366,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   let releaseJobWatch = null
   let pollTimer = null
   let revealRafId = 0
+  let pushAnimTimer = null
+  let lastPushOpen = false
   let wantsCardVisible = false
   let hasAnimatedEntry = false
   let lastRenderSig = ''
@@ -388,34 +466,15 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     }
   }
 
-  const openSidebarTab = (type, fallbackLabel, dshTabKinds = [type]) => {
-    try {
-      const bs = getService('betterSidebar')
-      if (bs && typeof bs.openTab === 'function') {
-        bs.openTab({ type, title: fallbackLabel })
-        return true
-      }
-    } catch { /* ignore */ }
-    try {
-      const sr = getService('sidebarRight')
-      if (sr && typeof sr.openTab === 'function') {
-        for (const kind of dshTabKinds) {
-          try {
-            sr.openTab(kind)
-            return true
-          } catch { /* try next registered kind */ }
-        }
-      }
-    } catch { /* ignore */ }
-    try {
-      const expandBtn = document.querySelector('[data-sidebar-right-expand]')
-      if (expandBtn && typeof expandBtn.click === 'function') {
-        expandBtn.click()
-        return true
-      }
-    } catch { /* ignore */ }
-    return false
-  }
+  const openSidebarTab = (type, fallbackLabel, dshTabKinds = [type]) => invokeSidebarTabOpen({
+    sidebarRight: getService('sidebarRight'),
+    betterSidebar: getService('betterSidebar'),
+    querySelector: (sel) => document.querySelector(sel),
+    activeSessionId: readActiveSessionId(),
+    type,
+    fallbackLabel,
+    dshTabKinds,
+  })
 
   const openPluginsView = () => {
     try {
@@ -516,8 +575,30 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   })
   body.appendChild(secArtifacts.wrap)
 
+  const syncLayoutPush = (nextPushOpen, animate = false) => {
+    const root = document.documentElement
+    if (!root) return
+    const changed = nextPushOpen !== lastPushOpen
+    lastPushOpen = nextPushOpen
+    if (nextPushOpen) root.setAttribute('data-dsh-prism-ov-open', '1')
+    else root.removeAttribute('data-dsh-prism-ov-open')
+    if (changed && animate) {
+      root.setAttribute('data-dsh-prism-ov-animating', '1')
+      if (pushAnimTimer) clearTimeout(pushAnimTimer)
+      pushAnimTimer = setTimeout(() => {
+        pushAnimTimer = null
+        if (!disposed && document.documentElement) {
+          document.documentElement.removeAttribute('data-dsh-prism-ov-animating')
+        }
+      }, 220)
+    }
+  }
+
   const setCardVisible = (nextVisible, animateFromRight = false) => {
     wantsCardVisible = nextVisible
+    if (!nextVisible) {
+      syncLayoutPush(false, animateFromRight || lastPushOpen)
+    }
     if (revealRafId && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(revealRafId)
       revealRafId = 0
@@ -891,7 +972,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       placement = computeOverviewCardPlacement({
         viewportWidth,
         viewportHeight,
-        cardWidth: cardRect?.width || 228,
+        cardWidth: cardRect?.width || 260,
         cardHeight: cardRect?.height || 420,
         headerBottom: readHeaderBottom(),
         occluders: readTopRightOccluders(),
@@ -927,6 +1008,14 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     if (!cfg.enabled || cfg.overviewCardMode === 'off' || document.hidden) {
       picker.sync()
       if (pollTimer) clearInterval(pollTimer)
+      if (pushAnimTimer) {
+        clearTimeout(pushAnimTimer)
+        pushAnimTimer = null
+      }
+      if (document.documentElement) {
+        document.documentElement.removeAttribute('data-dsh-prism-ov-open')
+        document.documentElement.removeAttribute('data-dsh-prism-ov-animating')
+      }
       pollTimer = null
       syncJobWatcher(null, false)
       setCardVisible(false)
@@ -1057,8 +1146,17 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     })
 
     if (collapsed) {
+      syncLayoutPush(false, lastPushOpen)
       setCardVisible(false)
     } else {
+      syncLayoutPush(shouldPushOverviewLayout({
+        enabled: cfg.enabled,
+        pushEnabled: cfg.overviewLayoutPush !== false,
+        cardOpen: true,
+        nativePanelOpen,
+        rightSidebarOpen: rightOpen,
+        viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1280,
+      }), !lastPushOpen)
       setCardVisible(true, sessionChanged)
     }
     const sig = [
@@ -1269,6 +1367,14 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       if (typeof picker.dispose === 'function') picker.dispose()
       else picker.close()
       if (pollTimer) clearInterval(pollTimer)
+      if (pushAnimTimer) {
+        clearTimeout(pushAnimTimer)
+        pushAnimTimer = null
+      }
+      if (document.documentElement) {
+        document.documentElement.removeAttribute('data-dsh-prism-ov-open')
+        document.documentElement.removeAttribute('data-dsh-prism-ov-animating')
+      }
       if (revealRafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(revealRafId)
         revealRafId = 0

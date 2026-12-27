@@ -14,7 +14,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 <p>
   <a href="https://github.com/Lumid0uce/dsh-obsidian-prism/releases"><img src="https://img.shields.io/github/v/release/Lumid0uce/dsh-obsidian-prism?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-1.1.1-0f172a?style=flat-square" alt="Version 1.1.1" />
+  <img src="https://img.shields.io/badge/Version-1.1.2-0f172a?style=flat-square" alt="Version 1.1.2" />
   <img src="https://img.shields.io/badge/DSH-0.2.x%20%7C%200.3.x%20%7C%200.4.0--rc.1%2B-1e293b?style=flat-square" alt="DSH Compatibility" />
   <img src="https://img.shields.io/badge/Dependencies-0%20Runtime-10b981?style=flat-square" alt="Zero Runtime Dependencies" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
@@ -59,7 +59,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 ## 02 · Antigravity 1:1 顶栏、概览浮卡与清爽工作流
 
 - **统一风格右上角顶栏**：完整直接显示全部 DSH 原生与第三方插件按钮（无折叠隐藏），统一 `28×28` / `7px` 圆角与 `14px` 细线图标风格，右侧顺排 **`[≡]` 概览开关 · `☾/☀` 原生明暗切换（直连 DSH `theme.setTheme`）· `△` Prism 控制中心 · `[◨]` 原生右侧栏**。
-- **Antigravity 1:1「概览」浮卡**：克制毛玻璃 Layer-1 表面（外部玻璃引擎自动去重，任意色板下自动协调昔涟主题），顶部提供 **审查 / 文件 / 终端 / 浏览器（直连 DSH `0.4.0` 原生 `browser` 侧栏标签）/ 插件 `>`**；**子智能体 / 后台任务 / 产物** 在数量为 `0` 时自动隐藏、有条目时自动展开；与 DSH 原生会话面板（`[data-session-panel]`）上下防重叠共处。
+- **Antigravity 1:1「概览」浮卡、自动让路居中 & 右侧悬浮滚动条**：`260px` 克制毛玻璃 Layer-1 概览卡（外部玻璃引擎自动去重，任意色板下自动协调昔涟主题），展开时主对话区自动左移居中让路并无损隐藏 DSH 原生列宽拖拽条（Prism Dock → 工作台可一键开关），搭配 Antigravity 同款最右侧悬浮滚动条（静置 `3.5px` 轻隐、悬停/拖拽平滑加粗显轨）；顶部提供 **审查 / 文件 / 终端 / 浏览器（直连 DSH `0.4.0` 原生 `browser` 侧栏标签）/ 插件 `>`**；**子智能体 / 后台任务 / 产物** 在数量为 `0` 时自动隐藏、有条目时自动展开；与 DSH 原生会话面板（`[data-session-panel]`）防重叠共处。
 - **清爽代码审阅与防打断体验**：
   - **CodexFlow & 行内 Diff**：将零碎步骤收纳为克制时间线；支持非 Git 只读行内 Diff、Better Sidebar 原生预览与按需 Git Diff。
   - **长代码块折叠与平滑光标**：已完成且 `>= 48` 行的代码块支持横幅内稳态折叠；光学平滑光标自动按滚动容器裁剪不越界。
@@ -93,7 +93,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 - **标准 DSH Cordis Web Bundle 架构**：通过零依赖确定性构建脚本 `scripts/build.mjs` 将 `src/` 模块与 9 份样式表编译为 `index.js`（宿主端）与 `client.js`（浏览器端 `window.__ModuleLoader__.load(...)`），零顶层全局词法声明，原生兼容 DSH `0.3.x / 0.4.0` `MainScriptRealm` 经典脚本域与 `dsh-unlag` 热重载。
 - **DSH `0.4.0-rc.1` 逐项契约验证**：详见 [**宿主兼容矩阵 (`docs/host-compat/matrix.md`)**](./docs/host-compat/matrix.md)——覆盖 `engines.dsh` prerelease semver 门禁、`webServer.register({ kind: 'prefix', auth: 'anonymous' })`、`webserver/index-inject` 防首屏暗闪、`[data-model-menu]`、`[data-session-panel]` 2px 滚动条槽保护、`[data-chat-flow-kind="user"]`、`--dsw-font-family` / `--ds-font-family-code` 字体同步、`sidebarRight.openTab('browser')` 与 `theme.setTheme('light'|'dark')`。
-- **防泄漏与纵深安全**：宿主壁纸媒体路由采用严格白名单扩展名 + `lstatSync` 拒软链 + 目录前缀越界拦截 + 流关闭自动回收；全站 0 处 `innerHTML` 赋值、0 处未定义 `--op-*` CSS 变量、0 处 `:has()` 选择器、圆角显式声明 `corner-shape: round !important;` 防超椭圆变形；211 项零依赖测试含完整 VM 重复挂载卸载零泄漏压测。
+- **防泄漏与纵深安全**：宿主壁纸媒体路由采用严格白名单扩展名 + `lstatSync` 拒软链 + 目录前缀越界拦截 + 流关闭自动回收；全站 0 处 `innerHTML` 赋值、0 处未定义 `--op-*` CSS 变量、0 处 `:has()` 选择器、圆角显式声明 `corner-shape: round !important;` 防超椭圆变形；212 项零依赖测试含完整 VM 重复挂载卸载零泄漏压测。
 
 </details>
 
@@ -106,7 +106,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 在 DSH Desktop 插件管理中粘贴最新 `.tgz` 链接，或在终端执行：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.1.1/dsh-obsidian-prism-1.1.1.tgz
+dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.1.2/dsh-obsidian-prism-1.1.2.tgz
 ```
 
 ### 方式二：从 GitHub 仓库或本地源码安装（适合开发调试）
@@ -154,7 +154,7 @@ dsh plugin --profile desktop add "$(pwd)"
 #### 常用命令
 ```bash
 npm run build      # 编译 src/ 与 CSS 生成零依赖 index.js 与 client.js
-npm test           # 运行全部 211 项零依赖单元测试与零泄漏压测
+npm test           # 运行全部 212 项零依赖单元测试与零泄漏压测
 npm run verify     # 一键构建 + 全量测试验收
 npm pack           # 打包可分发的 .tgz 插件安装包
 ```
@@ -177,7 +177,7 @@ dsh-obsidian-prism/
 │       ├── settings-rows.js / hot-reload.js     # DSH 原生设置项与热重载桥
 │       ├── styles/                              # tokens(Classic+Borealis) / surfaces / motion / workbench / model-picker / overview-card / telemetry / context-annotations / settings-ui
 │       └── features/                            # header-bar / overview-card / model-picker(+effortMemoryMap) / slider-themes / vial-core / session-telemetry / theme-gallery(Classic+Borealis) / wallpaper / prism-rim / smooth-caret / matrix-ripple / motion-engine / workbench-enhancer / context-annotations / omni-preview / non-git-diff / side-stage / codex-flow / conflict-guard / session-guards / ux-enhancements
-└── test/                                        # 211 项零依赖契约、安全、兼容与零泄漏回归测试
+└── test/                                        # 212 项零依赖契约、安全、兼容与零泄漏回归测试
 ```
 
 </details>
@@ -205,7 +205,7 @@ dsh-obsidian-prism/
   author       = {Lumid0uce and RMvdesi (Upstream)},
   title        = {{Prism Optical for DSH: Community GPL-3.0 Port of Obsidian Prism for DeepSeek Harness}},
   year         = {2026},
-  version      = {1.1.1},
+  version      = {1.1.2},
   license      = {GPL-3.0-only},
   url          = {https://github.com/Lumid0uce/dsh-obsidian-prism}
 }

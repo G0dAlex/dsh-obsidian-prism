@@ -34,9 +34,9 @@
 #dsh-prism-overview-card {
   position: fixed;
   top: var(--op-ov-top, 56px);
-  right: var(--op-ov-right, 14px);
+  right: var(--op-ov-right, 16px);
   z-index: 42;
-  width: 228px;
+  width: 260px;
   max-height: min(560px, calc(100vh - var(--op-ov-top, 56px) - 24px));
   display: flex;
   flex-direction: column;
@@ -94,15 +94,15 @@ html[data-dsh-prism-ext-glass="1"] #dsh-prism-overview-card {
  * keep the card proportionate before that hand-off. */
 @media (max-width: 1240px) {
   #dsh-prism-overview-card {
-    right: 10px;
-    width: min(228px, calc(100vw - 430px));
+    right: 12px;
+    width: min(260px, calc(100vw - 430px));
   }
 }
 
 @media (max-width: 1080px) {
   #dsh-prism-overview-card {
-    right: 8px;
-    width: 196px;
+    right: 10px;
+    width: 224px;
     font-size: 12px;
   }
 }
@@ -998,4 +998,132 @@ html[data-dsh-prism="on"][data-dsh-prism-ext-glass="1"][data-dsh-prism-palette] 
 html[data-dsh-prism="on"][data-dsh-prism-glass="0"][data-dsh-prism-palette] body:not([data-ds-dark-theme]) #dsh-prism-overview-card,
 html[data-dsh-prism="on"][data-dsh-prism-ext-glass="1"][data-dsh-prism-palette] body:not([data-ds-dark-theme]) #dsh-prism-overview-card {
   background-color: var(--op-popover, var(--dsw-alias-bg-layer-1, #FFFFFF));
+}
+
+/* ============================================================================
+ * Antigravity Push-Aside Conversation Layout (hides DSH 0.4 width handles)
+ * - Losslessly hides `[class*="widthHandle"]` when `overviewLayoutPush` is on.
+ * - Re-centers chat & composer to the left of the 260px Overview Card via
+ *   `padding-inline-end` on `[data-conversation-scroll]` so the scrollbar stays
+ *   at the far-right window edge (1:1 Antigravity) with zero ResizeObserver thrash.
+ * ========================================================================== */
+html[data-dsh-prism="on"][data-dsh-prism-ov-push="1"] [data-conversation-content] [class*="widthHandle"] {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ov-push="1"] [data-conversation-content]:not([data-conversation-variant="embedded"]) {
+  --dsh-chat-content-width-resolved: clamp(640px, calc(var(--dsh-conversation-column-width, 100vw) * 0.64), 880px) !important;
+  --dsh-chat-content-width: min(var(--dsh-chat-content-width-resolved), calc(100% - 48px)) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ov-push="1"][data-dsh-prism-ov-open="1"] [data-conversation-content]:not([data-conversation-variant="embedded"]) {
+  --dsh-chat-content-width: clamp(520px, calc(var(--dsh-conversation-viewport-width, 1280px) - 344px), 880px) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ov-push="1"][data-dsh-prism-ov-open="1"] [data-conversation-content]:not([data-conversation-variant="embedded"]) [data-conversation-scroll] {
+  padding-inline-end: 292px !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ov-push="1"][data-dsh-prism-ov-animating="1"] [data-conversation-content]:not([data-conversation-variant="embedded"]) [data-conversation-scroll] {
+  transition: padding-inline-end 180ms cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+/* ============================================================================
+ * Antigravity Far-Right Hover Overlay Scrollbar (`#dsh-prism-overlay-scrollbar`)
+ * - Suppresses boxy native scrollbar on `[data-conversation-scroll]` only while
+ *   `overlayScrollbar` is enabled; turning it off restores DSH's native bar.
+ * - Rest: ultra-quiet 3.5px rounded pill (`opacity: 0.34`).
+ * - Hover / drag: expands smoothly to 6px pill over a subtle translucent rail.
+ * ========================================================================== */
+html[data-dsh-prism="on"][data-dsh-prism-overlay-scroll="1"] [data-conversation-scroll] {
+  scrollbar-width: none !important;
+  scrollbar-gutter: auto !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-overlay-scroll="1"] [data-conversation-scroll]::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+#dsh-prism-overlay-scrollbar {
+  position: fixed;
+  z-index: 44;
+  width: 11px;
+  pointer-events: auto;
+  user-select: none;
+  touch-action: none;
+  background: transparent;
+  border-left: 1px solid transparent;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    opacity 160ms ease,
+    visibility 0ms linear 160ms;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-overlay-scroll="1"] #dsh-prism-overlay-scrollbar[data-visible="1"] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    opacity 140ms ease,
+    visibility 0ms linear 0ms;
+}
+
+#dsh-prism-overlay-scrollbar:hover,
+#dsh-prism-overlay-scrollbar[data-hovered="1"],
+#dsh-prism-overlay-scrollbar[data-dragging="1"] {
+  background: rgba(255, 255, 255, 0.055);
+  border-left-color: rgba(255, 255, 255, 0.07);
+}
+
+body:not([data-ds-dark-theme]) #dsh-prism-overlay-scrollbar:hover,
+body:not([data-ds-dark-theme]) #dsh-prism-overlay-scrollbar[data-hovered="1"],
+body:not([data-ds-dark-theme]) #dsh-prism-overlay-scrollbar[data-dragging="1"] {
+  background: rgba(15, 23, 42, 0.055);
+  border-left-color: rgba(15, 23, 42, 0.08);
+}
+
+#dsh-prism-overlay-scrollbar .op-osc-thumb {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 3.5px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  background: var(--op-scroll, rgba(164, 172, 188, 0.42));
+  opacity: 0.34;
+  will-change: transform;
+  transition:
+    width 140ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 140ms ease,
+    background-color 140ms ease;
+}
+
+#dsh-prism-overlay-scrollbar[data-scrolling="1"] .op-osc-thumb {
+  width: 4px;
+  opacity: 0.64;
+}
+
+#dsh-prism-overlay-scrollbar:hover .op-osc-thumb,
+#dsh-prism-overlay-scrollbar[data-hovered="1"] .op-osc-thumb,
+#dsh-prism-overlay-scrollbar[data-dragging="1"] .op-osc-thumb {
+  width: 6px;
+  opacity: 0.94;
+  background: var(--op-scroll-hover, rgba(214, 218, 228, 0.68));
+}
+
+body:not([data-ds-dark-theme]) #dsh-prism-overlay-scrollbar .op-osc-thumb {
+  background: var(--op-scroll, rgba(71, 85, 105, 0.36));
+}
+
+body:not([data-ds-dark-theme]) #dsh-prism-overlay-scrollbar:hover .op-osc-thumb,
+body:not([data-ds-dark-theme]) #dsh-prism-overlay-scrollbar[data-hovered="1"] .op-osc-thumb,
+body:not([data-ds-dark-theme]) #dsh-prism-overlay-scrollbar[data-dragging="1"] .op-osc-thumb {
+  background: var(--op-scroll-hover, rgba(30, 41, 59, 0.58));
 }

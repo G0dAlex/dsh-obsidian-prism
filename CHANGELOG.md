@@ -2,6 +2,16 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.1.2] - 2026-12-27 (Antigravity 260px Overview push-aside layout, far-right hover overlay scrollbar & Browser tab fix)
+
+- **Antigravity Push-Aside Conversation Layout & 260px Overview Card (`overview-card.js`, `overview-card.css`, `studio-panel.js`, `config-schema.js`)**:
+  - Widened `#dsh-prism-overview-card` to `260px` (`right: 16px`) matching Antigravity's proportions.
+  - Added `overviewLayoutPush` (default `true`, toggleable in Prism Dock → Workbench): losslessly hides DSH `0.4.0`'s `[class*="widthHandle"]` drag strips via CSS, normalizes centered conversation width, and smoothly shifts & re-centers `[data-conversation-scroll]` to the left (`padding-inline-end: 292px` with short-lived `180ms` open/close animation) whenever Overview opens on wide windows (`>= 1060px`), automatically yielding on narrow viewports or when DSH's native `[data-session-panel]` / right sidebar is active.
+- **Antigravity Far-Right Hover Overlay Scrollbar (`src/client/features/overlay-scrollbar.js`, `overview-card.css`)**:
+  - Added `overlayScrollbar` (default `true`, toggleable in Prism Dock → Workbench): mounts a zero-polling, lossless right-edge overlay scrollbar synced to `[data-conversation-scroll]` — quiet `3.5px` pill at rest, expanding smoothly to a `6px` frosted pill with subtle translucent rail on hover/drag, supporting direct drag-to-scroll and track click-to-jump while staying on the far-right window edge even when Overview opens.
+- **Overview Card `Browser` Tab Fix in Fresh/New Windows (`overview-card.js`)**:
+  - Reordered `invokeSidebarTabOpen` to prefer official DSH `sidebarRight.openTabFromTarget(kind, commandTarget(null))` (replacing the initial `guide` tab and focusing/expanding cleanly), followed by `sidebarRight.openTab` + `toggleExpanded` and `sidebarRight.openTabIn(activeSessionId, kind)`, preventing third-party `betterSidebar` from hijacking DSH `0.4.0`'s native `browser` tab.
+
 ## [1.1.1] - 2026-12-27 (Fix Matrix Ripple visibility #1, Overview Card hidden-subtree occlusion #2, and DSH 0.3/0.4 Wallpaper shell transparency #3)
 
 - **Matrix Character Ripple Visibility Fix (`src/shared/config-schema.js`, `src/client/features/matrix-ripple.js`, fixes #1)**:

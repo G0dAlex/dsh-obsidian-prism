@@ -10,7 +10,8 @@ import { BOREALIS_STUDIO_PRESETS, borealisPresetPatch, activeBorealisPreset, THE
 import { attachSessionTelemetryController, extractSessionMetrics, insertCompactIntoComposer } from '../src/client/features/session-telemetry.js'
 import { normalizeNonGitDiffResponse } from '../src/client/features/non-git-diff.js'
 import { analyzePluginConflicts } from '../src/client/features/conflict-guard.js'
-import { createOverviewCardController, ovIsElementVisible } from '../src/client/features/overview-card.js'
+import { createOverviewCardController, ovIsElementVisible, shouldPushOverviewLayout, invokeSidebarTabOpen } from '../src/client/features/overview-card.js'
+import { computeOverlayScrollbarMetrics } from '../src/client/features/overlay-scrollbar.js'
 import { resolveRippleAmbientScale } from '../src/client/features/matrix-ripple.js'
 import { computeWallpaperCssVars } from '../src/client/features/wallpaper.js'
 import { tagAntigravityHeaderUtilities, clearAntigravityHeaderTags } from '../src/client/features/header-bar.js'
@@ -1132,4 +1133,66 @@ test('v1.1.1 issue regressions (#1 Matrix Ripple ambientIntensity, #2 hidden/ari
   assert.match(wbCss, /--dsw-alias-bg-base:\s*color-mix\([^;]*var\(--op-wp-conv-overlay-pct,\s*40%\)[^;]*!important/)
   assert.match(wbCss, /div\[class\*="_frame"\][\s\S]*background-color:\s*transparent\s*!important/)
   assert.match(wbCss, /\[data-windows-titlebar\]\s*\[class\*="_centerCol"\][\s\S]*background-color:\s*transparent\s*!important/)
+})
+
+test('v1.1.2 Antigravity push-aside layout, 260px overview, far-right hover overlay scrollbar, and Browser tab opening', () => {
+  // 1. Config defaults
+  assert.equal(DEFAULT_CONFIG.overviewLayoutPush, true)
+  assert.equal(DEFAULT_CONFIG.overlayScrollbar, true)
+
+  // 2. Push-aside layout eligibility rules
+  assert.equal(shouldPushOverviewLayout({ enabled: true, pushEnabled: true, cardOpen: true, nativePanelOpen: false, rightSidebarOpen: false, viewportWidth: 1440 }), true)
+  assert.equal(shouldPushOverviewLayout({ enabled: true, pushEnabled: false, cardOpen: true, nativePanelOpen: false, rightSidebarOpen: false, viewportWidth: 1440 }), false)
+  assert.equal(shouldPushOverviewLayout({ enabled: true, pushEnabled: true, cardOpen: false, nativePanelOpen: false, rightSidebarOpen: false, viewportWidth: 1440 }), false)
+  assert.equal(shouldPushOverviewLayout({ enabled: true, pushEnabled: true, cardOpen: true, nativePanelOpen: true, rightSidebarOpen: false, viewportWidth: 1440 }), false)
+  assert.equal(shouldPushOverviewLayout({ enabled: true, pushEnabled: true, cardOpen: true, nativePanelOpen: false, rightSidebarOpen: false, viewportWidth: 980 }), false)
+
+  // 3. Browser tab prefers official sidebarRight.openTabFromTarget over betterSidebar and falls back cleanly to openTabIn
+  const calls = []
+  const ok1 = invokeSidebarTabOpen({
+    sidebarRight: {
+      commandTarget: () => ({ paneId: 'p1', host: 'dock', tabId: 'guide-1' }),
+      openTabFromTarget: (kind, target) => calls.push(['fromTarget', kind, target.paneId]),
+    },
+    betterSidebar: { openTab: () => calls.push(['betterSidebar']) },
+    type: 'browser',
+    fallbackLabel: 'Browser',
+    dshTabKinds: ['browser'],
+  })
+  assert.equal(ok1, true)
+  assert.deepEqual(calls, [['fromTarget', 'browser', 'p1']])
+
+  const calls2 = []
+  const ok2 = invokeSidebarTabOpen({
+    sidebarRight: {
+      commandTarget: () => undefined,
+      openTab: () => { throw new Error('no mounted session') },
+      openTabIn: (sid, kind) => calls2.push(['openTabIn', sid, kind]),
+      isExpanded: () => false,
+      toggleExpanded: () => calls2.push(['toggleExpanded']),
+    },
+    activeSessionId: 'sess-new',
+    type: 'browser',
+    fallbackLabel: 'Browser',
+    dshTabKinds: ['browser'],
+  })
+  assert.equal(ok2, true)
+  assert.deepEqual(calls2, [['openTabIn', 'sess-new', 'browser'], ['toggleExpanded']])
+
+  // 4. Overlay scrollbar math
+  assert.equal(computeOverlayScrollbarMetrics({ scrollTop: 0, scrollHeight: 600, clientHeight: 600, trackHeight: 592 }).visible, false)
+  const mTop = computeOverlayScrollbarMetrics({ scrollTop: 0, scrollHeight: 2400, clientHeight: 600, trackHeight: 600 })
+  assert.equal(mTop.visible, true)
+  assert.equal(mTop.thumbHeight, 150)
+  assert.equal(mTop.thumbTop, 0)
+  const mBot = computeOverlayScrollbarMetrics({ scrollTop: 1800, scrollHeight: 2400, clientHeight: 600, trackHeight: 600 })
+  assert.equal(mBot.thumbTop, 450)
+
+  // 5. CSS contracts: 260px overview card, lossless widthHandle hide, push-aside padding, and overlay scrollbar styles
+  const ovCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/overview-card.css'), 'utf8')
+  assert.match(ovCss, /#dsh-prism-overview-card\s*\{[\s\S]*?width:\s*260px;/)
+  assert.match(ovCss, /\[data-dsh-prism-ov-push="1"\][\s\S]*?\[class\*="widthHandle"\]\s*\{[\s\S]*?display:\s*none\s*!important;/)
+  assert.match(ovCss, /\[data-dsh-prism-ov-open="1"\][\s\S]*?padding-inline-end:\s*292px\s*!important;/)
+  assert.match(ovCss, /#dsh-prism-overlay-scrollbar\s*\{/)
+  assert.match(ovCss, /#dsh-prism-overlay-scrollbar:hover\s+\.op-osc-thumb/)
 })
