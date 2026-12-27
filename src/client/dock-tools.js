@@ -2,14 +2,17 @@ import { createTranslator } from '../shared/i18n.js'
 
 // Metadata only: never mount dormant tabs (some of them access the wallpaper library).
 const DOCK_INDEX = {
-  appearance: 'lblPalette lblLightPreset lblAccentTone lblNativeSkin lblGlassSurfaces lblBubbleStyle lblCornerStyle lblChatFont lblCodeFont lblCodeLigatures lblCjkReading lblLanguage',
+  appearance: 'lblPalette lblLightPreset lblAccentTone lblThemeGallery lblBorealisGallery lblNativeSkin lblGlassSurfaces lblBubbleStyle lblCornerStyle lblChatFont lblCodeFont lblCodeLigatures lblCjkReading lblLanguage',
   wallpaper: 'secWallpaper lblWallpaperEnabled lblWallpaperMica lblWallpaperOpacity lblWallpaperBlur lblWallpaperScrim lblWallpaperConvOverlay',
   motion: 'lblMotionLevel lblStreamFade lblRippleMode lblPrismRim lblSmoothCaret lblSpringMotion lblBatterySaver',
-  workbench: 'lblUnifiedModelPicker lblOverviewCardMode lblContextTools turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus',
+  workbench: 'lblUnifiedModelPicker lblOverviewCardMode lblAgHeader lblContextTools turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus',
   companions: 'lblVialEnabled lblCapsuleSkin lblVialCeiling lblMascot',
   system: 'dockPlace lblConflictMode lblCustomCss shortcutPanelLabel shortcutToggleLabel secConfig secAbout',
 }
 const DOCK_TERMS = {
+  lblThemeGallery: '画廊 经典 主题 gallery classic obsidian warm crystal alabaster',
+  lblBorealisGallery: '极光 陶瓷 陶土 青瓷 丁香 薄荷 深海 borealis ceramic terracotta porcelain lilac mint deep night',
+  lblAgHeader: '顶栏 右上角 antigravity topbar header bar',
   shortcutPanelLabel: '改键 热键 快捷键 按键 面板 rebind keybind hotkey shortcut panel',
   shortcutToggleLabel: '改键 主题切换 rebind hotkey shortcut theme',
   lblContextGuardThreshold: '阈值 75 85 90 压缩 compact threshold',
