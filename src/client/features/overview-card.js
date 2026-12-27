@@ -274,6 +274,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
 
   let disposed = false
   let collapsed = false
+  let userPinnedOpen = false
   let subExpanded = false
   let taskExpanded = false
   let artExpanded = true
@@ -531,11 +532,13 @@ export function createOverviewCardController(store, ctx, deps = {}) {
 
   const toggleCollapsed = () => {
     collapsed = !collapsed
+    userPinnedOpen = !collapsed
     card.setAttribute('data-collapsed', collapsed ? '1' : '0')
     headBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
     if (collapsed) {
       setCardVisible(false)
     } else {
+      needTopSync = true
       setCardVisible(true, true)
     }
     const cfg = store.get()
@@ -546,6 +549,9 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       open: headerSnap.showButton && !collapsed,
       label: collapsed ? t('ovToggleOpen') : t('ovToggleClose'),
     })
+    if (!collapsed) {
+      try { render() } catch { /* ignore */ }
+    }
   }
 
   headBtn.addEventListener('click', (e) => {
@@ -664,16 +670,20 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   }
 
   // DSH 0.3.0+ ships a native top-right floating/docked Session Panel (`[data-session-panel]`).
-  // Auto-yield Prism's Overview card whenever the native panel is open so the two never overlap.
-  const readNativeSessionPanelOpen = () => {
+  // Track its live bounding box so Prism keeps the header toggle accessible and stacks cleanly below it when opened.
+  const readNativeSessionPanelRect = () => {
     try {
       for (const el of document.querySelectorAll('[data-session-panel]')) {
         if (el.getAttribute && el.getAttribute('data-session-panel-motion') === 'exit') continue
-        if (ovIsElementVisible(el)) return true
+        if (!ovIsElementVisible(el)) continue
+        const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null
+        if (rect && rect.width > 0 && rect.height > 0) return rect
+        return { left: 0, top: 0, right: 0, bottom: 0, width: 1, height: 1 }
       }
     } catch { /* ignore */ }
-    return false
+    return null
   }
+  const readNativeSessionPanelOpen = () => Boolean(readNativeSessionPanelRect())
 
   const readActiveSessionId = () => prismSessionId(ctx)
 
@@ -833,20 +843,38 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     return result
   }
 
-  const syncTopOffset = (force = false) => {
+  const syncTopOffset = (force = false, nativePanelRect = null) => {
     if (!force && !needTopSync) return
     needTopSync = false
     const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1280
     const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 900
     const cardRect = card.getBoundingClientRect?.()
-    const placement = computeOverviewCardPlacement({
-      viewportWidth,
-      viewportHeight,
-      cardWidth: cardRect?.width || 228,
-      cardHeight: cardRect?.height || 420,
-      headerBottom: readHeaderBottom(),
-      occluders: readTopRightOccluders(),
-    })
+    let placement = null
+    // When DSH 0.3.0's native Session Panel is open and the user opened Prism's Overview Card,
+    // stack neatly directly beneath the native panel so both remain usable with zero overlap.
+    if (nativePanelRect && nativePanelRect.bottom > 0) {
+      const belowTop = Math.round(nativePanelRect.bottom + 10)
+      const rightEdge = Math.max(14, Math.round(viewportWidth - (nativePanelRect.right || (viewportWidth - 14))))
+      const availHeight = viewportHeight - belowTop - 28
+      if (availHeight >= 160) {
+        placement = {
+          hidden: false,
+          placement: 'below-native-panel',
+          top: belowTop,
+          right: Math.min(28, rightEdge),
+        }
+      }
+    }
+    if (!placement) {
+      placement = computeOverviewCardPlacement({
+        viewportWidth,
+        viewportHeight,
+        cardWidth: cardRect?.width || 228,
+        cardHeight: cardRect?.height || 420,
+        headerBottom: readHeaderBottom(),
+        occluders: readTopRightOccluders(),
+      })
+    }
     const topPx = Math.round(placement.top)
     const rightPx = Math.round(placement.right)
     try {
@@ -885,7 +913,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     }
     if (!pollTimer) pollTimer = setInterval(render, 650)
     const rightOpen = readRightSidebarOpen()
-    const nativePanelOpen = readNativeSessionPanelOpen()
+    const nativePanelRect = readNativeSessionPanelRect()
+    const nativePanelOpen = Boolean(nativePanelRect)
     const activeSessionId = readActiveSessionId()
     const inConversation = detectInConversation(activeSessionId)
 
@@ -912,6 +941,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     if (sessionChanged || modeChanged) {
       lastSessionId = activeSessionId
       lastOverviewMode = cfg.overviewCardMode
+      userPinnedOpen = false
       collapsed = shouldStartOverviewCollapsed(cfg.overviewCardMode)
       card.setAttribute('data-collapsed', collapsed ? '1' : '0')
       headBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
@@ -919,7 +949,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
 
     // Keep plain chats quiet, but let the user explicitly open the overview via its native header toggle.
     const quiet = cfg.overviewCardMode === 'auto' && !!deps.turnOutline && cfg.turnOutline &&
-      !artifactCount && !subagentCount && !taskCount && !!document.querySelector('[data-user-message],[data-message-bubble],[data-message-role="user"]')
+      !artifactCount && !subagentCount && !taskCount && !!document.querySelector('[data-user-message],[data-message-bubble],[data-message-role="user"],[data-role="user"],[data-chat-turn]')
     if (quiet && (!outlineOnly || sessionChanged)) {
       collapsed = true
       card.setAttribute('data-collapsed', '1')
@@ -930,6 +960,17 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       headBtn.setAttribute('aria-expanded', 'true')
     }
     outlineOnly = quiet
+    const baseEligible = shouldShowOverviewCard({
+      enabled: cfg.enabled,
+      mode: quiet ? 'always' : cfg.overviewCardMode || 'auto',
+      rightSidebarOpen: rightOpen,
+      nativeSessionPanelOpen: false,
+      viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1280,
+      inConversation,
+      subagentCount,
+      taskCount,
+      artifactCount,
+    })
     const eligible = shouldShowOverviewCard({
       enabled: cfg.enabled,
       mode: quiet ? 'always' : cfg.overviewCardMode || 'auto',
@@ -941,25 +982,31 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       taskCount,
       artifactCount,
     })
+    const allowStackWithNative = baseEligible && nativePanelOpen && (userPinnedOpen || cfg.overviewCardMode === 'always')
+    const isRunning = Boolean(activeRow?.running) || subData.runningCount > 0 || jobData.runningCount > 0
+    const totalCount = subagentCount + taskCount + artifactCount
 
-    syncJobWatcher(activeSessionId, eligible)
-    if (!eligible) {
+    syncJobWatcher(activeSessionId, eligible || allowStackWithNative)
+    if (!eligible && !allowStackWithNative) {
       setCardVisible(false)
+      // Keep the native topbar toggle button accessible when only DSH's Session Panel is occupying top-right.
+      const keepToggleForNative = baseEligible && nativePanelOpen
+      if (keepToggleForNative) collapsed = true
       publishHeaderSnap({
-        showButton: false,
+        showButton: keepToggleForNative,
         open: false,
-        running: false,
-        totalCount: 0,
+        running: keepToggleForNative ? isRunning : false,
+        totalCount: keepToggleForNative ? totalCount : 0,
         label: t('ovToggleOpen'),
       })
       return
     }
 
-    const placement = syncTopOffset(sessionChanged || !wantsCardVisible)
+    const placement = syncTopOffset(sessionChanged || !wantsCardVisible || nativePanelOpen, nativePanelOpen ? nativePanelRect : null)
     if (placement?.hidden) {
       setCardVisible(false)
       publishHeaderSnap({
-        showButton: false,
+        showButton: baseEligible && nativePanelOpen,
         open: false,
         running: false,
         totalCount: 0,
@@ -968,10 +1015,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       return
     }
 
-    const isRunning = Boolean(activeRow?.running) || subData.runningCount > 0 || jobData.runningCount > 0
     card.setAttribute('data-running', isRunning ? '1' : '0')
-
-    const totalCount = subagentCount + taskCount + artifactCount
     const isOpen = !collapsed
 
     publishHeaderSnap({

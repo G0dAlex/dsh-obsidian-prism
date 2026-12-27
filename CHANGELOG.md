@@ -2,6 +2,14 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.0.16] - 2026-12-27 (DSH 0.3.0 Session Panel coexistence & unified surface styling)
+
+- **Overview Card Accessible Alongside DSH 0.3.0 `[data-session-panel]` (`src/client/features/overview-card.js`)**:
+  - Kept the native top-right header toggle button (`[data-op-ov-header-toggle="1"]`) visible even while DSH 0.3.0's native Session Panel (`环境` / `dsh-context` card) is open, instead of hiding both the card and its toggle button.
+  - Clicking the topbar toggle (or running `overviewCardMode: 'always'`) now stacks `#dsh-prism-overview-card` cleanly directly beneath `[data-session-panel]` (`below-native-panel`) with zero overlap, and automatically glides back to top-right when the native panel closes.
+  - Expanded plain-chat turn detection to include DSH `0.3.0` `[data-role="user"]` and `[data-chat-turn]` attributes so the overview toggle stays available on normal conversations too.
+- **Unified Frosted Chrome on `[data-session-panel]` (`src/client/styles/surfaces.css`)**: Replaced the legacy blue `--op-aura-a` radial spotlight on DSH 0.3.0's native Session Panel with the same calm frosted Layer-1 surface, hairline border, light porcelain mode, and universal Cyrene (`[data-cyrene="on"]`) harmony as `#dsh-prism-overview-card`.
+
 ## [1.0.15] - 2026-12-27 (DSH-native Overview Card redesign & universal Cyrene harmony)
 
 - **DSH-Native Overview Card Chrome (`src/client/styles/overview-card.css`, `src/client/styles/context-annotations.css`)**: Redesigned `#dsh-prism-overview-card` to blend seamlessly into DeepSeek Harness's calm dark/light aesthetic:

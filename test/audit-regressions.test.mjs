@@ -783,3 +783,16 @@ test('v1.0.15 overview card DSH-native styling: frosted layer-1 chrome, DSH toke
   assert.match(ovCss, /html\[data-dsh-prism="on"\]\[data-cyrene="on"\]\[data-dsh-prism-palette\]\s+#dsh-prism-overview-card/)
   assert.match(annCss, /html\[data-dsh-prism="on"\]\[data-cyrene="on"\]\s+#dsh-prism-overview-card\s+\.op-ov-all/)
 })
+
+test('v1.0.16 DSH 0.3.0 Session Panel coexistence: keeps overview header toggle accessible, stacks below native panel when opened, and harmonizes [data-session-panel]', () => {
+  const ovJs = fs.readFileSync(path.join(ROOT, 'src/client/features/overview-card.js'), 'utf8')
+  const surfCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/surfaces.css'), 'utf8')
+
+  assert.match(ovJs, /const keepToggleForNative = baseEligible && nativePanelOpen/)
+  assert.match(ovJs, /placement:\s*'below-native-panel'/)
+  assert.match(ovJs, /\[data-role="user"\],\[data-chat-turn\]/)
+
+  // Native [data-session-panel] uses calm frosted layer-1 chrome + Cyrene harmony (no loud --op-aura-a spotlight)
+  assert.doesNotMatch(surfCss, /\[data-session-panel\]\s*\{[\s\S]*?--op-aura-a/)
+  assert.match(surfCss, /\[data-cyrene="on"\]\[data-dsh-prism-palette\]\s+\[data-session-panel\]/)
+})
