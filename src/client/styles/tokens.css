@@ -664,29 +664,36 @@ html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] 
 
 /* --------------------------------------------------------------------------
  * Typography Overrides (Chat & Code Fonts + Ligatures)
+ * Syncs DSH 0.4.0's `--dsw-font-family` / `--ds-font-family-code` ONLY when
+ * the user explicitly picks a non-inherit Prism font preset, leaving DSH 0.4.0
+ * native font settings untouched under default `inherit`.
  * -------------------------------------------------------------------------- */
 html[data-dsh-prism="on"][data-dsh-prism-chat-font="system-sans"] {
   --op-font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
 }
 html[data-dsh-prism="on"][data-dsh-prism-chat-font="system-sans"] body {
+  --dsw-font-family: var(--op-font-sans);
   font-family: var(--op-font-sans);
 }
 html[data-dsh-prism="on"][data-dsh-prism-chat-font="noto-sans"] {
   --op-font-sans: 'Noto Sans SC', 'Noto Sans', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
 }
 html[data-dsh-prism="on"][data-dsh-prism-chat-font="noto-sans"] body {
+  --dsw-font-family: var(--op-font-sans);
   font-family: var(--op-font-sans);
 }
 html[data-dsh-prism="on"][data-dsh-prism-chat-font="inter"] {
   --op-font-sans: 'Inter', 'Segoe UI Variable', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
 }
 html[data-dsh-prism="on"][data-dsh-prism-chat-font="inter"] body {
+  --dsw-font-family: var(--op-font-sans);
   font-family: var(--op-font-sans);
 }
 html[data-dsh-prism="on"][data-dsh-prism-chat-font="harmony"] {
   --op-font-sans: 'HarmonyOS Sans SC', 'HarmonyOS Sans', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
 }
 html[data-dsh-prism="on"][data-dsh-prism-chat-font="harmony"] body {
+  --dsw-font-family: var(--op-font-sans);
   font-family: var(--op-font-sans);
 }
 
@@ -698,6 +705,11 @@ html[data-dsh-prism="on"][data-dsh-prism-code-font="cascadia"] {
 }
 html[data-dsh-prism="on"][data-dsh-prism-code-font="sfmono"] {
   --op-code-stack: 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, ui-monospace, monospace;
+}
+html[data-dsh-prism="on"][data-dsh-prism-code-font="jetbrains"] body,
+html[data-dsh-prism="on"][data-dsh-prism-code-font="cascadia"] body,
+html[data-dsh-prism="on"][data-dsh-prism-code-font="sfmono"] body {
+  --ds-font-family-code: var(--op-code-stack);
 }
 html[data-dsh-prism="on"][data-dsh-prism-code-font="jetbrains"] pre,
 html[data-dsh-prism="on"][data-dsh-prism-code-font="jetbrains"] code,

@@ -3,7 +3,7 @@ import { bindFirstSearchResult } from './search-keys.js'
 
 // Resolve on demand: a virtual list can reuse a wrapper for another turn.
 const OUTLINE_SKIP = '[hidden],[inert],[aria-hidden="true"],[data-tool],[data-turn-process],[data-step-process],[data-composer-card],aside,[role="dialog"]'
-export const OUTLINE_QUESTION = '[data-user-message],[data-message-role="user"],[data-role="user"],[data-message-bubble]'
+export const OUTLINE_QUESTION = '[data-user-message],[data-message-role="user"],[data-role="user"],[data-chat-flow-kind="user"],[data-message-bubble]'
 
 export function loadedQuestions(doc, accepts = () => true) {
   const result = []
@@ -30,6 +30,45 @@ export function prismScrollContainer(node) {
     if (p.scrollHeight > p.clientHeight && /^(auto|scroll|overlay)$/.test(getComputedStyle(p).overflowY)) return p
   }
   return document.scrollingElement || document.documentElement
+}
+
+function positionOutlinePopover(dialog) {
+  try {
+    const vw = typeof window !== 'undefined' ? (window.innerWidth || 1280) : 1280
+    const vh = typeof window !== 'undefined' ? (window.innerHeight || 900) : 900
+    const popoverW = Math.min(336, Math.max(240, vw - 28))
+    let top = 56
+    let right = 14
+
+    const ovCard = document.querySelector('#dsh-prism-overview-card[data-visible="1"]')
+    const ovRect = ovCard?.getBoundingClientRect?.()
+    if (ovRect && ovRect.width > 40 && ovRect.height > 40) {
+      top = Math.max(48, Math.min(Math.round(ovRect.top), Math.max(48, vh - 340)))
+      const besideRight = Math.round(vw - ovRect.left + 10)
+      if (vw - besideRight - popoverW >= 16) {
+        right = besideRight
+      } else {
+        right = 14
+      }
+    } else {
+      const toggle = document.querySelector('[data-op-ov-header-toggle="1"]')
+      const toggleRect = toggle?.getBoundingClientRect?.()
+      if (toggleRect && toggleRect.bottom > 0 && toggleRect.bottom < 160) {
+        top = Math.round(toggleRect.bottom + 8)
+      }
+      const panel = document.querySelector('[data-session-panel]:not([data-session-panel-motion="exit"])')
+      const panelRect = panel?.getBoundingClientRect?.()
+      if (panelRect && panelRect.width > 80 && panelRect.height > 40) {
+        const besideRight = Math.round(vw - panelRect.left + 10)
+        if (vw - besideRight - popoverW >= 16) {
+          top = Math.max(48, Math.min(Math.round(panelRect.top), Math.max(48, vh - 340)))
+          right = besideRight
+        }
+      }
+    }
+    dialog.style.setProperty('--op-outline-top', `${top}px`)
+    dialog.style.setProperty('--op-outline-right', `${right}px`)
+  } catch { /* ignore in minimal DOM environments */ }
 }
 
 export function createTurnOutline(store, reading) {
@@ -123,7 +162,16 @@ export function createTurnOutline(store, reading) {
     bindFirstSearchResult(search, list)
     dialog.append(head, search, list)
     dialog.addEventListener('cancel', dismissView)
-    dialog.addEventListener('click', ev => { if (ev.target === view) dismissView() })
+    dialog.addEventListener('click', ev => {
+      if (ev.target !== view) return
+      const rect = typeof view.getBoundingClientRect === 'function' ? view.getBoundingClientRect() : null
+      if (rect && rect.width > 0 && rect.height > 0 && typeof ev.clientX === 'number' && typeof ev.clientY === 'number' && (ev.clientX !== 0 || ev.clientY !== 0)) {
+        const inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom
+        if (inside) return
+      }
+      dismissView()
+    })
+    positionOutlinePopover(dialog)
     document.body.appendChild(dialog)
     renderList()
     if (dialog !== view) return

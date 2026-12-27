@@ -2,6 +2,12 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.0.17] - 2026-12-27 (DSH 0.4.0-rc.1 audited compatibility & parity)
+
+- **Compact Overlay Radius Parity (`overview-card.css`, `context-annotations.css`)**: Switched compact overlays from `--dsw-radius-panel` (which DSH `0.4.0-rc.1` defines as `28px` for large modals) to `var(--op-radius-md, var(--dsw-radius-md, 12px))` so floating cards stay crisp in host and third-party-theme modes.
+- **DSH `0.4.0-rc.1` Chat Flow & Session Panel Parity (`turn-outline.js`, `overview-card.js`, `surfaces.css`)**: Added DSH `0.4.0`'s `[data-chat-flow-kind="user"]` selector alongside `[data-message-bubble]` for Turn Outline & Overview detection, and switched `[data-session-panel]` hairline styling to `box-shadow: inset 0 0 0 1px ...` so DSH `0.4.0`'s `border-right: 2px solid transparent` scrollbar gutter is never clobbered.
+- **DSH `0.4.0-rc.1` Native Font Token Sync (`tokens.css`)**: Synced `--dsw-font-family` and `--ds-font-family-code` whenever an explicit Prism font preset is chosen, while continuing to leave DSH `0.4.0`'s built-in font settings untouched under default `inherit`.
+
 ## [1.0.16] - 2026-12-27 (DSH 0.3.0 Session Panel coexistence & unified surface styling)
 
 - **Overview Card Accessible Alongside DSH 0.3.0 `[data-session-panel]` (`src/client/features/overview-card.js`)**:

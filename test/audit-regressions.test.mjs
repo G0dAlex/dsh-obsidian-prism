@@ -768,8 +768,8 @@ test('v1.0.15 overview card DSH-native styling: frosted layer-1 chrome, DSH toke
   const ovCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/overview-card.css'), 'utf8')
   const annCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/context-annotations.css'), 'utf8')
 
-  // Frosted DSH layer-1 geometry, border, hover & blur yield
-  assert.match(ovCss, /border-radius:\s*var\(--dsw-radius-panel,/)
+  // Frosted DSH layer-1 geometry (compact --op-radius-md / --dsw-radius-md, NOT 28px --dsw-radius-panel), border, hover & blur yield
+  assert.match(ovCss, /border-radius:\s*var\(--op-radius-md,\s*var\(--dsw-radius-md,/)
   assert.match(ovCss, /border:\s*1px solid var\(--dsw-alias-border-l1,/)
   assert.match(ovCss, /backdrop-filter:\s*blur\(16px\)\s*saturate\(130%\)/)
   assert.match(ovCss, /\[data-dsh-prism-ext-glass="1"\][\s\S]*backdrop-filter:\s*none/)
@@ -790,9 +790,168 @@ test('v1.0.16 DSH 0.3.0 Session Panel coexistence: keeps overview header toggle 
 
   assert.match(ovJs, /const keepToggleForNative = baseEligible && nativePanelOpen/)
   assert.match(ovJs, /placement:\s*'below-native-panel'/)
-  assert.match(ovJs, /\[data-role="user"\],\[data-chat-turn\]/)
+  assert.match(ovJs, /\[data-role="user"\],\[data-chat-flow-kind="user"\],\[data-chat-turn\]/)
 
   // Native [data-session-panel] uses calm frosted layer-1 chrome + Cyrene harmony (no loud --op-aura-a spotlight)
   assert.doesNotMatch(surfCss, /\[data-session-panel\]\s*\{[\s\S]*?--op-aura-a/)
   assert.match(surfCss, /\[data-cyrene="on"\]\[data-dsh-prism-palette\]\s+\[data-session-panel\]/)
+})
+
+test('v1.0.17 DSH 0.4.0-rc.1 parity: compact radius, [data-chat-flow-kind="user"], SessionPanel gutter preservation, and font token sync', () => {
+  const ovCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/overview-card.css'), 'utf8')
+  const annCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/context-annotations.css'), 'utf8')
+  const surfCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/surfaces.css'), 'utf8')
+  const tokCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/tokens.css'), 'utf8')
+  const outlineJs = fs.readFileSync(path.join(ROOT, 'src/client/features/turn-outline.js'), 'utf8')
+
+  // Compact overlays never inherit DSH 0.4.0's 28px --dsw-radius-panel
+  assert.doesNotMatch(ovCss, /--dsw-radius-panel/)
+  assert.doesNotMatch(annCss, /--dsw-radius-panel/)
+
+  // DSH 0.4.0 chat flow user selector supported in turn outline
+  assert.match(outlineJs, /\[data-chat-flow-kind="user"\]/)
+
+  // [data-session-panel] preserves DSH 0.4.0's `border-right: 2px solid transparent` scrollbar gutter
+  const spBlock = surfCss.slice(surfCss.indexOf('/* DSH 0.3.0 / 0.4.0 native floating Session Panel'), surfCss.indexOf('[data-dsh-prism-bubble="prism"]'))
+  assert.doesNotMatch(spBlock, /\bborder\s*:/)
+  assert.match(spBlock, /inset 0 0 0 1px/)
+
+  // Explicit Prism font presets also update DSH 0.4.0's --dsw-font-family / --ds-font-family-code
+  assert.match(tokCss, /--dsw-font-family:\s*var\(--op-font-sans\)/)
+  assert.match(tokCss, /--ds-font-family-code:\s*var\(--op-code-stack\)/)
+})
+
+test('v1.0.17 overview toggle visibility & calm outline popover: collapsed DSH 0.3.0 right panel never hides overview toggle when Session Panel is closed', () => {
+  const makeNode = (tag, rect = { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }) => {
+    const attrs = new Map()
+    const styles = new Map()
+    const children = []
+    return {
+      tagName: tag.toUpperCase(),
+      nodeType: 1,
+      id: '',
+      className: '',
+      textContent: '',
+      title: '',
+      hidden: false,
+      parentNode: null,
+      children,
+      style: {
+        top: '',
+        right: '',
+        setProperty: (k, v) => styles.set(k, v),
+        removeProperty: (k) => styles.delete(k),
+        getPropertyValue: (k) => styles.get(k) || '',
+      },
+      get firstChild() { return children[0] || null },
+      get isConnected() { return true },
+      setAttribute(k, v) { attrs.set(k, String(v)) },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null },
+      removeAttribute(k) { attrs.delete(k) },
+      appendChild(c) { c.parentNode = this; children.push(c); return c },
+      removeChild(c) { const i = children.indexOf(c); if (i >= 0) children.splice(i, 1); c.parentNode = null; return c },
+      addEventListener() {},
+      removeEventListener() {},
+      contains: () => false,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      getBoundingClientRect: () => rect,
+    }
+  }
+
+  // Simulate DSH 0.3.0: collapsed [data-sidebar-right-panel] remains mounted in DOM with full width,
+  // without [data-sidebar-right-open] and with aria-hidden="true".
+  const collapsedRightPanel = makeNode('div', { left: 1120, right: 1440, top: 48, bottom: 900, width: 320, height: 852 })
+  collapsedRightPanel.setAttribute('data-sidebar-right-panel', 'push')
+  collapsedRightPanel.setAttribute('aria-hidden', 'true')
+
+  const nativeSessionPanel = makeNode('div', { left: 1160, right: 1426, top: 56, bottom: 320, width: 266, height: 264 })
+  nativeSessionPanel.setAttribute('data-session-panel', '')
+  let nativeOpen = false
+
+  const userTurn = makeNode('div', { left: 260, right: 980, top: 120, bottom: 180, width: 720, height: 60 })
+  userTurn.setAttribute('data-chat-turn', '')
+
+  const body = makeNode('body')
+  const prevDoc = globalThis.document
+  const prevWin = globalThis.window
+  const prevGcs = globalThis.getComputedStyle
+
+  globalThis.window = { innerWidth: 1440, innerHeight: 900, addEventListener() {}, removeEventListener() {}, location: { pathname: '/', hash: '' } }
+  globalThis.getComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' })
+  globalThis.document = {
+    hidden: false,
+    body,
+    documentElement: makeNode('html'),
+    createElement: (t) => makeNode(t, { left: 1198, right: 1426, top: 66, bottom: 386, width: 228, height: 320 }),
+    createElementNS: (_ns, t) => makeNode(t),
+    getElementById: () => null,
+    querySelector: (sel) => (sel.includes('[data-chat-turn]') ? userTurn : null),
+    querySelectorAll: (sel) => {
+      if (sel === '[data-session-panel]') return nativeOpen ? [nativeSessionPanel] : []
+      if (sel.includes('[data-sidebar-right-panel][data-sidebar-right-open]')) {
+        // Collapsed panel lacks data-sidebar-right-open, so browser selector won't match it;
+        // even if a non-matching node were returned, aria-hidden="true" must skip it.
+        return nativeOpen ? [nativeSessionPanel] : []
+      }
+      if (sel.includes('[data-sidebar-right-panel]')) return [collapsedRightPanel]
+      return []
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  }
+
+  let ctrl = null
+  try {
+    ctrl = createOverviewCardController(
+      makeMockStore({ enabled: true, overviewCardMode: 'auto', turnOutline: true }),
+      {
+        get: (name) => {
+          if (name === 'sidebarRight') return { mounted: { getSnapshot: () => 'sess-1', subscribe: () => () => {} } }
+          if (name === 'sessions') return { list: { getSnapshot: () => ({ byId: { 'sess-1': { id: 'sess-1' } } }), subscribe: () => () => {} } }
+          return undefined
+        },
+      },
+      { turnOutline: { open() {}, sync() {} } },
+    )
+
+    const card = body.children.find((n) => n.id === 'dsh-prism-overview-card')
+    assert.ok(card)
+
+    // 1. With native Session Panel CLOSED, top-right overview toggle button must be visible immediately.
+    assert.equal(ctrl.getHeaderState().showButton, true, 'Header toggle must appear even when native Session Panel is closed')
+    assert.equal(ctrl.getHeaderState().open, false, 'Auto mode starts collapsed on plain chat')
+
+    // 2. Clicking the header toggle opens the Overview card cleanly at top-right (no false collision yield).
+    ctrl.toggle()
+    assert.equal(ctrl.getHeaderState().showButton, true)
+    assert.equal(ctrl.getHeaderState().open, true)
+    assert.equal(card.getAttribute('data-visible'), '1')
+    assert.equal(card.getAttribute('data-collision'), '0')
+    assert.equal(card.style.top, '66px')
+
+    // 3. Opening DSH native Session Panel stacks Overview card directly below it.
+    nativeOpen = true
+    ctrl.refresh()
+    assert.equal(ctrl.getHeaderState().showButton, true)
+    assert.equal(card.getAttribute('data-visible'), '1')
+    assert.equal(card.style.top, '330px')
+
+    // 4. Closing DSH native Session Panel keeps toggle & Overview card open and returns it to top-right.
+    nativeOpen = false
+    ctrl.refresh()
+    assert.equal(ctrl.getHeaderState().showButton, true)
+    assert.equal(ctrl.getHeaderState().open, true)
+    assert.equal(card.getAttribute('data-visible'), '1')
+    assert.equal(card.style.top, '66px')
+  } finally {
+    if (ctrl) ctrl.dispose()
+    globalThis.document = prevDoc
+    globalThis.window = prevWin
+    globalThis.getComputedStyle = prevGcs
+  }
+
+  // Static guard: overview-card.js never matches bare collapsed [data-sidebar-right-panel] as an occluder
+  const ovJs = fs.readFileSync(path.join(ROOT, 'src/client/features/overview-card.js'), 'utf8')
+  assert.match(ovJs, /\[data-sidebar-right-panel\]\[data-sidebar-right-open\]:not\(\[data-sidebar-right-open="false"\]\)/)
 })

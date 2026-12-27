@@ -281,6 +281,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   let watchedSessionId = null
   let lastSessionId = null
   let lastOverviewMode = null
+  let lastNativePanelOpen = false
   let releaseJobWatch = null
   let pollTimer = null
   let revealRafId = 0
@@ -824,19 +825,26 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   const readTopRightOccluders = () => {
     const result = []
     try {
+      const vw = typeof window !== 'undefined' ? (window.innerWidth || 1280) : 1280
+      const vh = typeof window !== 'undefined' ? (window.innerHeight || 900) : 900
       const nodes = document.querySelectorAll([
-        '[data-session-panel]',
+        '[data-session-panel]:not([data-session-panel-motion="exit"])',
         '[data-dsh-plugin-panel]',
         '[data-dsh-floating-panel]',
         '[data-dsh-modal]',
-        '[data-sidebar-right-panel]',
+        // DSH 0.3.0 keeps [data-sidebar-right-panel] mounted with full width even when collapsed;
+        // only treat it as an occluder when explicitly expanded.
+        '[data-sidebar-right-panel][data-sidebar-right-open]:not([data-sidebar-right-open="false"])',
         '[role="dialog"]',
       ].join(','))
       for (const el of nodes) {
         if (el === card || card.contains?.(el) || !ovIsElementVisible(el)) continue
+        if (el.getAttribute?.('aria-hidden') === 'true') continue
         const rect = el.getBoundingClientRect?.()
-        if (!rect || rect.width < 120 || rect.height < 48 || rect.top > (window.innerHeight || 900) * 0.78) continue
-        if (rect.right < (window.innerWidth || 1280) * 0.52) continue
+        if (!rect || rect.width < 120 || rect.height < 48 || rect.top > vh * 0.78) continue
+        // Ignore offscreen / translated-away drawers (e.g. collapsed right panels shifted past viewport)
+        if (rect.left >= vw - 4 || rect.right <= 4) continue
+        if (rect.right < vw * 0.52) continue
         result.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom })
       }
     } catch { /* ignore */ }
@@ -915,6 +923,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     const rightOpen = readRightSidebarOpen()
     const nativePanelRect = readNativeSessionPanelRect()
     const nativePanelOpen = Boolean(nativePanelRect)
+    const nativePanelChanged = nativePanelOpen !== lastNativePanelOpen
+    lastNativePanelOpen = nativePanelOpen
     const activeSessionId = readActiveSessionId()
     const inConversation = detectInConversation(activeSessionId)
 
@@ -949,7 +959,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
 
     // Keep plain chats quiet, but let the user explicitly open the overview via its native header toggle.
     const quiet = cfg.overviewCardMode === 'auto' && !!deps.turnOutline && cfg.turnOutline &&
-      !artifactCount && !subagentCount && !taskCount && !!document.querySelector('[data-user-message],[data-message-bubble],[data-message-role="user"],[data-role="user"],[data-chat-turn]')
+      !artifactCount && !subagentCount && !taskCount && !!document.querySelector('[data-user-message],[data-message-bubble],[data-message-role="user"],[data-role="user"],[data-chat-flow-kind="user"],[data-chat-turn]')
     if (quiet && (!outlineOnly || sessionChanged)) {
       collapsed = true
       card.setAttribute('data-collapsed', '1')
@@ -1002,17 +1012,23 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       return
     }
 
-    const placement = syncTopOffset(sessionChanged || !wantsCardVisible || nativePanelOpen, nativePanelOpen ? nativePanelRect : null)
-    if (placement?.hidden) {
-      setCardVisible(false)
-      publishHeaderSnap({
-        showButton: baseEligible && nativePanelOpen,
-        open: false,
-        running: false,
-        totalCount: 0,
-        label: t('ovToggleOpen'),
-      })
-      return
+    if (!collapsed) {
+      const placement = syncTopOffset(
+        sessionChanged || !wantsCardVisible || nativePanelOpen || nativePanelChanged,
+        nativePanelOpen ? nativePanelRect : null,
+      )
+      if (placement?.hidden) {
+        setCardVisible(false)
+        // Never hide the header toggle just because the floating card yielded to a temporary corner surface.
+        publishHeaderSnap({
+          showButton: baseEligible,
+          open: false,
+          running: baseEligible ? isRunning : false,
+          totalCount: baseEligible ? totalCount : 0,
+          label: t('ovToggleOpen'),
+        })
+        return
+      }
     }
 
     card.setAttribute('data-running', isRunning ? '1' : '0')

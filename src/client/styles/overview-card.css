@@ -42,7 +42,7 @@
   flex-direction: column;
   isolation: isolate;
   contain: layout style;
-  border-radius: var(--dsw-radius-panel, var(--op-radius-md, 12px));
+  border-radius: var(--op-radius-md, var(--dsw-radius-md, 12px));
   border: 1px solid var(--dsw-alias-border-l1, var(--op-line-1, rgba(255, 255, 255, 0.08)));
   background-color: color-mix(in srgb, var(--dsw-alias-bg-layer-1, var(--op-surface-1, #141418)) 86%, transparent);
   backdrop-filter: blur(16px) saturate(130%);

@@ -1,6 +1,6 @@
 # Prism Optical for DSH (`dsh-obsidian-prism`)
 
-**Optical UI, WebGL2 Physical Context Vial & Motion Suite for DeepSeek Harness (DSH `0.2.x` / `0.3.0+`) — Community GPL-3.0 Port Inspired by Obsidian Prism**
+**Optical UI, WebGL2 Physical Context Vial & Motion Suite for DeepSeek Harness (DSH `0.2.x` / `0.3.x` / `0.4.0-rc.1+`) — Community GPL-3.0 Port Inspired by Obsidian Prism**
 
 [简体中文](./README.md) | English (Current) | [Phased Roadmap](./docs/ROADMAP.md) | [Changelog](./CHANGELOG.md)
 
@@ -23,9 +23,9 @@
 
 **.111 Theme Gallery**: Add local descriptions, light/dark mode tags, accessible titles, and two-line preview cards for the four built-in themes; no remote theme or DLC download.
 
-**`v1.0.0` – `v1.0.16` Native DSH Integration & Zero-Leak Runtime Hardening**: Unified the top-right Overview Card and DSH `0.3.0` native `[data-session-panel]` under calm frosted Layer-1 chrome with universal Cyrene harmony, kept the Overview header toggle accessible while stacking cleanly beneath `[data-session-panel]` when opened, and hardened universal host `--dsw-*` token bridging (`palette="host"` & `host-first` yield), `[data-model-menu]` observer & light/Cyrene coverage, body-scoped 5-Zone Mica tinting, flicker-free host boot & safe media streaming, stable inline code-block fold mounts, battery-aware dynamic-radius Prism Rim, complete Shadow DOM Studio styling, layout-aware floating anchoring, on-demand DOM observers, and a repeated mount/dispose zero-leak stress gate.
+**`v1.0.0` – `v1.0.17` Native DSH `0.4.0-rc.1` Audited Compatibility & Zero-Leak Runtime Hardening**: Audited and aligned against DSH `0.4.0-rc.1` (compact `--op-radius-md` / `--dsw-radius-md` instead of `28px` `--dsw-radius-panel`, `[data-chat-flow-kind="user"]` turn detection, non-destructive `inset` ring preserving `[data-session-panel]`'s 2px scrollbar gutter, and `--dsw-font-family` / `--ds-font-family-code` sync), unified the Overview Card & native `[data-session-panel]` under calm frosted Layer-1 chrome with universal Cyrene harmony and below-panel stacking, plus universal host `--dsw-*` token bridging, `[data-model-menu]` coverage, live Light/Dark Mica resampling, flicker-free host boot, on-demand DOM observers, and a repeated mount/dispose zero-leak stress gate.
 
-## Complete Feature Suite (`v1.0.16`)
+## Complete Feature Suite (`v1.0.17`)
 
 ### 1. Four Optical Themes, Full-Site Ch29 Skin & Prism Dock v3
 - **Four Auto-Adaptive Optical Themes**: **Obsidian Dark**, **Alabaster Warm Dark**, **Daylight Crystal Light**, and **Warm Alabaster Light**, plus a **Follow Host (`host`)** palette mode for effortless coexistence with other themes.

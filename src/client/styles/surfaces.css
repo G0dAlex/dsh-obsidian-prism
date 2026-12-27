@@ -119,14 +119,18 @@ html[data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-ligh
   --op-bub-aura-fill: radial-gradient(88% 140% at 10% 6%, #54769815 0%, transparent 64%), radial-gradient(86% 136% at 92% 96%, #C4623A18 0%, transparent 66%), linear-gradient(180deg, #FFFDF8E6 0%, #F9F5ECBA 100%);
 }
 
-/* DSH 0.3.0+ native floating Session Panel — calm frosted Layer-1 harmonization (matches Overview Card) */
+/* DSH 0.3.0 / 0.4.0 native floating Session Panel — calm frosted Layer-1 harmonization
+ * Preserves DSH 0.4.0's `border-right: 2px solid transparent` scrollbar gutter by using inset/ring shadows instead of overriding `border`. */
 html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-session-panel] {
   background-color: color-mix(in srgb, var(--op-surface-1, var(--dsw-alias-bg-layer-1, #141418)) 86%, transparent);
   background-image:
     radial-gradient(110% 56px at 50% -12px, color-mix(in srgb, var(--op-accent, #669DF6) 6%, transparent) 0%, transparent 74%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 26%);
-  border: 1px solid var(--op-line-1, var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08)));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 28px -12px rgba(0, 0, 0, 0.52), 0 1px 3px rgba(0, 0, 0, 0.24);
+  box-shadow:
+    inset 0 0 0 1px var(--op-line-1, var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08))),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 10px 28px -12px rgba(0, 0, 0, 0.52),
+    0 1px 3px rgba(0, 0, 0, 0.24);
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) [data-session-panel] {
@@ -137,8 +141,11 @@ html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glas
 html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-session-panel] {
   background-color: color-mix(in srgb, var(--op-popover, #FFFFFF) 90%, transparent);
   background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.55), transparent 26%);
-  border-color: var(--op-line-1, rgba(15, 23, 42, 0.10));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 12px 28px -12px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.06);
+  box-shadow:
+    inset 0 0 0 1px var(--op-line-1, rgba(15, 23, 42, 0.10)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 12px 28px -12px rgba(15, 23, 42, 0.14),
+    0 1px 3px rgba(15, 23, 42, 0.06);
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-glass="1"][data-cyrene="on"][data-dsh-prism-palette] [data-session-panel] {
@@ -146,8 +153,11 @@ html[data-dsh-prism="on"][data-dsh-prism-glass="1"][data-cyrene="on"][data-dsh-p
   background-image:
     radial-gradient(110% 56px at 50% -12px, color-mix(in srgb, var(--cy-accent, #E091C0) 7%, transparent) 0%, transparent 74%),
     linear-gradient(180deg, color-mix(in srgb, var(--cy-accent, #FFFFFF) 3%, transparent), transparent 26%);
-  border-color: var(--cy-line-1, var(--cy-line-2, rgba(220, 200, 235, 0.10)));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--cy-accent, #FFFFFF) 8%, rgba(255, 255, 255, 0.05)), 0 10px 28px -12px rgba(8, 6, 14, 0.52), 0 1px 3px rgba(8, 6, 14, 0.24);
+  box-shadow:
+    inset 0 0 0 1px var(--cy-line-1, var(--cy-line-2, rgba(220, 200, 235, 0.10))),
+    inset 0 1px 0 color-mix(in srgb, var(--cy-accent, #FFFFFF) 8%, rgba(255, 255, 255, 0.05)),
+    0 10px 28px -12px rgba(8, 6, 14, 0.52),
+    0 1px 3px rgba(8, 6, 14, 0.24);
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-message-bubble],

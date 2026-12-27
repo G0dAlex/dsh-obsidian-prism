@@ -5,28 +5,35 @@ import fs from 'node:fs'
 const css = fs.readFileSync(new URL('../src/client/styles/context-annotations.css', import.meta.url), 'utf8')
 const outline = fs.readFileSync(new URL('../src/client/features/turn-outline.js', import.meta.url), 'utf8')
 
-test('Session Outline uses Prism optical surface classes and layered focus styling', () => {
+test('Session Outline uses compact popover classes and anchored positioning', () => {
   for (const token of ['.op-outline-dialog', '.op-outline-head', '.op-outline-search', '.op-outline-item', '.op-outline-index']) {
     assert.match(css, new RegExp(token.replace('.', '\\.'), 'i'))
   }
   assert.match(outline, /data-prism-surface.*outline/)
   assert.match(outline, /op-outline-item/)
   assert.match(outline, /op-outline-index/)
+  assert.match(outline, /function positionOutlinePopover\(dialog\)/)
+  assert.match(outline, /--op-outline-top/)
+  assert.match(outline, /--op-outline-right/)
 })
 
-test('Session Outline glass surface keeps the optical rim and content above the sheen', () => {
-  assert.match(css, /#op-prism-outline::before\s*\{[\s\S]*?pointer-events:\s*none/i)
-  assert.match(css, /#op-prism-outline::after\s*\{[\s\S]*?pointer-events:\s*none/i)
-  assert.match(css, /backdrop-filter:\s*blur\(24px\)\s+saturate\(150%\)/i)
+test('Session Outline renders as a compact top-right popover with transparent backdrop (no full-screen blackout)', () => {
+  assert.match(css, /#op-prism-outline\s*\{[\s\S]*?position:\s*fixed/i)
+  assert.match(css, /#op-prism-outline\s*\{[\s\S]*?width:\s*min\(336px,/i)
+  assert.match(css, /#op-prism-outline\s*\{[\s\S]*?background-clip:\s*padding-box/i)
+  assert.match(css, /#op-prism-outline::backdrop\s*\{[\s\S]*?background:\s*transparent\s*!important/i)
+  assert.match(css, /#op-prism-outline::backdrop\s*\{[\s\S]*?backdrop-filter:\s*none\s*!important/i)
   assert.match(css, /#op-prism-outline\s*>\s*\.op-outline-head,[\s\S]*?z-index:\s*1/i)
-  assert.match(css, /background-clip:\s*padding-box/i)
 })
 
-test('Session Outline keeps a visible fallback when color-mix is unavailable', () => {
-  assert.match(css, /#op-prism-outline\s*\{[\s\S]*?border:\s*1px solid rgba\(153, 174, 224, \.46\)/i)
-  assert.match(css, /#op-prism-outline::before[\s\S]*?rgba\(177, 209, 255, \.72\)/i)
-  assert.match(css, /#op-prism-outline::after[\s\S]*?rgba\(102, 157, 246, \.12\)/i)
-  assert.match(css, /#op-prism-outline\s*>\s*\.op-outline-search[\s\S]*?background:\s*rgba\(10, 14, 24, \.66\)/i)
+test('Session Outline harmonizes with native DSH layer-1 tokens, glass yield, and Cyrene theme', () => {
+  assert.match(css, /#op-prism-outline\s*\{[\s\S]*?var\(--dsw-alias-border-l1,/i)
+  assert.match(css, /#op-prism-outline\s*\{[\s\S]*?var\(--dsw-alias-bg-layer-1,/i)
+  assert.match(css, /#op-prism-outline\s*\{[\s\S]*?var\(--op-radius-md,\s*var\(--dsw-radius-md,/i)
+  assert.match(css, /html\[data-dsh-prism-ext-glass="1"\]\s+#op-prism-outline/i)
+  assert.match(css, /html\[data-dsh-prism="on"\]\[data-cyrene="on"\]\s+#op-prism-outline/i)
+  assert.match(css, /--cy-surface-1/)
+  assert.match(css, /--cy-accent/)
 })
 
 test('Session Outline hover and search focus backgrounds override resting !important declarations', () => {
