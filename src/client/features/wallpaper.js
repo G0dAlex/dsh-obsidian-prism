@@ -82,6 +82,24 @@ function wpClampByte(v) {
   return Math.max(0, Math.min(255, Math.round(v)))
 }
 
+export function computeWallpaperCssVars(cfg = {}) {
+  const clampNum = (v, fallback, min, max) => {
+    const n = (v === undefined || v === null || v === '') ? fallback : Number(v)
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback
+  }
+  const opacity = clampNum(cfg?.wallpaperOpacity, 45, 0, 100)
+  const blur = clampNum(cfg?.wallpaperBlur, 0, 0, 24)
+  const scrim = clampNum(cfg?.wallpaperScrim, 35, 0, 100)
+  const overlay = clampNum(cfg?.wallpaperConvOverlay, 40, 0, 100)
+  return {
+    '--op-wp-opacity': String(opacity / 100),
+    '--op-wp-blur': `${blur}px`,
+    '--op-wp-scrim': String(scrim / 100),
+    '--op-wp-conv-overlay': String(overlay / 100),
+    '--op-wp-conv-overlay-pct': `${overlay}%`,
+  }
+}
+
 /**
  * Pure, headless-testable 5-zone Mica palette derivation from an RGBA downsampled buffer.
  * Keeps surface lightness anchored to dark obsidian or light porcelain so UI text stays crisp.
@@ -359,10 +377,10 @@ export function createWallpaperController(store) {
     if (root) {
       if (active) root.setAttribute('data-dsh-prism-wallpaper', 'on')
       else root.removeAttribute('data-dsh-prism-wallpaper')
-      root.style.setProperty('--op-wp-opacity', String((cfg.wallpaperOpacity || 45) / 100))
-      root.style.setProperty('--op-wp-blur', `${cfg.wallpaperBlur || 0}px`)
-      root.style.setProperty('--op-wp-scrim', String((cfg.wallpaperScrim || 35) / 100))
-      root.style.setProperty('--op-wp-conv-overlay', String((cfg.wallpaperConvOverlay || 40) / 100))
+      const vars = computeWallpaperCssVars(cfg)
+      for (const [k, v] of Object.entries(vars)) {
+        root.style.setProperty(k, v)
+      }
     }
     if (layer) {
       layer.style.display = active ? 'block' : 'none'
@@ -704,6 +722,9 @@ export function createWallpaperController(store) {
       micaSampleCanvas = null
       if (document.documentElement) {
         document.documentElement.removeAttribute('data-dsh-prism-wallpaper')
+        for (const k of ['--op-wp-opacity', '--op-wp-blur', '--op-wp-scrim', '--op-wp-conv-overlay', '--op-wp-conv-overlay-pct']) {
+          document.documentElement.style.removeProperty(k)
+        }
       }
     },
   }

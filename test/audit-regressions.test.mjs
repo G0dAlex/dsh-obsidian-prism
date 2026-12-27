@@ -10,7 +10,9 @@ import { BOREALIS_STUDIO_PRESETS, borealisPresetPatch, activeBorealisPreset, THE
 import { attachSessionTelemetryController, extractSessionMetrics, insertCompactIntoComposer } from '../src/client/features/session-telemetry.js'
 import { normalizeNonGitDiffResponse } from '../src/client/features/non-git-diff.js'
 import { analyzePluginConflicts } from '../src/client/features/conflict-guard.js'
-import { createOverviewCardController } from '../src/client/features/overview-card.js'
+import { createOverviewCardController, ovIsElementVisible } from '../src/client/features/overview-card.js'
+import { resolveRippleAmbientScale } from '../src/client/features/matrix-ripple.js'
+import { computeWallpaperCssVars } from '../src/client/features/wallpaper.js'
 import { tagAntigravityHeaderUtilities, clearAntigravityHeaderTags } from '../src/client/features/header-bar.js'
 import { evaluateContextGuard, computeComposerBannerPosition } from '../src/client/features/session-guards.js'
 import { computeBottomRightAvoidance } from '../src/client/features/reading-nav.js'
@@ -1078,4 +1080,56 @@ test('v1.1.0 upstream parity: Borealis 4x2 ceramic studios, effortMemoryMap pers
   // Host compatibility matrix exists and documents DSH 0.4.0-rc.1
   const matrix = fs.readFileSync(path.join(ROOT, 'docs/host-compat/matrix.md'), 'utf8')
   assert.match(matrix, /0\.4\.0-rc\.1/)
+})
+
+test('v1.1.1 issue regressions (#1 Matrix Ripple ambientIntensity, #2 hidden/aria-hidden occluders, #3 DSH 0.3/0.4 wallpaper shell transparency)', () => {
+  // Issue #1: default config defines ambientIntensity=100, missing falls back to 100, explicit 0 disables
+  assert.equal(DEFAULT_CONFIG.ambientIntensity, 100)
+  assert.ok(resolveRippleAmbientScale({ rippleMode: 'medium', motionLevel: 'standard' }) > 0.5)
+  assert.ok(resolveRippleAmbientScale({ rippleMode: 'medium', motionLevel: 'standard', ambientIntensity: 100 }) > 0.5)
+  assert.equal(resolveRippleAmbientScale({ rippleMode: 'medium', motionLevel: 'standard', ambientIntensity: 0 }), 0)
+  assert.equal(resolveRippleAmbientScale({ rippleMode: 'medium', motionLevel: 'standard', ambientIntensity: '0' }), 0)
+  assert.equal(resolveRippleAmbientScale({ rippleMode: 'off', motionLevel: 'standard', ambientIntensity: 100 }), 0)
+
+  // Issue #2: ovIsElementVisible rejects collapsed right panels / hidden / inert / aria-hidden="true" ancestors
+  const collapsedRightPanel = {
+    isConnected: true,
+    getAttribute: (k) => (k === 'aria-hidden' ? 'true' : null),
+    hasAttribute: () => false,
+    closest: (sel) => (sel.includes('aria-hidden="true"') ? collapsedRightPanel : null),
+    getBoundingClientRect: () => ({ left: 704, top: 40, width: 576, height: 712, right: 1280, bottom: 752 }),
+  }
+  assert.equal(ovIsElementVisible(collapsedRightPanel), false)
+  const childInsideHiddenAncestor = {
+    isConnected: true,
+    getAttribute: () => null,
+    hasAttribute: () => false,
+    closest: (sel) => (sel.includes('aria-hidden="true"') ? collapsedRightPanel : null),
+    getBoundingClientRect: () => ({ left: 720, top: 60, width: 400, height: 400, right: 1120, bottom: 460 }),
+  }
+  assert.equal(ovIsElementVisible(childInsideHiddenAncestor), false)
+  const visiblePanel = {
+    isConnected: true,
+    getAttribute: () => null,
+    hasAttribute: () => false,
+    closest: () => null,
+    getBoundingClientRect: () => ({ left: 704, top: 40, width: 576, height: 712, right: 1280, bottom: 752 }),
+  }
+  assert.equal(ovIsElementVisible(visiblePanel), true)
+
+  // Issue #3: wallpaper zero values never fall back to non-zero defaults, and workbench.css clears DSH 0.3/0.4 shell + overrides --dsw-alias-bg-base
+  const wpZero = computeWallpaperCssVars({ wallpaperOpacity: 100, wallpaperBlur: 0, wallpaperScrim: 0, wallpaperConvOverlay: 0 })
+  assert.equal(wpZero['--op-wp-opacity'], '1')
+  assert.equal(wpZero['--op-wp-blur'], '0px')
+  assert.equal(wpZero['--op-wp-scrim'], '0')
+  assert.equal(wpZero['--op-wp-conv-overlay'], '0')
+  assert.equal(wpZero['--op-wp-conv-overlay-pct'], '0%')
+
+  const wpTen = computeWallpaperCssVars({ wallpaperOpacity: 88, wallpaperBlur: 2, wallpaperScrim: 10, wallpaperConvOverlay: 10 })
+  assert.equal(wpTen['--op-wp-conv-overlay-pct'], '10%')
+
+  const wbCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/workbench.css'), 'utf8')
+  assert.match(wbCss, /--dsw-alias-bg-base:\s*color-mix\([^;]*var\(--op-wp-conv-overlay-pct,\s*40%\)[^;]*!important/)
+  assert.match(wbCss, /div\[class\*="_frame"\][\s\S]*background-color:\s*transparent\s*!important/)
+  assert.match(wbCss, /\[data-windows-titlebar\]\s*\[class\*="_centerCol"\][\s\S]*background-color:\s*transparent\s*!important/)
 })

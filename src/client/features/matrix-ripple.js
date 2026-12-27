@@ -37,6 +37,15 @@ const RIPPLE_INTENSITY_SCALE = Object.freeze({
   full: 1.0,
 })
 
+export function resolveRippleAmbientScale(cfg = {}) {
+  const rawAmb = cfg?.ambientIntensity
+  const ambNum = (rawAmb === undefined || rawAmb === null || rawAmb === '') ? 100 : Number(rawAmb)
+  const amb = Number.isFinite(ambNum) ? Math.max(0, Math.min(100, ambNum)) / 100 : 1
+  const modeScale = RIPPLE_INTENSITY_SCALE[cfg?.rippleMode] || 0
+  const tierScale = cfg?.motionLevel === 'subtle' ? 0.55 : cfg?.motionLevel === 'standard' ? 0.82 : 1
+  return amb * modeScale * tierScale
+}
+
 function rippleHash(a, b) {
   let h = (a * 374761393 + b * 668265263) | 0
   h = Math.imul(h ^ (h >>> 13), 1274126177) | 0
@@ -124,19 +133,13 @@ export function createMatrixRippleController(store) {
     const cfg = store.get()
     if (!cfg.enabled || batterySaverActive()) return false
     if (cfg.motionLevel === 'off' || cfg.rippleMode === 'off') return false
-    if (cfg.ambientIntensity === '0') return false
+    if (cfg.ambientIntensity === 0 || cfg.ambientIntensity === '0') return false
     if (document.documentElement && document.documentElement.getAttribute('data-dsh-prism-wallpaper') === 'on') return false
     if (reducedMotion()) return false
     return true
   }
 
-  const ambientScale = () => {
-    const cfg = store.get()
-    const amb = (Number(cfg.ambientIntensity) || 0) / 100
-    const modeScale = RIPPLE_INTENSITY_SCALE[cfg.rippleMode] || 0
-    const tierScale = cfg.motionLevel === 'subtle' ? 0.55 : cfg.motionLevel === 'standard' ? 0.82 : 1
-    return amb * modeScale * tierScale
-  }
+  const ambientScale = () => resolveRippleAmbientScale(store.get())
 
   const ensureCanvas = () => {
     if (canvas && canvas.isConnected) return Boolean(ctx)

@@ -255,9 +255,11 @@ const OV_ICONS = Object.freeze({
   panelRightOpen: ['M3.2 2.4h9.6a1.2 1.2 0 0 1 1.2 1.2v8.8a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 12.4V3.6a1.2 1.2 0 0 1 1.2-1.2z', 'M4.8 5.4h6.4', 'M4.8 8h6.4', 'M4.8 10.6h4.2'],
 })
 
-function ovIsElementVisible(el) {
+export function ovIsElementVisible(el) {
   if (!el || !el.isConnected) return false
   try {
+    if (el.getAttribute?.('aria-hidden') === 'true' || el.hasAttribute?.('hidden') || el.hasAttribute?.('inert')) return false
+    if (typeof el.closest === 'function' && el.closest('[hidden], [inert], [aria-hidden="true"]')) return false
     const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null
     if (rect && (rect.width <= 0 || rect.height <= 0)) return false
     if (typeof getComputedStyle === 'function') {

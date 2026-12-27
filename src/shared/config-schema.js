@@ -26,6 +26,7 @@ export const CONFIG_SCHEMA = Object.freeze({
   cjkReading: Object.freeze({ type: 'boolean', default: true }),
   motionLevel: Object.freeze({ type: 'enum', values: Object.freeze(['off', 'subtle', 'standard', 'ultra']), default: 'standard' }),
   rippleMode: Object.freeze({ type: 'enum', values: Object.freeze(['off', 'subtle', 'medium', 'full']), default: 'off' }),
+  ambientIntensity: Object.freeze({ type: 'integer', min: 0, max: 100, default: 100 }),
   prismRim: Object.freeze({ type: 'boolean', default: true }),
   smoothCaret: Object.freeze({ type: 'boolean', default: true }),
   springMotion: Object.freeze({ type: 'boolean', default: true }),

@@ -2,6 +2,16 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.1.1] - 2026-12-27 (Fix Matrix Ripple visibility #1, Overview Card hidden-subtree occlusion #2, and DSH 0.3/0.4 Wallpaper shell transparency #3)
+
+- **Matrix Character Ripple Visibility Fix (`src/shared/config-schema.js`, `src/client/features/matrix-ripple.js`, fixes #1)**:
+  - Defined `ambientIntensity` (`0–100`, default `100`) in `CONFIG_SCHEMA` and added `resolveRippleAmbientScale(cfg)` so missing/default configs resolve to `100%` instead of `0` while preserving explicit `ambientIntensity === 0` disable semantics.
+- **DSH 0.3.x / 0.4.x Wallpaper Shell Transparency & Zero-Value Slider Fix (`src/client/features/wallpaper.js`, `src/client/styles/workbench.css`, fixes #3)**:
+  - Fixed `0 || default` falsy fallback bug in `wallpaper.js` via `computeWallpaperCssVars(cfg)` so setting `wallpaperScrim: 0` or `wallpaperConvOverlay: 0` genuinely yields `0%` instead of snapping back to `35%`/`40%`, and published `--op-wp-conv-overlay-pct`.
+  - Overrode opaque `--dsw-alias-bg-base` with `!important` (Dark & Light safe) and cleared DSH `0.3.x`/`0.4.x` outer AppFrame (`_frame` and Windows `_centerCol` double-stack) backgrounds when Prism's built-in wallpaper is active (still yielding cleanly when external Wallpaper Engine owns the background).
+- **Overview Card Hidden/Inert Subtree Occlusion Hardening (`src/client/features/overview-card.js`, fixes #2)**:
+  - Hardened `ovIsElementVisible(el)` to immediately ignore elements inside `[hidden]`, `[inert]`, or `[aria-hidden="true"]` ancestors (such as collapsed DSH right-sidebar panels kept mounted in DOM), alongside existing `[data-sidebar-right-open]` and offscreen checks.
+
 ## [1.1.0] - 2026-12-27 (Upstream v1.1.3 alignment: Borealis 4×2 Ceramic Studios, effortMemoryMap, DSH 0.4.0 Matrix & Flagship README)
 
 - **Borealis 4×2 Local Ceramic Studios (`tokens.css`, `theme-gallery.js`, `studio-panel.js`, `config-schema.js`, `state.js`, `i18n.js`)**:
