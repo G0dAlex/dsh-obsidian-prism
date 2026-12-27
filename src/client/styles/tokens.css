@@ -132,7 +132,7 @@ html[data-dsh-prism="on"][data-dsh-prism-palette="obsidian"] body[data-ds-dark-t
   --op-surface-1: #141418;
   --op-surface-2: #1C1C22;
   --op-surface-3: #22232B;
-  --op-sidebar: #09090B;
+  --op-sidebar: var(--op-surface-1);
   --op-overlay: rgba(9, 9, 11, 0.74);
 
   --op-ink-1: #F2F2F5;

@@ -255,6 +255,17 @@ html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] 
  * ========================================================================== */
 
 /* 1. Left Sidebar Workspace Headers & Session Rows */
+/* Windows AppFrame drops the native sidebar border. Use an inset line so
+ * the resize handle and chat column stay in their original positions. */
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"]:not([data-sidebar-drawer]) > [class*="_sidebarCol"] {
+  box-shadow: inset -1px 0 0 var(--op-line-2);
+}
+
+/* DSH reuses the hover fill for the current session. Keep selection distinct. */
+html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-sidebar-list-area] [data-row-key][aria-selected="true"] {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+
 html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-sidebar-workspace-header] {
   letter-spacing: 0.01em;
   transition: color 140ms ease, background-color 140ms ease;
