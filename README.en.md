@@ -23,9 +23,9 @@
 
 **.111 Theme Gallery**: Add local descriptions, light/dark mode tags, accessible titles, and two-line preview cards for the four built-in themes; no remote theme or DLC download.
 
-**`v1.0.0` – `v1.0.17` Native DSH `0.4.0-rc.1` Audited Compatibility & Zero-Leak Runtime Hardening**: Audited and aligned against DSH `0.4.0-rc.1` (compact `--op-radius-md` / `--dsw-radius-md` instead of `28px` `--dsw-radius-panel`, `[data-chat-flow-kind="user"]` turn detection, non-destructive `inset` ring preserving `[data-session-panel]`'s 2px scrollbar gutter, and `--dsw-font-family` / `--ds-font-family-code` sync), unified the Overview Card & native `[data-session-panel]` under calm frosted Layer-1 chrome with universal Cyrene harmony and below-panel stacking, plus universal host `--dsw-*` token bridging, `[data-model-menu]` coverage, live Light/Dark Mica resampling, flicker-free host boot, on-demand DOM observers, and a repeated mount/dispose zero-leak stress gate.
+**`v1.0.0` – `v1.0.18` Native DSH `0.4.0-rc.1` Audited Compatibility & Antigravity 1:1 Overview**: Aligned the top-right Overview Card 1:1 with Antigravity (removed redundant Session Outline clutter, streamlined quick actions to Review / Files / Terminal / Browser / Plugins > wired to DSH `0.4.0`'s built-in `browser` tab, auto-hidden empty sections, auto-expanded active tasks/subagents/artifacts, and unified frosted Layer-1 + Cyrene chrome alongside DSH `0.4.0`'s native `[data-session-panel]`), backed by 208 zero-dependency tests and a zero-leak mount/dispose stress gate.
 
-## Complete Feature Suite (`v1.0.17`)
+## Complete Feature Suite (`v1.0.18`)
 
 ### 1. Four Optical Themes, Full-Site Ch29 Skin & Prism Dock v3
 - **Four Auto-Adaptive Optical Themes**: **Obsidian Dark**, **Alabaster Warm Dark**, **Daylight Crystal Light**, and **Warm Alabaster Light**, plus a **Follow Host (`host`)** palette mode for effortless coexistence with other themes.

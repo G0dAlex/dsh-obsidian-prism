@@ -955,3 +955,19 @@ test('v1.0.17 overview toggle visibility & calm outline popover: collapsed DSH 0
   const ovJs = fs.readFileSync(path.join(ROOT, 'src/client/features/overview-card.js'), 'utf8')
   assert.match(ovJs, /\[data-sidebar-right-panel\]\[data-sidebar-right-open\]:not\(\[data-sidebar-right-open="false"\]\)/)
 })
+
+test('v1.0.18 Antigravity 1:1 Overview card: hides outline clutter & empty sections, adds Browser tab, and uses concise labels', () => {
+  const ovJs = fs.readFileSync(path.join(ROOT, 'src/client/features/overview-card.js'), 'utf8')
+  const i18nJs = fs.readFileSync(path.join(ROOT, 'src/shared/i18n.js'), 'utf8')
+  const schemaJs = fs.readFileSync(path.join(ROOT, 'src/shared/config-schema.js'), 'utf8')
+
+  assert.match(schemaJs, /turnOutline:\s*Object\.freeze\(\{\s*type:\s*'boolean',\s*default:\s*false\s*\}\)/)
+  assert.match(ovJs, /rowOutline\.btn\.hidden\s*=\s*true/)
+  assert.match(ovJs, /openSidebarTab\('browser',\s*'Browser',\s*\['browser'\]\)/)
+  assert.match(ovJs, /divSubagents\.hidden\s*=\s*secSubagents\.wrap\.hidden\s*=\s*subagentCount\s*===\s*0/)
+  assert.match(ovJs, /divTasks\.hidden\s*=\s*secTasks\.wrap\.hidden\s*=\s*taskCount\s*===\s*0/)
+  assert.match(ovJs, /divArtifacts\.hidden\s*=\s*secArtifacts\.wrap\.hidden\s*=\s*artifactCount\s*===\s*0/)
+  assert.match(i18nJs, /ovTitle:\s*'概览'/)
+  assert.match(i18nJs, /ovBrowser:\s*'浏览器'/)
+  assert.match(i18nJs, /ovArtifacts:\s*'产物'/)
+})

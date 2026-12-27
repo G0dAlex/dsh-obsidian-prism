@@ -2,6 +2,13 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.0.18] - 2026-12-27 (Antigravity 1:1 Overview Card: clean actions, Browser tab, hide empty sections & drop Outline clutter)
+
+- **Antigravity 1:1 Overview Card Layout (`overview-card.js`, `overview-card.css`, `i18n.js`, `config-schema.js`)**:
+  - Removed the redundant 「会话大纲」 row from the Overview Card and defaulted `turnOutline` to `false` (keyboard navigation remains opt-in in Prism Dock).
+  - Matched Antigravity's exact quick-action list & concise Chinese labels: **概览** header + **审查 / 文件 / 终端 / 浏览器 / 插件 >**, wiring **浏览器** directly to DSH `0.4.0`'s built-in `browser` right-sidebar tab.
+  - Auto-hidden empty (`0`) sections (`子智能体` / `后台任务` / `产物`) and their dividers, auto-expanded populated sections immediately, replaced pill-boxed counters with clean muted numbers, and upgraded task/artifact items to crisp outline icons (`terminal`, `taskFailed`, `</>`).
+
 ## [1.0.17] - 2026-12-27 (DSH 0.4.0-rc.1 audited compatibility & parity)
 
 - **Compact Overlay Radius Parity (`overview-card.css`, `context-annotations.css`)**: Switched compact overlays from `--dsw-radius-panel` (which DSH `0.4.0-rc.1` defines as `28px` for large modals) to `var(--op-radius-md, var(--dsw-radius-md, 12px))` so floating cards stay crisp in host and third-party-theme modes.

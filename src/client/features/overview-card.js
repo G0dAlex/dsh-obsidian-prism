@@ -244,8 +244,11 @@ const OV_ICONS = Object.freeze({
   review: ['M9.5 2H4a1.2 1.2 0 0 0-1.2 1.2v9.6A1.2 1.2 0 0 0 4 14h8a1.2 1.2 0 0 0 1.2-1.2V5.7L9.5 2z', 'M9.5 2v3.7h3.7', 'M5.5 9.4l1.6 1.6 3.4-3.4'],
   files: ['M4 2.2h5.2L12.8 5.8V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3.2a1 1 0 0 1 1-1z', 'M9.2 2.2v3.6h3.6', 'M5.5 8.5h5', 'M5.5 11h3.4'],
   terminal: ['M2.2 3.2h11.6a1 1 0 0 1 1 1v7.6a1 1 0 0 1-1 1H2.2a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1z', 'M4.8 6.4L7 8.4l-2.2 2', 'M8.5 10.4h2.8'],
+  browser: ['M2.2 3.2h11.6a1 1 0 0 1 1 1v7.6a1 1 0 0 1-1 1H2.2a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1z', 'M1.2 6h13.6', 'M4 4.6h.01', 'M6.2 4.6h.01'],
   plugins: ['M6.3 2.5a1.5 1.5 0 0 1 3 0v1.1h2.4a1 1 0 0 1 1 1v2.4h1.1a1.5 1.5 0 0 1 0 3h-1.1v2.4a1 1 0 0 1-1 1H4.3a1 1 0 0 1-1-1V4.6a1 1 0 0 1 1-1h2V2.5z'],
-  artifact: ['M4 2.2h5.2L12.8 5.8V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3.2a1 1 0 0 1 1-1z', 'M9.2 2.2v3.6h3.6', 'M5.6 9.2h4.8'],
+  artifact: ['M5.4 5.2L2.6 8l2.8 2.8', 'M10.6 5.2L13.4 8l-2.8 2.8', 'M8.8 3.6L7.2 12.4'],
+  taskFailed: ['M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8z', 'M5.8 5.8l4.4 4.4', 'M10.2 5.8l-4.4 4.4'],
+  taskDone: ['M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8z', 'M5.4 8.2l1.8 1.8 3.6-3.8'],
   chevronDown: ['M4.2 6.2L8 10l3.8-3.8'],
   chevronRight: ['M6.2 4.2L10 8l-3.8 3.8'],
   panelRightClose: ['M2.2 2.8h11.6a1 1 0 0 1 1 1v8.4a1 1 0 0 1-1 1H2.2a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z', 'M10.2 2.8v10.4', 'M5.4 6.2L7.4 8l-2 1.8'],
@@ -275,8 +278,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   let disposed = false
   let collapsed = false
   let userPinnedOpen = false
-  let subExpanded = false
-  let taskExpanded = false
+  let subExpanded = true
+  let taskExpanded = true
   let artExpanded = true
   let watchedSessionId = null
   let lastSessionId = null
@@ -355,7 +358,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   actionsGroup.className = 'op-ov-group'
   body.appendChild(actionsGroup)
 
-  const mkActionRow = (iconKey, onClick) => {
+  const mkActionRow = (iconKey, onClick, withChevron = false) => {
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'op-ov-row'
@@ -364,6 +367,9 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     lbl.className = 'op-ov-row-label'
     btn.appendChild(ico)
     btn.appendChild(lbl)
+    if (withChevron) {
+      btn.appendChild(ovCreateSvgIcon(OV_ICONS.chevronRight, 'op-ov-row-chev', 12))
+    }
     btn.addEventListener('click', (e) => {
       e.stopPropagation()
       onClick()
@@ -433,14 +439,17 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   const rowReview = mkActionRow('review', () => openSidebarTab('git', 'Git', ['changes-review', 'git']))
   const rowFiles = mkActionRow('files', () => openSidebarTab('editor', 'Files', ['files', 'editor']))
   const rowTerminal = mkActionRow('terminal', () => openSidebarTab('terminal', 'Terminal', ['terminal']))
-  const rowPlugins = mkActionRow('plugins', openPluginsView)
+  const rowBrowser = mkActionRow('browser', () => openSidebarTab('browser', 'Browser', ['browser']))
+  const rowPlugins = mkActionRow('plugins', openPluginsView, true)
   const rowOutline = mkActionRow('artifact', () => deps.turnOutline?.open())
   rowOutline.btn.className += ' op-ov-outline'
-  actionsGroup.appendChild(rowOutline.btn)
+  rowOutline.btn.hidden = true
   actionsGroup.appendChild(rowReview.btn)
   actionsGroup.appendChild(rowFiles.btn)
   actionsGroup.appendChild(rowTerminal.btn)
+  actionsGroup.appendChild(rowBrowser.btn)
   actionsGroup.appendChild(rowPlugins.btn)
+  actionsGroup.appendChild(rowOutline.btn)
 
   const mkDivider = () => {
     const d = document.createElement('div')
@@ -478,7 +487,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     return { wrap, btn, lbl, count, list }
   }
 
-  body.appendChild(mkDivider())
+  const divSubagents = mkDivider()
+  body.appendChild(divSubagents)
   const secSubagents = mkAccordion(subExpanded, () => {
     subExpanded = !subExpanded
     secSubagents.btn.setAttribute('aria-expanded', subExpanded ? 'true' : 'false')
@@ -486,7 +496,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   })
   body.appendChild(secSubagents.wrap)
 
-  body.appendChild(mkDivider())
+  const divTasks = mkDivider()
+  body.appendChild(divTasks)
   const secTasks = mkAccordion(taskExpanded, () => {
     taskExpanded = !taskExpanded
     secTasks.btn.setAttribute('aria-expanded', taskExpanded ? 'true' : 'false')
@@ -494,7 +505,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   })
   body.appendChild(secTasks.wrap)
 
-  body.appendChild(mkDivider())
+  const divArtifacts = mkDivider()
+  body.appendChild(divArtifacts)
   const secArtifacts = mkAccordion(artExpanded, () => {
     artExpanded = !artExpanded
     secArtifacts.btn.setAttribute('aria-expanded', artExpanded ? 'true' : 'false')
@@ -957,8 +969,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       headBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
     }
 
-    // Keep plain chats quiet, but let the user explicitly open the overview via its native header toggle.
-    const quiet = cfg.overviewCardMode === 'auto' && !!deps.turnOutline && cfg.turnOutline &&
+    // Keep plain chats quiet (collapsed until opened from header toggle), without requiring Session Outline.
+    const quiet = cfg.overviewCardMode === 'auto' &&
       !artifactCount && !subagentCount && !taskCount && !!document.querySelector('[data-user-message],[data-message-bubble],[data-message-role="user"],[data-role="user"],[data-chat-flow-kind="user"],[data-chat-turn]')
     if (quiet && (!outlineOnly || sessionChanged)) {
       collapsed = true
@@ -1068,28 +1080,31 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     shownNodes = nodes
     lastRenderSig = sig
 
-    // Labels
+    // Labels (matches Antigravity Overview card: Review / Files / Terminal / Browser / Plugins)
     titleSpan.textContent = t('ovTitle')
     pillCount.textContent = String(totalCount)
     pillCount.setAttribute('data-nonzero', totalCount > 0 ? '1' : '0')
     rowReview.lbl.textContent = t('ovReview')
     rowFiles.lbl.textContent = t('ovFiles')
     rowTerminal.lbl.textContent = t('ovTerminal')
+    rowBrowser.lbl.textContent = t('ovBrowser')
     rowPlugins.lbl.textContent = t('ovPlugins')
     rowOutline.lbl.textContent = t('turnOutline')
-    rowOutline.btn.hidden = !deps.turnOutline || !cfg.turnOutline
-    rowOutline.btn.title = t('outlineDesc')
+    rowOutline.btn.hidden = true
 
     secSubagents.lbl.textContent = t('ovSubagents')
     secSubagents.count.textContent = String(subagentCount)
     secSubagents.btn.setAttribute('data-sec-running', subData.runningCount > 0 ? '1' : '0')
+    divSubagents.hidden = secSubagents.wrap.hidden = subagentCount === 0
 
     secTasks.lbl.textContent = t('ovTasks')
     secTasks.count.textContent = String(taskCount)
     secTasks.btn.setAttribute('data-sec-running', jobData.runningCount > 0 ? '1' : '0')
+    divTasks.hidden = secTasks.wrap.hidden = taskCount === 0
 
     secArtifacts.lbl.textContent = t('ovArtifacts')
     secArtifacts.count.textContent = String(artifactCount)
+    divArtifacts.hidden = secArtifacts.wrap.hidden = artifactCount === 0
 
     // Render subagent rows
     clearChildren(secSubagents.list)
@@ -1156,12 +1171,15 @@ export function createOverviewCardController(store, ctx, deps = {}) {
         rowBtn.setAttribute('data-row-running', job.running ? '1' : '0')
         rowBtn.setAttribute('data-row-status', job.status)
         rowBtn.title = job.label
-        const dot = document.createElement('span')
-        dot.className = 'op-ov-item-dot'
+        const st = String(job.status || '').toLowerCase()
+        const icoKey = job.running
+          ? 'terminal'
+          : (st === 'failed' || st === 'killed' || st === 'stopped' || st === 'error' ? 'taskFailed' : 'terminal')
+        const ico = ovCreateSvgIcon(OV_ICONS[icoKey], 'op-ov-ico', 13)
         const txt = document.createElement('span')
         txt.className = 'op-ov-item-text'
         txt.textContent = job.label
-        rowBtn.appendChild(dot)
+        rowBtn.appendChild(ico)
         rowBtn.appendChild(txt)
         rowBtn.addEventListener('click', () => openSidebarTab('subagent', t('ovTasks')))
         secTasks.list.appendChild(rowBtn)
