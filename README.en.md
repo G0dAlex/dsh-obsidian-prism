@@ -23,9 +23,9 @@
 
 **.111 Theme Gallery**: Add local descriptions, light/dark mode tags, accessible titles, and two-line preview cards for the four built-in themes; no remote theme or DLC download.
 
-**`v1.0.0` – `v1.0.14` Native DSH Integration & Zero-Leak Runtime Hardening**: Adds universal host `--dsw-*` token bridging (`palette="host"` & `host-first` yield), DSH `0.3.0` `[data-model-menu]` observer & light/Cyrene coverage, body-scoped 5-Zone Mica tinting with live Light/Dark resampling, flicker-free host boot & safe media stream cleanup, stable inline code-block fold mounts, battery-aware dynamic-radius Prism Rim, complete Shadow DOM Studio styling & live theme sync, layout-aware floating anchoring, on-demand DOM observers/timers, and a repeated mount/dispose zero-leak stress gate.
+**`v1.0.0` – `v1.0.15` Native DSH Integration & Zero-Leak Runtime Hardening**: Redesigned the top-right Overview Card with calm frosted DSH layer-1 chrome (`--dsw-radius-panel`, `--dsw-alias-border-l1`, neutral hover rhythm, external-glass blur yield, and universal Cyrene palette harmony), plus universal host `--dsw-*` token bridging (`palette="host"` & `host-first` yield), DSH `0.3.0` `[data-model-menu]` observer & light/Cyrene coverage, body-scoped 5-Zone Mica tinting with live Light/Dark resampling, flicker-free host boot & safe media stream cleanup, stable inline code-block fold mounts, battery-aware dynamic-radius Prism Rim, complete Shadow DOM Studio styling & live theme sync, layout-aware floating anchoring, on-demand DOM observers/timers, and a repeated mount/dispose zero-leak stress gate.
 
-## Complete Feature Suite (`v1.0.14`)
+## Complete Feature Suite (`v1.0.15`)
 
 ### 1. Four Optical Themes, Full-Site Ch29 Skin & Prism Dock v3
 - **Four Auto-Adaptive Optical Themes**: **Obsidian Dark**, **Alabaster Warm Dark**, **Daylight Crystal Light**, and **Warm Alabaster Light**, plus a **Follow Host (`host`)** palette mode for effortless coexistence with other themes.

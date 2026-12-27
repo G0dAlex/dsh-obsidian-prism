@@ -650,7 +650,18 @@ body:not([data-ds-dark-theme]) #op-reading-return {
 #op-reading-return button:hover { background:#669df623; }
 #dsh-prism-overview-card .op-ov-outline[hidden] { display:none; }
 #dsh-prism-overview-card .op-ov-all {
-  color:var(--op-accent,#80b0ff); padding:7px 10px; justify-content:center; font-size:12px;
+  color: var(--op-accent, var(--dsw-alias-brand-primary, #669DF6));
+  padding: 5px 8px;
+  border-radius: var(--op-radius-sm, 7px);
+  justify-content: center;
+  font-size: 11.5px;
+  opacity: 0.88;
+}
+#dsh-prism-overview-card .op-ov-all:hover {
+  opacity: 1;
+}
+html[data-dsh-prism="on"][data-cyrene="on"] #dsh-prism-overview-card .op-ov-all {
+  color: var(--cy-accent, var(--op-accent, #E091C0));
 }
 
 .op-share-pages {

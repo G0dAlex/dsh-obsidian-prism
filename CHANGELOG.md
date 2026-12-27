@@ -2,6 +2,14 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.0.15] - 2026-12-27 (DSH-native Overview Card redesign & universal Cyrene harmony)
+
+- **DSH-Native Overview Card Chrome (`src/client/styles/overview-card.css`, `src/client/styles/context-annotations.css`)**: Redesigned `#dsh-prism-overview-card` to blend seamlessly into DeepSeek Harness's calm dark/light aesthetic:
+  - Replaced the bright opaque cool-grey/blue box and heavy top bevel with translucent frosted DSH layer-1 chrome (`color-mix` over `--dsw-alias-bg-layer-1` / `--op-surface-1`, `backdrop-filter: blur(16px) saturate(130%)` with automatic blur yield under `glass="0"` and external glass engines `ext-glass="1"`), native `--dsw-radius-panel` corners, quiet `1px` `--dsw-alias-border-l1` hairline borders & dividers, and restrained elevation shadows.
+  - Aligned typography, header hierarchy, section count pills, icon opacity, and neutral `--dsw-alias-interactive-bg-hover` row hovers with DSH's native sidebar rhythm while keeping Obsidian Prism's subtle top crown depth and pointer-proximity edge rim.
+  - Replaced hardcoded bright cyan (`#5CC6FC`) live/header dots and running bars with semantic `--op-accent` / `--dsw-alias-brand-primary` tokens.
+- **Universal Cyrene Harmony (`overview-card.css`, `context-annotations.css`)**: Extended `html[data-dsh-prism="on"][data-cyrene="on"]` rules so the Overview Card and `.op-ov-all` link automatically harmonize with Cyrene's translucent plum/porcelain surfaces, hairline borders, and rose-lavender accents even when Prism runs in `obsidian` or `warm` palette alongside Cyrene.
+
 ## [1.0.14] - 2026-12-27 (Model-picker observer parity, IME/passive listeners & zero-leak stress gate)
 
 - **Model Picker DSH `0.3.0` Observer Parity (`src/client/features/model-picker.js`)**: Detect `[data-model-menu]` portal mounts inside `isRelevantMenuNode`, and disconnect the `document.body` `MutationObserver` whenever Prism or the unified model picker is disabled.

@@ -763,3 +763,23 @@ test('v1.0.14 lifecycle & zero-leak stress: [data-model-menu] observer parity, I
     assert.deepEqual(leftoverNodes.map((n) => n.id), [], `Cycle ${cycle}: zero Prism DOM nodes may remain`)
   }
 })
+
+test('v1.0.15 overview card DSH-native styling: frosted layer-1 chrome, DSH tokens, glass yield, and universal Cyrene harmony', () => {
+  const ovCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/overview-card.css'), 'utf8')
+  const annCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/context-annotations.css'), 'utf8')
+
+  // Frosted DSH layer-1 geometry, border, hover & blur yield
+  assert.match(ovCss, /border-radius:\s*var\(--dsw-radius-panel,/)
+  assert.match(ovCss, /border:\s*1px solid var\(--dsw-alias-border-l1,/)
+  assert.match(ovCss, /backdrop-filter:\s*blur\(16px\)\s*saturate\(130%\)/)
+  assert.match(ovCss, /\[data-dsh-prism-ext-glass="1"\][\s\S]*backdrop-filter:\s*none/)
+  assert.match(ovCss, /\.op-ov-row:hover\s*\{[\s\S]*--dsw-alias-interactive-bg-hover/)
+  assert.match(ovCss, /\.op-ov-divider\s*\{[\s\S]*--dsw-alias-border-l1/)
+
+  // No hardcoded bright cyan #5CC6FC clashing with DSH or Cyrene accents
+  assert.doesNotMatch(ovCss, /#5CC6FC/i)
+
+  // Universal Cyrene harmony works even outside palette="host" / ext-theme-yield="1"
+  assert.match(ovCss, /html\[data-dsh-prism="on"\]\[data-cyrene="on"\]\[data-dsh-prism-palette\]\s+#dsh-prism-overview-card/)
+  assert.match(annCss, /html\[data-dsh-prism="on"\]\[data-cyrene="on"\]\s+#dsh-prism-overview-card\s+\.op-ov-all/)
+})
