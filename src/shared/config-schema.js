@@ -13,6 +13,7 @@ export const CONFIG_SCHEMA = Object.freeze({
   enabled: Object.freeze({ type: 'boolean', default: true }),
   language: Object.freeze({ type: 'enum', values: Object.freeze(['auto', 'zh-CN', 'en']), default: 'auto' }),
   palette: Object.freeze({ type: 'enum', values: Object.freeze(['obsidian', 'warm', 'host']), default: 'obsidian' }),
+  borealisStudio: Object.freeze({ type: 'enum', values: Object.freeze(['off', 'terracotta', 'porcelain', 'lilac_mint', 'deep_night']), default: 'off' }),
   lightPreset: Object.freeze({ type: 'enum', values: Object.freeze(['crystal', 'alabaster']), default: 'crystal' }),
   accentTone: Object.freeze({ type: 'enum', values: Object.freeze(['follow', 'cobalt', 'iris', 'amber', 'mono']), default: 'follow' }),
   cornerStyle: Object.freeze({ type: 'enum', values: Object.freeze(['sharp', 'balanced', 'soft']), default: 'balanced' }),

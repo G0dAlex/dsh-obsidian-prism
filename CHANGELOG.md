@@ -2,6 +2,15 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.1.0] - 2026-12-27 (Upstream v1.1.3 alignment: Borealis 4×2 Ceramic Studios, effortMemoryMap, DSH 0.4.0 Matrix & Flagship README)
+
+- **Borealis 4×2 Local Ceramic Studios (`tokens.css`, `theme-gallery.js`, `studio-panel.js`, `config-schema.js`, `state.js`, `i18n.js`)**:
+  - Ported upstream `RMvdesi/obsidian-prism` / `prism-borealis-console`'s four seasonal ceramic studios — **Terracotta (陶土暖红)**, **Porcelain (素白青瓷)**, **Lilac Mint (丁香薄荷)**, and **Deep Night (深海静夜)** — each crafted in both dark and daylight polarities (`4×2`) as 100% local zero-network presets inside Prism Dock's Multi-Theme Gallery, with automatic yield to host/Cyrene palettes.
+- **Cross-Restart Per-Model Reasoning Effort Memory (`src/client/features/model-picker.js`, upstream `#523`)**:
+  - Added bounded `effortMemoryMap` (`dsh.obsidianPrism.effortMemory.v1`, max 64 entries) via `loadEffortMemory` / `saveEffortMemory` / `resolveRememberedEffort` so each `provider::model` pair remembers your preferred reasoning effort tier across model switches and DSH restarts.
+- **Upstream-Grade Flagship Documentation & Host Matrix (`README.md`, `README.en.md`, `docs/host-compat/matrix.md`, `docs/ROADMAP.md`)**:
+  - Rebuilt bilingual READMEs following upstream `RMvdesi/obsidian-prism`'s product-first architecture (centered vector logo, badges, Classic × Borealis palette tables, collapsible technical & layout specs, Quick Start, FAQ, full GPL-3.0 + `NOTICE` + BibTeX + upstream credits, and 5-dimension Disclaimer & Safety Boundaries), and published the verified DSH `0.2.x` / `0.3.x` / `0.4.0-rc.1` Host Compatibility Matrix.
+
 ## [1.0.21] - 2026-12-27 (Show all top-right buttons directly — remove `⋮` overflow toggle)
 
 - **Always-Visible Top-Right Bar (`header-bar.js`, `overview-card.css`)**: Removed the `⋮` overflow toggle and all button hiding so every DSH and third-party utility button stays visible at all times, cleanly ordered on the left (`order: 1`) followed by Prism's unified `[≡] · ☾/☀ · △` icons and DSH's native `[◨]` sidebar button.

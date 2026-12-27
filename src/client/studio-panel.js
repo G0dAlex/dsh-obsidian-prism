@@ -14,7 +14,7 @@ import { createTranslator } from '../shared/i18n.js'
 import { duplicateWallpaperIds, formatWallpaperCleanupNotice, formatWallpaperSaveNotice } from './features/wallpaper.js'
 import { dockPlacement, effectivePrismKey, prismBindingProblem, prismSettingIndex, prismSettingsSearch } from './dock-tools.js'
 import { bindPrismSearchKeys } from './features/search-keys.js'
-import { THEME_GALLERY_PRESETS, activeThemePreset } from './features/theme-gallery.js'
+import { THEME_GALLERY_PRESETS, BOREALIS_STUDIO_PRESETS, activeThemePreset, activeBorealisPreset } from './features/theme-gallery.js'
 
 const PANEL_HOST_ID = 'dsh-prism-studio-host'
 const DOCK_SVG_NS = 'http://www.w3.org/2000/svg'
@@ -1343,8 +1343,8 @@ export function createStudioPanel(store, services = {}) {
       ].map(([val, name, bg, dot]) => dockEl('button', {
         type: 'button',
         className: 'pal-card',
-        'aria-pressed': cfg.palette === val ? 'true' : 'false',
-        onClick: () => store.update({ palette: val }),
+        'aria-pressed': (cfg.palette === val && (!cfg.borealisStudio || cfg.borealisStudio === 'off')) ? 'true' : 'false',
+        onClick: () => store.update({ palette: val, borealisStudio: 'off' }),
       }, [
         dockEl('div', { className: 'pal-swatch', style: `background:${bg}` }, [
           dockEl('span', { className: 'pal-dot', style: `background:${dot}` }),
@@ -1389,6 +1389,23 @@ export function createStudioPanel(store, services = {}) {
           'data-theme-mode': preset.mode,
           'aria-pressed': activeThemePreset(cfg, preset.id) ? 'true' : 'false',
           title: t(preset.descriptionKey),
+          onClick: () => store.update({ ...preset.patch, borealisStudio: 'off' }),
+        }, [
+          dockEl('span', { className: 'op-theme-gallery-swatch', style: `background:${preset.gradient};--op-gallery-accent:${preset.accent}` }),
+          dockEl('span', { className: 'op-theme-gallery-copy' }, [
+            dockEl('span', { className: 'op-theme-gallery-label', text: t(preset.labelKey) }),
+            dockEl('span', { className: 'op-theme-gallery-description', text: t(preset.descriptionKey) }),
+          ]),
+        ]))
+      )
+      const borealisGallery = dockEl('div', { className: 'op-theme-gallery', role: 'group', 'aria-label': t('lblBorealisGallery') },
+        BOREALIS_STUDIO_PRESETS.map((preset) => dockEl('button', {
+          type: 'button',
+          className: 'op-theme-gallery-card',
+          'data-theme-id': `borealis-${preset.id}`,
+          'data-theme-mode': preset.mode,
+          'aria-pressed': activeBorealisPreset(cfg, preset.id) ? 'true' : 'false',
+          title: t(preset.descriptionKey),
           onClick: () => store.update({ ...preset.patch }),
         }, [
           dockEl('span', { className: 'op-theme-gallery-swatch', style: `background:${preset.gradient};--op-gallery-accent:${preset.accent}` }),
@@ -1402,6 +1419,11 @@ export function createStudioPanel(store, services = {}) {
         dockEl('div', { className: 'group-title', text: t('lblThemeGallery') }),
         dockEl('div', { className: 'desc', text: t('descThemeGallery') }),
         themeGallery,
+      ]))
+      sections.push(dockEl('section', { className: 'group' }, [
+        dockEl('div', { className: 'group-title', text: t('lblBorealisGallery') }),
+        dockEl('div', { className: 'desc', text: t('descBorealisGallery') }),
+        borealisGallery,
       ]))
 
       sections.push(dockEl('section', { className: 'group' }, [

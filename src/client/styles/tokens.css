@@ -299,6 +299,167 @@ html[data-dsh-prism="on"][data-dsh-prism-palette="warm"] body[data-ds-dark-theme
 }
 
 /* --------------------------------------------------------------------------
+ * Borealis 4x2 Ceramic Studios (Terracotta / Porcelain / Lilac Mint / Deep Night)
+ * Matte kiln-fired ceramic tonal surfaces in both Dark & Light modes, inspired
+ * by upstream RMvdesi/prism-borealis-console. Yields automatically to host/Cyrene.
+ * -------------------------------------------------------------------------- */
+html[data-dsh-prism="on"][data-dsh-prism-borealis="terracotta"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body[data-ds-dark-theme] {
+  --op-surface-0: #171210;
+  --op-surface-1: #201916;
+  --op-surface-2: #29201C;
+  --op-surface-3: #332823;
+  --op-sidebar: #130F0D;
+  --op-ink-1: #F5ECE6;
+  --op-ink-2: #CFC0B6;
+  --op-ink-3: #99877C;
+  --op-line-1: rgba(245, 226, 214, 0.065);
+  --op-line-2: rgba(245, 226, 214, 0.105);
+  --op-accent: #D97B5C;
+  --op-accent-deep: #EA987C;
+  --op-accent-soft: rgba(217, 123, 92, 0.15);
+  --op-accent-soft-2: rgba(217, 123, 92, 0.24);
+  --op-popover: rgba(31, 24, 21, 0.92);
+  --op-menu: rgba(24, 19, 17, 0.93);
+  --op-code-bg: #1B1512;
+  --op-code-banner: #241C18;
+  --op-aura-a: rgba(217, 123, 92, 0.22);
+  --op-aura-b: rgba(232, 168, 124, 0.14);
+}
+html[data-dsh-prism="on"][data-dsh-prism-borealis="terracotta"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) {
+  --op-surface-0: #F8F2EC;
+  --op-surface-1: #FFFDFB;
+  --op-surface-2: #F0E6DC;
+  --op-surface-3: #E6D8CB;
+  --op-sidebar: #EFE6DD;
+  --op-ink-1: #231814;
+  --op-ink-2: #4A372F;
+  --op-ink-3: #70584E;
+  --op-accent: #C05A3A;
+  --op-accent-deep: #A0462A;
+  --op-accent-soft: rgba(192, 90, 58, 0.11);
+  --op-accent-soft-2: rgba(192, 90, 58, 0.18);
+  --op-popover: rgba(255, 252, 248, 0.95);
+  --op-menu: rgba(252, 248, 243, 0.95);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-borealis="porcelain"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body[data-ds-dark-theme] {
+  --op-surface-0: #111618;
+  --op-surface-1: #182024;
+  --op-surface-2: #202B30;
+  --op-surface-3: #28353B;
+  --op-sidebar: #0E1315;
+  --op-ink-1: #ECF3F5;
+  --op-ink-2: #BDD0D6;
+  --op-ink-3: #839BA3;
+  --op-line-1: rgba(212, 236, 242, 0.065);
+  --op-line-2: rgba(212, 236, 242, 0.105);
+  --op-accent: #5DA9B4;
+  --op-accent-deep: #80C4CE;
+  --op-accent-soft: rgba(93, 169, 180, 0.15);
+  --op-accent-soft-2: rgba(93, 169, 180, 0.24);
+  --op-popover: rgba(24, 32, 36, 0.92);
+  --op-menu: rgba(18, 25, 28, 0.93);
+  --op-code-bg: #141B1E;
+  --op-code-banner: #1C262B;
+  --op-aura-a: rgba(93, 169, 180, 0.22);
+  --op-aura-b: rgba(128, 196, 206, 0.14);
+}
+html[data-dsh-prism="on"][data-dsh-prism-borealis="porcelain"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) {
+  --op-surface-0: #F2F6F6;
+  --op-surface-1: #FBFEFE;
+  --op-surface-2: #E5EFEF;
+  --op-surface-3: #D8E6E7;
+  --op-sidebar: #E6EFEF;
+  --op-ink-1: #132125;
+  --op-ink-2: #31484F;
+  --op-ink-3: #567078;
+  --op-accent: #2D7D88;
+  --op-accent-deep: #21636C;
+  --op-accent-soft: rgba(45, 125, 136, 0.11);
+  --op-accent-soft-2: rgba(45, 125, 136, 0.18);
+  --op-popover: rgba(251, 254, 254, 0.95);
+  --op-menu: rgba(247, 251, 251, 0.95);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-borealis="lilac_mint"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body[data-ds-dark-theme] {
+  --op-surface-0: #14121A;
+  --op-surface-1: #1C1A24;
+  --op-surface-2: #252230;
+  --op-surface-3: #2E2B3C;
+  --op-sidebar: #100F16;
+  --op-ink-1: #F2EFF8;
+  --op-ink-2: #C8C1D9;
+  --op-ink-3: #9088A6;
+  --op-line-1: rgba(226, 218, 248, 0.065);
+  --op-line-2: rgba(226, 218, 248, 0.105);
+  --op-accent: #A894D6;
+  --op-accent-deep: #85D1BE;
+  --op-accent-soft: rgba(168, 148, 214, 0.15);
+  --op-accent-soft-2: rgba(168, 148, 214, 0.24);
+  --op-popover: rgba(28, 25, 37, 0.92);
+  --op-menu: rgba(21, 19, 28, 0.93);
+  --op-code-bg: #17151F;
+  --op-code-banner: #211E2C;
+  --op-aura-a: rgba(168, 148, 214, 0.22);
+  --op-aura-b: rgba(133, 209, 190, 0.14);
+}
+html[data-dsh-prism="on"][data-dsh-prism-borealis="lilac_mint"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) {
+  --op-surface-0: #F6F4FA;
+  --op-surface-1: #FDFCFE;
+  --op-surface-2: #ECE7F5;
+  --op-surface-3: #E1DAEE;
+  --op-sidebar: #EDE8F5;
+  --op-ink-1: #1D1829;
+  --op-ink-2: #413857;
+  --op-ink-3: #685D82;
+  --op-accent: #7357B8;
+  --op-accent-deep: #2B8A75;
+  --op-accent-soft: rgba(115, 87, 184, 0.11);
+  --op-accent-soft-2: rgba(115, 87, 184, 0.18);
+  --op-popover: rgba(253, 252, 254, 0.95);
+  --op-menu: rgba(249, 247, 252, 0.95);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-borealis="deep_night"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body[data-ds-dark-theme] {
+  --op-surface-0: #0C101A;
+  --op-surface-1: #131928;
+  --op-surface-2: #1B2336;
+  --op-surface-3: #232D44;
+  --op-sidebar: #090C14;
+  --op-ink-1: #EEF2FA;
+  --op-ink-2: #BFC9DE;
+  --op-ink-3: #8391AE;
+  --op-line-1: rgba(206, 222, 255, 0.065);
+  --op-line-2: rgba(206, 222, 255, 0.105);
+  --op-accent: #7CA4E8;
+  --op-accent-deep: #9FC0F6;
+  --op-accent-soft: rgba(124, 164, 232, 0.15);
+  --op-accent-soft-2: rgba(124, 164, 232, 0.24);
+  --op-popover: rgba(19, 25, 40, 0.92);
+  --op-menu: rgba(14, 19, 31, 0.93);
+  --op-code-bg: #101522;
+  --op-code-banner: #171F30;
+  --op-aura-a: rgba(124, 164, 232, 0.22);
+  --op-aura-b: rgba(139, 128, 220, 0.15);
+}
+html[data-dsh-prism="on"][data-dsh-prism-borealis="deep_night"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) {
+  --op-surface-0: #F1F4FA;
+  --op-surface-1: #FCFDFE;
+  --op-surface-2: #E4EAF5;
+  --op-surface-3: #D6E0F0;
+  --op-sidebar: #E6ECF6;
+  --op-ink-1: #11192B;
+  --op-ink-2: #32405E;
+  --op-ink-3: #57688A;
+  --op-accent: #3B63B8;
+  --op-accent-deep: #2B4C96;
+  --op-accent-soft: rgba(59, 99, 184, 0.11);
+  --op-accent-soft-2: rgba(59, 99, 184, 0.18);
+  --op-popover: rgba(252, 253, 254, 0.95);
+  --op-menu: rgba(246, 249, 253, 0.95);
+}
+
+/* --------------------------------------------------------------------------
  * Five Industrial Accent Overrides (Dark & Light)
  * -------------------------------------------------------------------------- */
 html[data-dsh-prism="on"][data-dsh-prism-accent="cobalt"] body[data-ds-dark-theme] {

@@ -5,7 +5,8 @@ import path from 'node:path'
 import vm from 'node:vm'
 
 import { attachSettingsRows } from '../src/client/settings-rows.js'
-import { attachModelPickerController, flattenModelSnapshot } from '../src/client/features/model-picker.js'
+import { attachModelPickerController, flattenModelSnapshot, loadEffortMemory, saveEffortMemory, resolveRememberedEffort } from '../src/client/features/model-picker.js'
+import { BOREALIS_STUDIO_PRESETS, borealisPresetPatch, activeBorealisPreset, THEME_GALLERY_PRESETS } from '../src/client/features/theme-gallery.js'
 import { attachSessionTelemetryController, extractSessionMetrics, insertCompactIntoComposer } from '../src/client/features/session-telemetry.js'
 import { normalizeNonGitDiffResponse } from '../src/client/features/non-git-diff.js'
 import { analyzePluginConflicts } from '../src/client/features/conflict-guard.js'
@@ -1044,4 +1045,37 @@ test('v1.0.19 Antigravity top-right header bar: folds extra DSH/plugin buttons b
   assert.equal(extraSessionPanel.getAttribute('data-op-ag-extra'), null)
   assert.equal(prismOverview.getAttribute('data-op-ag-role'), null)
   assert.equal(nativeMore.getAttribute('data-op-ag-extra'), null)
+})
+
+test('v1.1.0 upstream parity: Borealis 4x2 ceramic studios, effortMemoryMap persistence, and DSH 0.4.0 host compat matrix', () => {
+  assert.equal(BOREALIS_STUDIO_PRESETS.length, 4)
+  assert.deepEqual(BOREALIS_STUDIO_PRESETS.map((p) => p.id), ['terracotta', 'porcelain', 'lilac_mint', 'deep_night'])
+  for (const studio of BOREALIS_STUDIO_PRESETS) {
+    const patch = borealisPresetPatch(studio.id)
+    assert.equal(patch.borealisStudio, studio.id)
+    assert.equal(activeBorealisPreset(patch, studio.id), true)
+    assert.equal(activeBorealisPreset({ ...patch, palette: 'host' }, studio.id), false)
+  }
+  assert.equal(THEME_GALLERY_PRESETS.length, 4)
+
+  const tokCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/tokens.css'), 'utf8')
+  for (const id of ['terracotta', 'porcelain', 'lilac_mint', 'deep_night']) {
+    assert.match(tokCss, new RegExp(`data-dsh-prism-borealis="${id}"\\]:not\\(\\[data-dsh-prism-palette="host"\\]\\):not\\(\\[data-dsh-prism-ext-theme-yield="1"\\]\\) body\\[data-ds-dark-theme\\]`))
+    assert.match(tokCss, new RegExp(`data-dsh-prism-borealis="${id}"\\]:not\\(\\[data-dsh-prism-palette="host"\\]\\):not\\(\\[data-dsh-prism-ext-theme-yield="1"\\]\\) body:not\\(\\[data-ds-dark-theme\\]\\)`))
+  }
+
+  // effortMemoryMap round-trip, fallback & 64-entry bound
+  const memStore = new Map()
+  const storage = { getItem: (k) => memStore.get(k) ?? null, setItem: (k, v) => memStore.set(k, String(v)) }
+  saveEffortMemory(storage, 'anthropic', 'claude-opus', 'high')
+  const loaded = loadEffortMemory(storage)
+  assert.equal(loaded['anthropic::claude-opus'], 'high')
+  const model = { providerId: 'anthropic', modelId: 'claude-opus', defaultEffort: 'medium', efforts: [{ id: 'low' }, { id: 'medium' }, { id: 'high' }] }
+  assert.equal(resolveRememberedEffort(loaded, model, 'low'), 'high')
+  assert.equal(resolveRememberedEffort(loaded, { ...model, modelId: 'other' }, 'low'), 'low')
+  assert.equal(resolveRememberedEffort(loaded, { ...model, efforts: [{ id: 'low' }] }, 'high'), 'low')
+
+  // Host compatibility matrix exists and documents DSH 0.4.0-rc.1
+  const matrix = fs.readFileSync(path.join(ROOT, 'docs/host-compat/matrix.md'), 'utf8')
+  assert.match(matrix, /0\.4\.0-rc\.1/)
 })

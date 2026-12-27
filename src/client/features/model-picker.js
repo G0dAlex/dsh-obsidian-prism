@@ -47,6 +47,54 @@ const EFFORT_ROW_LABELS = [
 const RETRY_DELAYS_MS = [60, 240, 540, 960, 1500, 3000, 3000]
 const PERIODIC_MODE_STORAGE_KEY = 'dsh.obsidianPrism.modelPicker.periodic.v1'
 const PROVIDER_FILTER_STORAGE_KEY = 'dsh.obsidianPrism.modelPicker.provider.v1'
+const EFFORT_MEMORY_STORAGE_KEY = 'dsh.obsidianPrism.effortMemory.v1'
+const EFFORT_MEMORY_MAX_ENTRIES = 64
+
+export function loadEffortMemory(storage) {
+  try {
+    const raw = storage?.getItem?.(EFFORT_MEMORY_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const out = {}
+    let count = 0
+    for (const [k, v] of Object.entries(parsed)) {
+      if (count >= EFFORT_MEMORY_MAX_ENTRIES) break
+      if (typeof k === 'string' && k && typeof v === 'string' && v) {
+        out[k] = v
+        count += 1
+      }
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+export function saveEffortMemory(storage, providerId, modelId, effortId) {
+  const key = `${String(providerId || '').trim()}::${String(modelId || '').trim()}`
+  const val = String(effortId || '').trim()
+  if (!key || key === '::' || !val) return {}
+  const map = loadEffortMemory(storage)
+  delete map[key]
+  map[key] = val
+  const entries = Object.entries(map)
+  const bounded = entries.length > EFFORT_MEMORY_MAX_ENTRIES
+    ? Object.fromEntries(entries.slice(entries.length - EFFORT_MEMORY_MAX_ENTRIES))
+    : map
+  try { storage?.setItem?.(EFFORT_MEMORY_STORAGE_KEY, JSON.stringify(bounded)) } catch { /* ignore */ }
+  return bounded
+}
+
+export function resolveRememberedEffort(memory, item, fallbackEffortId) {
+  if (!item || !Array.isArray(item.efforts) || item.efforts.length === 0) return undefined
+  const key = `${String(item.providerId || '').trim()}::${String(item.modelId || '').trim()}`
+  const saved = memory && typeof memory === 'object' ? memory[key] : null
+  if (saved && item.efforts.some((e) => e.id === saved)) return saved
+  if (fallbackEffortId && item.efforts.some((e) => e.id === fallbackEffortId)) return fallbackEffortId
+  if (item.defaultEffort && item.efforts.some((e) => e.id === item.defaultEffort)) return item.defaultEffort
+  return item.efforts[0].id
+}
 
 export function readPeriodicModelPreference(storage) {
   try { return storage?.getItem?.(PERIODIC_MODE_STORAGE_KEY) === '1' } catch { return false }
@@ -1358,6 +1406,7 @@ export function createSessionModelPickerBridge({
       const { providerId, modelId, effortId } = pending
       pendingEffortId = effortId
       pendingSetAt = Date.now()
+      saveEffortMemory(win?.localStorage, providerId, modelId, effortId)
       void submitSelection({
         provider: providerId,
         model: modelId,
@@ -1880,13 +1929,11 @@ export function createSessionModelPickerBridge({
       // Cancel any pending effort-only snap commit from the previous model
       view.snapping = false
       view.pendingCommit = null
-      const nextEffortId = item.efforts.length > 0
-        ? (
-          (view.activeEffortInfo.level && item.efforts.some((e) => e.id === view.activeEffortInfo.level.id))
-            ? view.activeEffortInfo.level.id
-            : (item.defaultEffort || item.efforts[0].id)
-        )
-        : undefined
+      const nextEffortId = resolveRememberedEffort(
+        loadEffortMemory(win?.localStorage),
+        item,
+        view.activeEffortInfo.level?.id,
+      )
       const nextKey = `${item.providerId}\0${item.modelId}`
       pendingModelKey = nextKey
       pendingEffortId = nextEffortId || null

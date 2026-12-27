@@ -8,6 +8,7 @@ const HTML_ATTRS = [
   'data-dsh-prism',
   'data-dsh-prism-boot',
   'data-dsh-prism-palette',
+  'data-dsh-prism-borealis',
   'data-dsh-prism-light',
   'data-dsh-prism-accent',
   'data-dsh-prism-corners',
@@ -81,6 +82,7 @@ export function syncHtmlAttributes(cfg) {
   root.setAttribute('data-dsh-prism', active ? 'on' : 'off')
   if (!active) return
   root.setAttribute('data-dsh-prism-palette', cfg.palette)
+  root.setAttribute('data-dsh-prism-borealis', cfg.borealisStudio || 'off')
   root.setAttribute('data-dsh-prism-light', cfg.lightPreset)
   root.setAttribute('data-dsh-prism-accent', cfg.accentTone)
   root.setAttribute('data-dsh-prism-corners', cfg.cornerStyle)
