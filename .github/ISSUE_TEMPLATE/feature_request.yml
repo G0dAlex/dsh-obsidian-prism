@@ -1,0 +1,42 @@
+name: Feature Request / 功能建议
+description: Propose a new DSH optical UI capability, upstream port, or UX refinement / 建议新功能、上游特性移植或交互优化
+title: "[Feat] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Before You Propose / 提交建议前**
+        > - Please read [`docs/ROADMAP.md`](https://github.com/Lumid0uce/dsh-obsidian-prism/blob/main/docs/ROADMAP.md) first (especially **Non-Goals** and upstream parity status). / 请先查阅路线图与明确不做的边界（Non-Goals）。
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem & Motivation / 解决的痛点与动机
+      description: What workflow or visual issue in DSH does this solve? / 这项功能解决 DSH 中的什么真实体验或视觉痛点？
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed_solution
+    attributes:
+      label: Proposed Design / 建议方案
+      description: Describe the expected interaction, toggleability, and how it stays lightweight when disabled. / 请描述期望的交互方式、开关控制，以及关闭时如何保持零额外负担。
+    validations:
+      required: true
+
+  - type: textarea
+    id: compat_notes
+    attributes:
+      label: Compatibility Notes / 兼容性补充
+      description: Optional notes on Dark/Light mode, Cyrene/third-party theme coexistence, or DSH 0.4.0+ slots. / 可选：深浅色模式、第三方主题共存或 DSH 新版插槽相关说明。
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Confirmation / 确认
+      options:
+        - label: I have read `docs/ROADMAP.md` and confirmed this aligns with the project scope and zero-dependency / offline-first principles. / 我已阅读路线图，确认符合零外部依赖与纯本地离线原则。
+          required: true

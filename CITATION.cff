@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you build upon, fork, or reference DSH Obsidian Prism in derivative software or publications, please cite this repository and preserve attribution per GPL-3.0 and NOTICE."
+type: software
+title: "DSH Obsidian Prism"
+abstract: "Community GPL-3.0 port of Obsidian Prism for DeepSeek Harness (DSH): optical Classic & Borealis 4x2 ceramic themes, WebGL2 physical context vial, 9-brand reasoning effort slider with effortMemoryMap, Antigravity-aligned overview card & top-right header bar, and smart third-party theme coexistence."
+authors:
+  - alias: "Lumid0uce"
+    website: "https://github.com/Lumid0uce"
+version: 1.1.0
+date-released: "2026-12-27"
+license: GPL-3.0-only
+repository-code: "https://github.com/Lumid0uce/dsh-obsidian-prism"
+url: "https://github.com/Lumid0uce/dsh-obsidian-prism"
+keywords:
+  - deepseek-harness
+  - dsh
+  - obsidian-prism
+  - optical-ui
+  - webgl2
+  - cordis-plugin
+references:
+  - type: software
+    title: "Obsidian Prism"
+    authors:
+      - alias: "RMvdesi"
+        website: "https://github.com/RMvdesi"
+    repository-code: "https://github.com/RMvdesi/obsidian-prism"
+    license: GPL-3.0-only
