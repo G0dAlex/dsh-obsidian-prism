@@ -23,9 +23,9 @@
 
 **.111 Theme Gallery**: Add local descriptions, light/dark mode tags, accessible titles, and two-line preview cards for the four built-in themes; no remote theme or DLC download.
 
-**`v1.0.0` – `v1.0.19` Native DSH `0.4.0-rc.1` Audited Compatibility & Antigravity 1:1 Topbar + Overview**: Aligned both the top-right header utility bar (`⋮ · [≡] · ☾ · △ · [◨]`, cleanly tucking extra host/plugin buttons behind an expandable `⋮` tray) and the floating Overview Card (Review / Files / Terminal / Browser / Plugins >, auto-hidden empty sections, frosted Layer-1 + Cyrene harmony) 1:1 with Antigravity, backed by 209 zero-dependency tests and a zero-leak mount/dispose stress gate.
+**`v1.0.0` – `v1.0.21` Native DSH `0.4.0-rc.1` Audited Compatibility & Antigravity 1:1 Topbar + Overview**: Keeps every top-right host and plugin button directly visible in a unified rounded-square row alongside grouped `[≡] · ☾/☀ · △ · [◨]` icons, paired with an Antigravity 1:1 Overview Card (Review / Files / Terminal / Browser / Plugins >, auto-hidden empty sections, frosted Layer-1 + Cyrene harmony), backed by 209 zero-dependency tests and a zero-leak mount/dispose stress gate.
 
-## Complete Feature Suite (`v1.0.19`)
+## Complete Feature Suite (`v1.0.21`)
 
 ### 1. Four Optical Themes, Full-Site Ch29 Skin & Prism Dock v3
 - **Four Auto-Adaptive Optical Themes**: **Obsidian Dark**, **Alabaster Warm Dark**, **Daylight Crystal Light**, and **Warm Alabaster Light**, plus a **Follow Host (`host`)** palette mode for effortless coexistence with other themes.

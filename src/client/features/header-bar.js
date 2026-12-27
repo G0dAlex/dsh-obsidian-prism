@@ -1,10 +1,9 @@
 /**
- * Antigravity-style Top-Right Header Bar (`⋮  [≡]  ☾  △  [◨]`) for DSH.
+ * Antigravity-style Top-Right Header Bar (`[DSH/Plugins...]  [≡]  ☾  △  [◨]`) for DSH.
  *
- * Cleanly folds DSH & third-party utility buttons inside `headerUtilities`
- * behind a single quiet `⋮` overflow toggle (100% reversible, zero broken
- * handlers) while surfacing Antigravity + Obsidian Prism's minimal icon set:
- *   - `⋮`  Overflow tray revealing all tucked DSH / third-party utility buttons
+ * Shows EVERY native DSH & third-party top-right utility button directly (no
+ * overflow hiding), unifies their compact rounded-square visual rhythm, and
+ * appends Antigravity + Obsidian Prism's quick icons at the right end:
  *   - `[≡]` Overview Card toggle (registered by `overview-card.js` at order 12)
  *   - `☾/☀` Native DSH Light/Dark quick toggle (`theme.setTheme`)
  *   - `△`  Prism Dock Control Center (`Ctrl+Alt+O`)
@@ -15,16 +14,10 @@
 import { createTranslator } from '../../shared/i18n.js'
 
 const AG_HEADER_SLOT = 'conversation.session.header.utilities'
-const AG_SLOT_OVERFLOW = 'dsh-obsidian-prism:ag-overflow'
 const AG_SLOT_THEME = 'dsh-obsidian-prism:ag-theme'
 const AG_SLOT_PRISM = 'dsh-obsidian-prism:ag-prism'
 
 const AG_ICONS = Object.freeze({
-  moreVertical: [
-    'M8 3.6a.65.65 0 1 0 0 1.3.65.65 0 0 0 0-1.3z',
-    'M8 7.35a.65.65 0 1 0 0 1.3.65.65 0 0 0 0-1.3z',
-    'M8 11.1a.65.65 0 1 0 0 1.3.65.65 0 0 0 0-1.3z',
-  ],
   moon: ['M12.4 9.6A5 5 0 0 1 6.4 3.6a5.1 5.1 0 1 0 6 6z'],
   sun: [
     'M8 5.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2z',
@@ -40,7 +33,6 @@ const AG_ICONS = Object.freeze({
 function agHeaderPrismRole(node) {
   if (!node || typeof node.getAttribute !== 'function') return null
   const slotItem = node.getAttribute('data-slot-item') || ''
-  if (slotItem.endsWith(':ag-overflow') || node.getAttribute('data-op-ag-overflow') === '1' || node.querySelector?.('[data-op-ag-overflow="1"]')) return 'overflow'
   if (slotItem.endsWith(':overview-toggle') || node.getAttribute('data-op-ov-header-toggle') === '1' || node.querySelector?.('[data-op-ov-header-toggle="1"]')) return 'overview'
   if (slotItem.endsWith(':ag-theme') || node.getAttribute('data-op-ag-theme') === '1' || node.querySelector?.('[data-op-ag-theme="1"]')) return 'theme'
   if (slotItem.endsWith(':ag-prism') || node.getAttribute('data-op-ag-prism') === '1' || node.querySelector?.('[data-op-ag-prism="1"]')) return 'prism'
@@ -48,9 +40,9 @@ function agHeaderPrismRole(node) {
   return null
 }
 
-export function tagAntigravityHeaderUtilities(doc, enabled, expanded) {
+export function tagAntigravityHeaderUtilities(doc, enabled) {
   if (!doc || typeof doc.querySelectorAll !== 'function') return 0
-  let extraCount = 0
+  let hostCount = 0
   const corners = doc.querySelectorAll('[data-conversation-header-corner]')
   for (const corner of corners) {
     const parent = corner?.parentElement
@@ -62,7 +54,6 @@ export function tagAntigravityHeaderUtilities(doc, enabled, expanded) {
     if (!utilities) continue
     if (!enabled) {
       utilities.removeAttribute('data-op-ag-utilities')
-      utilities.removeAttribute('data-op-ag-expanded')
       const tagged = utilities.querySelectorAll?.('[data-op-ag-extra],[data-op-ag-role]') || []
       for (const el of tagged) {
         el.removeAttribute('data-op-ag-extra')
@@ -71,7 +62,6 @@ export function tagAntigravityHeaderUtilities(doc, enabled, expanded) {
       continue
     }
     utilities.setAttribute('data-op-ag-utilities', '1')
-    utilities.setAttribute('data-op-ag-expanded', expanded ? '1' : '0')
     const slotWrap = utilities.querySelector?.('[data-slot="conversation.session.header.utilities"]')
     const tagItem = (el) => {
       const role = agHeaderPrismRole(el)
@@ -81,7 +71,7 @@ export function tagAntigravityHeaderUtilities(doc, enabled, expanded) {
       } else {
         el.removeAttribute('data-op-ag-role')
         el.setAttribute('data-op-ag-extra', '1')
-        extraCount += 1
+        hostCount += 1
       }
     }
     for (const child of Array.from(utilities.children || [])) {
@@ -92,14 +82,13 @@ export function tagAntigravityHeaderUtilities(doc, enabled, expanded) {
       }
     }
   }
-  return extraCount
+  return hostCount
 }
 
 export function clearAntigravityHeaderTags(doc) {
   if (!doc || typeof doc.querySelectorAll !== 'function') return
   for (const el of doc.querySelectorAll('[data-op-ag-utilities]')) {
     el.removeAttribute('data-op-ag-utilities')
-    el.removeAttribute('data-op-ag-expanded')
   }
   for (const el of doc.querySelectorAll('[data-op-ag-extra]')) {
     el.removeAttribute('data-op-ag-extra')
@@ -115,8 +104,6 @@ export function createHeaderBarController(store, ctx, deps = {}) {
   }
 
   let disposed = false
-  let expanded = false
-  let extraCount = 0
   let observer = null
   let themeObserver = null
   let syncRaf = 0
@@ -131,10 +118,7 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     const { t } = createTranslator(cfg.language)
     return {
       active: Boolean(cfg.enabled) && cfg.antigravityHeader !== false,
-      expanded,
-      extraCount,
       dark: readIsDark(),
-      moreLabel: expanded ? t('agHeaderMoreClose') : t('agHeaderMoreOpen'),
       themeLabel: readIsDark() ? t('agHeaderSwitchLight') : t('agHeaderSwitchDark'),
       prismLabel: t('agHeaderPrismStudio'),
     }
@@ -145,10 +129,7 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     const next = readSnap()
     if (
       next.active === snap.active
-      && next.expanded === snap.expanded
-      && next.extraCount === snap.extraCount
       && next.dark === snap.dark
-      && next.moreLabel === snap.moreLabel
       && next.themeLabel === snap.themeLabel
       && next.prismLabel === snap.prismLabel
     ) return
@@ -186,17 +167,11 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     const cfg = store.get()
     const active = Boolean(cfg.enabled) && cfg.antigravityHeader !== false
     if (!active) {
-      expanded = false
-      extraCount = 0
       clearAntigravityHeaderTags(document)
       publish()
       return
     }
-    extraCount = tagAntigravityHeaderUtilities(document, true, expanded)
-    if (extraCount === 0 && expanded) {
-      expanded = false
-      tagAntigravityHeaderUtilities(document, true, false)
-    }
+    tagAntigravityHeaderUtilities(document, true)
     publish()
   }
 
@@ -208,25 +183,6 @@ export function createHeaderBarController(store, ctx, deps = {}) {
         syncDom()
       })
     } else {
-      syncDom()
-    }
-  }
-
-  const onDocPointerDown = (ev) => {
-    if (!expanded || disposed) return
-    const target = ev?.target
-    if (target && typeof target.closest === 'function') {
-      if (target.closest('[data-op-ag-utilities="1"]')) return
-    }
-    expanded = false
-    syncDom()
-  }
-
-  const onDocKeyDown = (ev) => {
-    if (!expanded || disposed) return
-    if (ev.isComposing || ev.keyCode === 229) return
-    if (ev.key === 'Escape') {
-      expanded = false
       syncDom()
     }
   }
@@ -256,7 +212,6 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     }
   }
 
-  // Register 3 clean Antigravity header utility icons into DSH's native header bar
   const React = deps.React || null
   const slotDisposers = []
   let disposeInject = null
@@ -290,30 +245,6 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     const slots = typeof scope.get === 'function' ? (scope.get('slots') || scope.slots) : scope.slots
     if (!slots || typeof slots.register !== 'function' || typeof slots.inject !== 'function') return false
     const h = React.createElement
-
-    const OverflowBtn = () => {
-      const s = useHeaderSnap()
-      if (!s.active || s.extraCount <= 0) return null
-      return h(
-        'button',
-        {
-          type: 'button',
-          className: 'op-ag-header-btn',
-          'data-op-ag-btn': '1',
-          'data-op-ag-overflow': '1',
-          'data-active': s.expanded ? '1' : '0',
-          'aria-label': s.moreLabel,
-          'aria-expanded': s.expanded,
-          title: s.moreLabel,
-          onClick: (ev) => {
-            if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
-            expanded = !expanded
-            syncDom()
-          },
-        },
-        renderSvg(h, AG_ICONS.moreVertical),
-      )
-    }
 
     const ThemeBtn = () => {
       const s = useHeaderSnap()
@@ -358,7 +289,6 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     }
 
     const specs = [
-      { id: AG_SLOT_OVERFLOW, order: 8, Comp: OverflowBtn, labelKey: 'agHeaderMoreOpen' },
       { id: AG_SLOT_THEME, order: 14, Comp: ThemeBtn, labelKey: 'agHeaderSwitchLight' },
       { id: AG_SLOT_PRISM, order: 16, Comp: PrismBtn, labelKey: 'agHeaderPrismStudio' },
     ]
@@ -385,9 +315,6 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     }
   } catch { /* fail-open */ }
 
-  document.addEventListener('pointerdown', onDocPointerDown, true)
-  document.addEventListener('keydown', onDocKeyDown)
-
   const unsubStore = store.subscribe(() => {
     syncObservers()
     syncDom()
@@ -404,8 +331,6 @@ export function createHeaderBarController(store, ctx, deps = {}) {
         cancelAnimationFrame(syncRaf)
         syncRaf = 0
       }
-      document.removeEventListener('pointerdown', onDocPointerDown, true)
-      document.removeEventListener('keydown', onDocKeyDown)
       try { unsubStore() } catch { /* ignore */ }
       if (observer) { try { observer.disconnect() } catch { /* ignore */ } observer = null }
       if (themeObserver) { try { themeObserver.disconnect() } catch { /* ignore */ } themeObserver = null }

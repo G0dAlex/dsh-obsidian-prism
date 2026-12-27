@@ -1021,10 +1021,9 @@ test('v1.0.19 Antigravity top-right header bar: folds extra DSH/plugin buttons b
     },
   }
 
-  const count = tagAntigravityHeaderUtilities(fakeDoc, true, false)
-  assert.equal(count, 3, 'Should tag session-panel, unlag, and native contextMenu as extra tucked items')
+  const count = tagAntigravityHeaderUtilities(fakeDoc, true)
+  assert.equal(count, 3, 'Should tag session-panel, unlag, and native contextMenu for left-side ordering while keeping all buttons visible')
   assert.equal(utilities.getAttribute('data-op-ag-utilities'), '1')
-  assert.equal(utilities.getAttribute('data-op-ag-expanded'), '0')
   assert.equal(extraSessionPanel.getAttribute('data-op-ag-extra'), '1')
   assert.equal(extraUnlag.getAttribute('data-op-ag-extra'), '1')
   assert.equal(nativeMore.getAttribute('data-op-ag-extra'), '1')
@@ -1033,14 +1032,15 @@ test('v1.0.19 Antigravity top-right header bar: folds extra DSH/plugin buttons b
   assert.equal(prismTheme.getAttribute('data-op-ag-extra'), null)
   assert.equal(prismTheme.getAttribute('data-op-ag-role'), 'theme')
 
-  // Expanding flips expanded flag to 1 without losing tags
-  tagAntigravityHeaderUtilities(fakeDoc, true, true)
-  assert.equal(utilities.getAttribute('data-op-ag-expanded'), '1')
+  // No overflow hiding rule or `⋮` overflow slot remains
+  const ovCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/overview-card.css'), 'utf8')
+  const hbJs = fs.readFileSync(path.join(ROOT, 'src/client/features/header-bar.js'), 'utf8')
+  assert.doesNotMatch(ovCss, /data-op-ag-expanded/)
+  assert.doesNotMatch(hbJs, /ag-overflow/)
 
   // Lossless teardown clears every tag
   clearAntigravityHeaderTags(fakeDoc)
   assert.equal(utilities.getAttribute('data-op-ag-utilities'), null)
-  assert.equal(utilities.getAttribute('data-op-ag-expanded'), null)
   assert.equal(extraSessionPanel.getAttribute('data-op-ag-extra'), null)
   assert.equal(prismOverview.getAttribute('data-op-ag-role'), null)
   assert.equal(nativeMore.getAttribute('data-op-ag-extra'), null)

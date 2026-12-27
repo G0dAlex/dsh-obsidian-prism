@@ -2,6 +2,10 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.0.21] - 2026-12-27 (Show all top-right buttons directly — remove `⋮` overflow toggle)
+
+- **Always-Visible Top-Right Bar (`header-bar.js`, `overview-card.css`)**: Removed the `⋮` overflow toggle and all button hiding so every DSH and third-party utility button stays visible at all times, cleanly ordered on the left (`order: 1`) followed by Prism's unified `[≡] · ☾/☀ · △` icons and DSH's native `[◨]` sidebar button.
+
 ## [1.0.20] - 2026-12-27 (Antigravity top-right bar ordering, hairline separator & crisp 14px icons)
 
 - **Clean Non-Interleaved Overflow Ordering (`overview-card.css`, `header-bar.js`, `overview-card.js`)**:
