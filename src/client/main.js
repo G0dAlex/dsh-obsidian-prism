@@ -22,6 +22,7 @@ import { createCodexFlowController } from './features/codex-flow.js'
 import { createSidePanelVtabsController } from './features/side-panel-vtabs.js'
 import { createPromptHintsController } from './features/prompt-hints.js'
 import { createOverviewCardController } from './features/overview-card.js'
+import { createHeaderBarController } from './features/header-bar.js'
 import { attachSessionTelemetryController } from './features/session-telemetry.js'
 import { createSessionGuardsController } from './features/session-guards.js'
 import { createUxEnhancementsController } from './features/ux-enhancements.js'
@@ -114,6 +115,7 @@ export function createClientPlugin(React, bundledCss, version) {
           let hostHotReload = createHostHotReloadBridge()
           const studio = createStudioPanel(store, { wallpaper, mascots, uxEnhancements, conflictGuard, hotReload: hostHotReload, version })
           const overviewCard = createOverviewCardController(store, ctx, { studio, React, turnOutline, reading })
+          const headerBar = createHeaderBarController(store, ctx, { studio, React })
           const stopSettings = attachSettingsRows(ctx, React, store, studio)
           let removePageReloadLifecycle = null
 
@@ -168,6 +170,7 @@ export function createClientPlugin(React, bundledCss, version) {
             hostHotReload = null
             document.removeEventListener('keydown', onGlobalKey)
             try { stopSettings() } catch { /* ignore */ }
+            try { headerBar.dispose() } catch { /* ignore */ }
             try { overviewCard.dispose() } catch { /* ignore */ }
             try { studio.dispose() } catch { /* ignore */ }
             try { contextAnnotations.dispose() } catch { /* ignore */ }

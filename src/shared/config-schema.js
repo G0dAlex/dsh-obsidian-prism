@@ -52,6 +52,7 @@ export const CONFIG_SCHEMA = Object.freeze({
   promptHints: Object.freeze({ type: 'boolean', default: false }),
   unifiedModelPicker: Object.freeze({ type: 'boolean', default: true }),
   overviewCardMode: Object.freeze({ type: 'enum', values: Object.freeze(['auto', 'always', 'off']), default: 'auto' }),
+  antigravityHeader: Object.freeze({ type: 'boolean', default: true }),
   composerDrafts: Object.freeze({ type: 'boolean', default: true }),
   contextGuard: Object.freeze({ type: 'boolean', default: true }),
   contextGuardThreshold: Object.freeze({ type: 'integer', min: 60, max: 95, default: 85 }),

@@ -10,6 +10,7 @@ import { attachSessionTelemetryController, extractSessionMetrics, insertCompactI
 import { normalizeNonGitDiffResponse } from '../src/client/features/non-git-diff.js'
 import { analyzePluginConflicts } from '../src/client/features/conflict-guard.js'
 import { createOverviewCardController } from '../src/client/features/overview-card.js'
+import { tagAntigravityHeaderUtilities, clearAntigravityHeaderTags } from '../src/client/features/header-bar.js'
 import { evaluateContextGuard, computeComposerBannerPosition } from '../src/client/features/session-guards.js'
 import { computeBottomRightAvoidance } from '../src/client/features/reading-nav.js'
 import { evaluateBatterySaving } from '../src/client/features/ux-enhancements.js'
@@ -970,4 +971,73 @@ test('v1.0.18 Antigravity 1:1 Overview card: hides outline clutter & empty secti
   assert.match(i18nJs, /ovTitle:\s*'概览'/)
   assert.match(i18nJs, /ovBrowser:\s*'浏览器'/)
   assert.match(i18nJs, /ovArtifacts:\s*'产物'/)
+})
+
+test('v1.0.19 Antigravity top-right header bar: folds extra DSH/plugin buttons behind overflow and tears down cleanly', () => {
+  const mkEl = (attrs = {}, children = []) => {
+    const map = new Map(Object.entries(attrs))
+    const el = {
+      children,
+      parentElement: null,
+      previousElementSibling: null,
+      getAttribute: (k) => (map.has(k) ? map.get(k) : null),
+      setAttribute: (k, v) => map.set(k, String(v)),
+      removeAttribute: (k) => map.delete(k),
+      querySelector: (sel) => {
+        if (sel.includes('conversation.session.header.utilities')) return children.find((c) => c.getAttribute('data-slot') === 'conversation.session.header.utilities') || null
+        if (sel.includes('data-op-ov-header-toggle') || sel.includes('data-op-ag-btn')) {
+          return children.find((c) => c.getAttribute('data-op-ov-header-toggle') === '1' || c.getAttribute('data-op-ag-btn') === '1') || null
+        }
+        return null
+      },
+      querySelectorAll: (sel) => {
+        if (sel === '[data-op-ag-extra]') return allNodes.filter((n) => n.getAttribute('data-op-ag-extra') !== null)
+        return []
+      },
+    }
+    for (const c of children) c.parentElement = el
+    return el
+  }
+
+  const extraSessionPanel = mkEl({ 'data-slot-item': 'session-panel' })
+  const extraUnlag = mkEl({ 'data-slot-item': 'dsh-unlag:refresh' })
+  const prismOverview = mkEl({ 'data-slot-item': 'dsh-obsidian-prism:overview-toggle' })
+  const prismTheme = mkEl({ 'data-slot-item': 'dsh-obsidian-prism:ag-theme' })
+  const slotWrap = mkEl({ 'data-slot': 'conversation.session.header.utilities' }, [extraSessionPanel, extraUnlag, prismOverview, prismTheme])
+  const nativeMore = mkEl({ 'data-slot': 'contextMenu.button' })
+  const utilities = mkEl({ class: 'headerUtilities' }, [slotWrap, nativeMore])
+  const corner = mkEl({ 'data-conversation-header-corner': '' })
+  corner.previousElementSibling = utilities
+  const titleRow = mkEl({}, [utilities, corner])
+  const allNodes = [titleRow, utilities, corner, slotWrap, extraSessionPanel, extraUnlag, prismOverview, prismTheme, nativeMore]
+
+  const fakeDoc = {
+    querySelectorAll: (sel) => {
+      if (sel === '[data-conversation-header-corner]') return [corner]
+      if (sel === '[data-op-ag-utilities]') return allNodes.filter((n) => n.getAttribute('data-op-ag-utilities') !== null)
+      if (sel === '[data-op-ag-extra]') return allNodes.filter((n) => n.getAttribute('data-op-ag-extra') !== null)
+      return []
+    },
+  }
+
+  const count = tagAntigravityHeaderUtilities(fakeDoc, true, false)
+  assert.equal(count, 3, 'Should tag session-panel, unlag, and native contextMenu as extra tucked items')
+  assert.equal(utilities.getAttribute('data-op-ag-utilities'), '1')
+  assert.equal(utilities.getAttribute('data-op-ag-expanded'), '0')
+  assert.equal(extraSessionPanel.getAttribute('data-op-ag-extra'), '1')
+  assert.equal(extraUnlag.getAttribute('data-op-ag-extra'), '1')
+  assert.equal(nativeMore.getAttribute('data-op-ag-extra'), '1')
+  assert.equal(prismOverview.getAttribute('data-op-ag-extra'), null)
+  assert.equal(prismTheme.getAttribute('data-op-ag-extra'), null)
+
+  // Expanding flips expanded flag to 1 without losing tags
+  tagAntigravityHeaderUtilities(fakeDoc, true, true)
+  assert.equal(utilities.getAttribute('data-op-ag-expanded'), '1')
+
+  // Lossless teardown clears every tag
+  clearAntigravityHeaderTags(fakeDoc)
+  assert.equal(utilities.getAttribute('data-op-ag-utilities'), null)
+  assert.equal(utilities.getAttribute('data-op-ag-expanded'), null)
+  assert.equal(extraSessionPanel.getAttribute('data-op-ag-extra'), null)
+  assert.equal(nativeMore.getAttribute('data-op-ag-extra'), null)
 })

@@ -131,8 +131,10 @@ html[data-dsh-prism-motion="off"] #dsh-prism-overview-card {
   transition: none !important;
 }
 
-/* Native DSH top-right header utility button (`conversation.session.header.utilities`) */
-.op-ov-header-toggle {
+/* Native DSH top-right header utility cluster (`conversation.session.header.utilities`)
+ * Matches Antigravity's ultra-clean 28x28 rounded-square icon bar: `⋮  [≡]  ☾  △  [◨]` */
+.op-ov-header-toggle,
+.op-ag-header-btn {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -141,37 +143,71 @@ html[data-dsh-prism-motion="off"] #dsh-prism-overview-card {
   height: 28px;
   padding: 0;
   border: none;
-  border-radius: 50%;
-  corner-shape: round !important;
+  border-radius: 7px;
   background: transparent;
   color: var(--dsw-alias-label-secondary, rgba(226, 232, 244, 0.72));
   cursor: pointer;
   flex: none;
   transition:
-    background-color 150ms ease,
-    color 150ms ease,
-    box-shadow 150ms ease;
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
 }
 
-.op-ov-header-toggle:hover {
+.op-ov-header-toggle:hover,
+.op-ag-header-btn:hover {
   background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.07));
   color: var(--dsw-alias-label-primary, inherit);
 }
 
-.op-ov-header-toggle[data-active="1"] {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.09));
+.op-ov-header-toggle[data-active="1"],
+.op-ag-header-btn[data-active="1"] {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.10));
   color: var(--dsw-alias-label-primary, inherit);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08));
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.14));
 }
 
 .op-ov-header-toggle[data-running="1"] {
   color: var(--dsw-alias-label-primary, inherit);
 }
 
-.op-ov-header-toggle > svg {
+.op-ov-header-toggle > svg,
+.op-ag-header-btn > svg {
   width: 15px;
   height: 15px;
   flex: none;
+}
+
+/* Antigravity unified top-right bar: tuck extra DSH/third-party buttons cleanly behind `⋮` */
+html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"] > [data-slot="conversation.session.header.utilities"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"][data-op-ag-expanded="0"] [data-op-ag-extra="1"] {
+  display: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-op-ag-utilities="1"][data-op-ag-expanded="1"] {
+  padding: 2px 4px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1, var(--op-surface-1, #141418)) 86%, transparent);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-conversation-header-corner] {
+  margin-left: 2px;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-conversation-header-corner] button {
+  border-radius: 7px;
 }
 
 .op-ov-header-dot {
@@ -188,10 +224,18 @@ html[data-dsh-prism-motion="off"] #dsh-prism-overview-card {
   animation: op-ov-pulse 2.2s ease-in-out infinite;
 }
 
-html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) .op-ov-header-toggle[data-active="1"] {
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) .op-ov-header-toggle[data-active="1"],
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) .op-ag-header-btn[data-active="1"] {
   background: rgba(15, 23, 42, 0.07);
   color: #0F172A;
-  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.10);
+}
+
+html[data-dsh-prism="on"][data-cyrene="on"] .op-ov-header-toggle[data-active="1"],
+html[data-dsh-prism="on"][data-cyrene="on"] .op-ag-header-btn[data-active="1"] {
+  background: var(--cy-hover, rgba(255, 255, 255, 0.09));
+  color: var(--cy-ink, inherit);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cy-accent, #E091C0) 32%, var(--cy-line-1, transparent));
 }
 
 /* Restrained optical crown depth (blends into DSH chrome; intensifies gently when running) */

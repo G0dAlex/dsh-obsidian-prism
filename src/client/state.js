@@ -36,6 +36,7 @@ const HTML_ATTRS = [
   'data-dsh-prism-context-tools',
   'data-dsh-prism-model-picker',
   'data-dsh-prism-overview',
+  'data-dsh-prism-ag-header',
   'data-dsh-prism-conflict-mode',
   'data-dsh-prism-ext-theme',
   'data-dsh-prism-ext-theme-yield',
@@ -104,6 +105,7 @@ export function syncHtmlAttributes(cfg) {
   root.setAttribute('data-dsh-prism-context-tools', cfg.contextTools !== false ? '1' : '0')
   root.setAttribute('data-dsh-prism-model-picker', cfg.unifiedModelPicker ? '1' : '0')
   root.setAttribute('data-dsh-prism-overview', cfg.overviewCardMode || 'auto')
+  root.setAttribute('data-dsh-prism-ag-header', cfg.antigravityHeader !== false ? '1' : '0')
   root.setAttribute('data-dsh-prism-conflict-mode', cfg.conflictMode || 'smart')
   root.setAttribute('data-dsh-prism-chrome', cfg.chromeMatch)
 }

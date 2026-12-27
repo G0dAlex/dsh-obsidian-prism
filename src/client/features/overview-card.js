@@ -251,8 +251,8 @@ const OV_ICONS = Object.freeze({
   taskDone: ['M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8z', 'M5.4 8.2l1.8 1.8 3.6-3.8'],
   chevronDown: ['M4.2 6.2L8 10l3.8-3.8'],
   chevronRight: ['M6.2 4.2L10 8l-3.8 3.8'],
-  panelRightClose: ['M2.2 2.8h11.6a1 1 0 0 1 1 1v8.4a1 1 0 0 1-1 1H2.2a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z', 'M10.2 2.8v10.4', 'M5.4 6.2L7.4 8l-2 1.8'],
-  panelRightOpen: ['M2.2 2.8h11.6a1 1 0 0 1 1 1v8.4a1 1 0 0 1-1 1H2.2a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z', 'M10.2 2.8v10.4', 'M7.4 6.2L5.4 8l2 1.8'],
+  panelRightClose: ['M2.2 2.8h11.6a1 1 0 0 1 1 1v8.4a1 1 0 0 1-1 1H2.2a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z', 'M4.4 5.6h7.2', 'M4.4 8h7.2', 'M4.4 10.4h5.2'],
+  panelRightOpen: ['M2.2 2.8h11.6a1 1 0 0 1 1 1v8.4a1 1 0 0 1-1 1H2.2a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z', 'M4.4 5.6h7.2', 'M4.4 8h7.2', 'M4.4 10.4h5.2'],
 })
 
 function ovIsElementVisible(el) {

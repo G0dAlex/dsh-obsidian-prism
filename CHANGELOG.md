@@ -2,6 +2,12 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.0.19] - 2026-12-27 (Antigravity 1:1 Top-Right Header Bar: `⋮ · [≡] · ☾ · △ · [◨]`)
+
+- **Antigravity Compact Top-Right Bar (`src/client/features/header-bar.js`, `overview-card.js`, `overview-card.css`)**:
+  - Replaced DSH's sprawled top-right utility cluster with Antigravity + Obsidian Prism's minimal 5-icon bar: **`⋮`** (overflow tray for all tucked DSH/third-party plugin buttons, 100% lossless & clickable when expanded) · **`[≡]`** (Antigravity-style Overview Card toggle with crisp rounded-square active frame) · **`☾/☀`** (native DSH `theme.setTheme('light'|'dark')` quick switcher) · **`△`** (Prism Dock Control Center) · **`[◨]`** (DSH native Right Sidebar toggle).
+  - Unified all top-right icon buttons to `28×28`, `7px` rounded-square geometry with tight `2px` spacing, Cyrene/light-mode active states, on-demand DOM observer, and a toggle in `Ctrl+Alt+O → Workbench` (`antigravityHeader`, default on) for lossless restoration.
+
 ## [1.0.18] - 2026-12-27 (Antigravity 1:1 Overview Card: clean actions, Browser tab, hide empty sections & drop Outline clutter)
 
 - **Antigravity 1:1 Overview Card Layout (`overview-card.js`, `overview-card.css`, `i18n.js`, `config-schema.js`)**:
