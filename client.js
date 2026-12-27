@@ -1,5 +1,5 @@
 /**
- * dsh-obsidian-prism v1.0.12 — Built Browser Entry (do not edit directly; run `npm run build`)
+ * dsh-obsidian-prism v1.0.13 — Built Browser Entry (do not edit directly; run `npm run build`)
  * Community DeepSeek Harness (DSH) port inspired by Obsidian Prism (RMvdesi/obsidian-prism).
  * License: GPL-3.0-only — see LICENSE, NOTICE, and THIRD_PARTY_NOTICES.md.
  */
@@ -10,7 +10,7 @@ window.__ModuleLoader__.load({
     'use strict'
 
     const MODULE_ID = "dsh-obsidian-prism"
-    const VERSION = "1.0.12"
+    const VERSION = "1.0.13"
 
     let React = null
     try {
@@ -1809,6 +1809,7 @@ function createPrismRimController(store) {
     const cfg = store.get()
     if (!cfg.enabled || !cfg.prismRim) return false
     if (cfg.motionLevel === 'off' || cfg.motionLevel === 'subtle') return false
+    if (document.documentElement?.getAttribute('data-dsh-prism-battery-saver') === '1') return false
     if (reducedMotion()) return false
     return true
   }
@@ -1818,7 +1819,8 @@ function createPrismRimController(store) {
 
   const resolveCyreneRimStops = (cfg, dark) => {
     const html = document.documentElement
-    if (!html || cfg?.palette !== 'host' || html.getAttribute('data-cyrene') !== 'on') return null
+    const hostDriven = cfg?.palette === 'host' || html?.getAttribute('data-dsh-prism-ext-theme-yield') === '1'
+    if (!html || !hostDriven || html.getAttribute('data-cyrene') !== 'on') return null
     const preset = String(html.getAttribute('data-cyrene-preset') || 'yuebai')
     const cacheKey = `${dark ? 'd' : 'l'}:${preset}`
     if (cacheKey === cyRimKey && cyRimStops) return cyRimStops
@@ -1901,13 +1903,20 @@ function createPrismRimController(store) {
     const seen = new Set()
     const next = []
 
-    const addBox = (el, radius) => {
+    const addBox = (el, fallbackRadius) => {
       if (!el || seen.has(el) || !el.isConnected || !el.getBoundingClientRect) return
       seen.add(el)
       const rect = el.getBoundingClientRect()
       if (rect.width < 160 || rect.height < 40) return
       if (rect.bottom < 0 || rect.top > (window.innerHeight || 900)) return
-      next.push({ el, x: rect.left, y: rect.top, w: rect.width, h: rect.height, r: radius })
+      let r = fallbackRadius
+      try {
+        if (typeof getComputedStyle === 'function') {
+          const parsed = parseFloat(getComputedStyle(el).borderTopLeftRadius)
+          if (Number.isFinite(parsed) && parsed >= 0) r = parsed
+        }
+      } catch { /* fallback to default radius */ }
+      next.push({ el, x: rect.left, y: rect.top, w: rect.width, h: rect.height, r })
     }
 
     // Prefer DSH 0.3.0+ `[data-composer-card]` exclusively when present so unrelated legacy
@@ -2014,6 +2023,10 @@ function createPrismRimController(store) {
   }
 
   const onPointerMove = (ev) => {
+    if (!isEnabled()) {
+      if (hasDrawn) clearOverlay()
+      return
+    }
     if (typeof window !== 'undefined' && window.__dshPrismModelMenuOpen) {
       if (hasDrawn) clearOverlay()
       return
@@ -2036,6 +2049,7 @@ function createPrismRimController(store) {
   const onBlur = () => { blurred = true; clearOverlay() }
   const onFocus = () => { blurred = false }
   const onVis = () => { if (document.hidden) clearOverlay() }
+  const onBatterySaver = () => { if (!isEnabled()) clearOverlay() }
 
   document.addEventListener('pointermove', onPointerMove, { passive: true })
   document.addEventListener('pointerleave', onPointerLeave, { passive: true })
@@ -2047,6 +2061,7 @@ function createPrismRimController(store) {
   window.addEventListener('resize', onResize, { passive: true })
   window.addEventListener('blur', onBlur)
   window.addEventListener('focus', onFocus)
+  window.addEventListener('dsh-prism-battery-saver-change', onBatterySaver)
   document.addEventListener('visibilitychange', onVis)
 
   const unsub = store.subscribe(() => {
@@ -2071,6 +2086,7 @@ function createPrismRimController(store) {
       window.removeEventListener('resize', onResize)
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('focus', onFocus)
+      window.removeEventListener('dsh-prism-battery-saver-change', onBatterySaver)
       document.removeEventListener('visibilitychange', onVis)
       if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas)
       canvas = null
@@ -2826,6 +2842,25 @@ function createWallpaperController(store) {
   let blurred = false
   let admiring = false
   let micaSampleCanvas = null
+  let themeObs = null
+
+  const syncMicaThemeObserver = (watch) => {
+    if (!watch || destroyed) {
+      if (themeObs) {
+        try { themeObs.disconnect() } catch { /* ignore */ }
+        themeObs = null
+      }
+      return
+    }
+    if (!themeObs && document.body && typeof MutationObserver === 'function') {
+      try {
+        themeObs = new MutationObserver(() => {
+          if (!destroyed) sampleMicaFromMedia()
+        })
+        themeObs.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
+      } catch { themeObs = null }
+    }
+  }
 
   const reducedMotion = () => {
     try {
@@ -2946,8 +2981,13 @@ function createWallpaperController(store) {
     if (layer) {
       layer.style.display = active ? 'block' : 'none'
     }
-    if (active && cfg.wallpaperMica !== false) sampleMicaFromMedia()
-    else clearMicaVars()
+    if (active && cfg.wallpaperMica !== false) {
+      sampleMicaFromMedia()
+      syncMicaThemeObserver(true)
+    } else {
+      syncMicaThemeObserver(false)
+      clearMicaVars()
+    }
     syncPlayback()
   }
 
@@ -3207,12 +3247,15 @@ function createWallpaperController(store) {
   const onFocus = () => { blurred = false; syncPlayback() }
   const onBatterySaver = () => syncPlayback()
   const onAdmireKey = (ev) => {
+    if (ev.isComposing || ev.keyCode === 229 || ev.repeat) return
     if (admiring && ev.key === 'Escape') {
       ev.preventDefault()
       exitAdmire()
       return
     }
     if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && String(ev.key || '').toLowerCase() === 'w') {
+      const cfg = store.get()
+      if (!admiring && (!cfg.enabled || !cfg.wallpaperEnabled || !currentMeta)) return
       ev.preventDefault()
       toggleAdmire()
     }
@@ -3256,6 +3299,7 @@ function createWallpaperController(store) {
     getLibrary: () => libraryItems.slice(),
     dispose() {
       destroyed = true
+      syncMicaThemeObserver(false)
       unsub()
       exitAdmire()
       clearMicaVars()
@@ -5782,12 +5826,16 @@ function createWorkbenchEnhancer(store) {
   }
 
   const foldMountIsLive = (pre, mount) => {
-    if (!mount?.control?.isConnected || !mount.button?.isConnected
-      || !mount.control.contains(mount.button) || mount.control.parentElement !== pre.parentElement) return false
-    if (mount.ownedBanner) {
-      return mount.ownedBanner.isConnected && mount.ownedBanner.contains(mount.button)
+    if (!mount?.control?.isConnected || !mount.button?.isConnected || !mount.control.contains(mount.button)) return false
+    if (mount.banner) {
+      return Boolean(
+        mount.banner.isConnected
+        && mount.banner.contains(mount.button)
+        && mount.button.parentElement === mount.banner
+        && mount.banner.parentElement === pre.parentElement
+      )
     }
-    return mount.control.previousSibling === pre
+    return mount.control.parentElement === pre.parentElement && mount.control.previousSibling === pre
   }
 
   const findScrollContainer = (node) => {
@@ -5886,9 +5934,11 @@ function createWorkbenchEnhancer(store) {
         ? parent.querySelector('[data-code-block-banner]')
         : null
       let control = btn
+      let mountedBanner = null
       let ownedBanner = null
       if (banner && !banner.closest('pre') && !banner.contains(pre) && parent.querySelectorAll('pre').length === 1) {
         btn.classList.add('is-inline')
+        mountedBanner = banner
         if (!banner.classList.contains('op-code-block-banner-sticky')) {
           banner.classList.add('op-code-block-banner-sticky')
           ownedBanner = banner
@@ -5904,7 +5954,7 @@ function createWorkbenchEnhancer(store) {
       }
       control.dataset.lines = String(lines)
       control.dataset.lang = cfg.language || ''
-      foldControls.set(pre, { control, button: btn, ownedBanner })
+      foldControls.set(pre, { control, button: btn, banner: mountedBanner, ownedBanner })
     }
   }
 

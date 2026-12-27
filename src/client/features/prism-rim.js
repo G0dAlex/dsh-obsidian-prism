@@ -82,6 +82,7 @@ export function createPrismRimController(store) {
     const cfg = store.get()
     if (!cfg.enabled || !cfg.prismRim) return false
     if (cfg.motionLevel === 'off' || cfg.motionLevel === 'subtle') return false
+    if (document.documentElement?.getAttribute('data-dsh-prism-battery-saver') === '1') return false
     if (reducedMotion()) return false
     return true
   }
@@ -91,7 +92,8 @@ export function createPrismRimController(store) {
 
   const resolveCyreneRimStops = (cfg, dark) => {
     const html = document.documentElement
-    if (!html || cfg?.palette !== 'host' || html.getAttribute('data-cyrene') !== 'on') return null
+    const hostDriven = cfg?.palette === 'host' || html?.getAttribute('data-dsh-prism-ext-theme-yield') === '1'
+    if (!html || !hostDriven || html.getAttribute('data-cyrene') !== 'on') return null
     const preset = String(html.getAttribute('data-cyrene-preset') || 'yuebai')
     const cacheKey = `${dark ? 'd' : 'l'}:${preset}`
     if (cacheKey === cyRimKey && cyRimStops) return cyRimStops
@@ -174,13 +176,20 @@ export function createPrismRimController(store) {
     const seen = new Set()
     const next = []
 
-    const addBox = (el, radius) => {
+    const addBox = (el, fallbackRadius) => {
       if (!el || seen.has(el) || !el.isConnected || !el.getBoundingClientRect) return
       seen.add(el)
       const rect = el.getBoundingClientRect()
       if (rect.width < 160 || rect.height < 40) return
       if (rect.bottom < 0 || rect.top > (window.innerHeight || 900)) return
-      next.push({ el, x: rect.left, y: rect.top, w: rect.width, h: rect.height, r: radius })
+      let r = fallbackRadius
+      try {
+        if (typeof getComputedStyle === 'function') {
+          const parsed = parseFloat(getComputedStyle(el).borderTopLeftRadius)
+          if (Number.isFinite(parsed) && parsed >= 0) r = parsed
+        }
+      } catch { /* fallback to default radius */ }
+      next.push({ el, x: rect.left, y: rect.top, w: rect.width, h: rect.height, r })
     }
 
     // Prefer DSH 0.3.0+ `[data-composer-card]` exclusively when present so unrelated legacy
@@ -287,6 +296,10 @@ export function createPrismRimController(store) {
   }
 
   const onPointerMove = (ev) => {
+    if (!isEnabled()) {
+      if (hasDrawn) clearOverlay()
+      return
+    }
     if (typeof window !== 'undefined' && window.__dshPrismModelMenuOpen) {
       if (hasDrawn) clearOverlay()
       return
@@ -309,6 +322,7 @@ export function createPrismRimController(store) {
   const onBlur = () => { blurred = true; clearOverlay() }
   const onFocus = () => { blurred = false }
   const onVis = () => { if (document.hidden) clearOverlay() }
+  const onBatterySaver = () => { if (!isEnabled()) clearOverlay() }
 
   document.addEventListener('pointermove', onPointerMove, { passive: true })
   document.addEventListener('pointerleave', onPointerLeave, { passive: true })
@@ -320,6 +334,7 @@ export function createPrismRimController(store) {
   window.addEventListener('resize', onResize, { passive: true })
   window.addEventListener('blur', onBlur)
   window.addEventListener('focus', onFocus)
+  window.addEventListener('dsh-prism-battery-saver-change', onBatterySaver)
   document.addEventListener('visibilitychange', onVis)
 
   const unsub = store.subscribe(() => {
@@ -344,6 +359,7 @@ export function createPrismRimController(store) {
       window.removeEventListener('resize', onResize)
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('focus', onFocus)
+      window.removeEventListener('dsh-prism-battery-saver-change', onBatterySaver)
       document.removeEventListener('visibilitychange', onVis)
       if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas)
       canvas = null

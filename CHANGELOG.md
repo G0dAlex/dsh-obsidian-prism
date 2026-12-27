@@ -2,6 +2,13 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.0.13] - 2026-12-27 (Host boot/stream safety, inline code-fold stability, Mica theme sync & prism-rim guards)
+
+- **Host Entry Hardening (`src/host/index.js`)**: Fixed `BOOT_SCRIPT` ternary dark-mode detection so Light DSH on Dark OS never flashes dark; yield at boot when `dsh-plugin-wallpaper-engine` (`data-we-wallpaper` / `data-we-glass-page`) is active; wrapped wallpaper media streaming in `pipeMediaStream` with `'error'` handling and `res.on('close')` stream cleanup.
+- **Code-Fold Inline Banner Stability (`src/client/features/workbench-enhancer.js`)**: Fixed `foldMountIsLive` for buttons mounted inside DSH `[data-code-block-banner]` so buttons are no longer torn down and rebuilt on nearby DOM mutations.
+- **Wallpaper Mica & Shortcut Hygiene (`src/client/features/wallpaper.js`)**: Added an on-demand `body[data-ds-dark-theme]` observer while Mica is active so switching DSH Light/Dark mode immediately re-samples 5-Zone Mica; guarded `Alt+Shift+W` against IME composition/repeat and stopped swallowing the shortcut when wallpapers or Prism are inactive.
+- **Prism Rim Parity (`src/client/features/prism-rim.js`)**: Added low-battery saver pause/clear (`dsh-prism-battery-saver-change`), disabled fast-return in `onPointerMove`, `host-first` Cyrene rim palette support, and computed `borderTopLeftRadius` tracking on `[data-composer-card]`.
+
 ## [1.0.12] - 2026-12-27 (DSH 0.3.0 [data-model-menu], 5-Zone Mica body tint & host-first yield parity)
 
 - **DSH 0.3.0 `[data-model-menu]` Parity (`model-picker.css`)**: Extended light-mode, Cyrene coexistence (both `palette="host"` and `host-first` yield), and sibling-row alignment selectors to include `[data-model-menu][data-op-mp-enhanced="1"]`.

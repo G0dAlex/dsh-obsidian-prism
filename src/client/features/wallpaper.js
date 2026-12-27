@@ -228,6 +228,25 @@ export function createWallpaperController(store) {
   let blurred = false
   let admiring = false
   let micaSampleCanvas = null
+  let themeObs = null
+
+  const syncMicaThemeObserver = (watch) => {
+    if (!watch || destroyed) {
+      if (themeObs) {
+        try { themeObs.disconnect() } catch { /* ignore */ }
+        themeObs = null
+      }
+      return
+    }
+    if (!themeObs && document.body && typeof MutationObserver === 'function') {
+      try {
+        themeObs = new MutationObserver(() => {
+          if (!destroyed) sampleMicaFromMedia()
+        })
+        themeObs.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
+      } catch { themeObs = null }
+    }
+  }
 
   const reducedMotion = () => {
     try {
@@ -348,8 +367,13 @@ export function createWallpaperController(store) {
     if (layer) {
       layer.style.display = active ? 'block' : 'none'
     }
-    if (active && cfg.wallpaperMica !== false) sampleMicaFromMedia()
-    else clearMicaVars()
+    if (active && cfg.wallpaperMica !== false) {
+      sampleMicaFromMedia()
+      syncMicaThemeObserver(true)
+    } else {
+      syncMicaThemeObserver(false)
+      clearMicaVars()
+    }
     syncPlayback()
   }
 
@@ -609,12 +633,15 @@ export function createWallpaperController(store) {
   const onFocus = () => { blurred = false; syncPlayback() }
   const onBatterySaver = () => syncPlayback()
   const onAdmireKey = (ev) => {
+    if (ev.isComposing || ev.keyCode === 229 || ev.repeat) return
     if (admiring && ev.key === 'Escape') {
       ev.preventDefault()
       exitAdmire()
       return
     }
     if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && String(ev.key || '').toLowerCase() === 'w') {
+      const cfg = store.get()
+      if (!admiring && (!cfg.enabled || !cfg.wallpaperEnabled || !currentMeta)) return
       ev.preventDefault()
       toggleAdmire()
     }
@@ -658,6 +685,7 @@ export function createWallpaperController(store) {
     getLibrary: () => libraryItems.slice(),
     dispose() {
       destroyed = true
+      syncMicaThemeObserver(false)
       unsub()
       exitAdmire()
       clearMicaVars()

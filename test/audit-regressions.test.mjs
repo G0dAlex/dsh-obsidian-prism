@@ -518,3 +518,31 @@ test('v1.0.12 DSH 0.3.0 parity: [data-model-menu] light/Cyrene rules, Mica body 
   assert.match(telCss, /body:not\(\[data-ds-dark-theme\]\)\s+\.op-pulse-filter-select/)
   assert.match(telCss, /body:not\(\[data-ds-dark-theme\]\)\s+\.op-pulse-sess-row/)
 })
+
+test('v1.0.13 runtime hardening: host boot ternary/WE yield/stream cleanup, inline banner fold stability, Mica theme watch & prism-rim guards', () => {
+  const hostJs = fs.readFileSync(path.join(ROOT, 'src/host/index.js'), 'utf8')
+  const wbJs = fs.readFileSync(path.join(ROOT, 'src/client/features/workbench-enhancer.js'), 'utf8')
+  const wpJs = fs.readFileSync(path.join(ROOT, 'src/client/features/wallpaper.js'), 'utf8')
+  const rimJs = fs.readFileSync(path.join(ROOT, 'src/client/features/prism-rim.js'), 'utf8')
+
+  // Host boot script uses ternary on document.body (no dark flash in Light DSH on Dark OS), yields to Wallpaper Engine, and pipes media safely
+  assert.match(hostJs, /var dark = document\.body\s*\?\s*document\.body\.hasAttribute\('data-ds-dark-theme'\)/)
+  assert.match(hostJs, /hasAttribute\('data-we-wallpaper'\)/)
+  assert.match(hostJs, /function pipeMediaStream\(res, filePath, options\)/)
+  assert.match(hostJs, /stream\.on\('error'/)
+  assert.match(hostJs, /res\.on\('close',\s*cleanup\)/)
+
+  // Workbench inline banner fold mount checks banner parentElement instead of failing against pre.parentElement
+  assert.match(wbJs, /if \(mount\.banner\)[\s\S]*mount\.button\.parentElement === mount\.banner[\s\S]*mount\.banner\.parentElement === pre\.parentElement/)
+
+  // Wallpaper guards Alt+Shift+W against IME/inactive state and re-samples Mica on Light/Dark body switch
+  assert.match(wpJs, /if \(ev\.isComposing \|\| ev\.keyCode === 229 \|\| ev\.repeat\) return/)
+  assert.match(wpJs, /if \(!admiring && \(!cfg\.enabled \|\| !cfg\.wallpaperEnabled \|\| !currentMeta\)\) return/)
+  assert.match(wpJs, /attributeFilter:\s*\['data-ds-dark-theme'\]/)
+
+  // Prism rim respects battery saver, host-first Cyrene yield, and computed composer border radius
+  assert.match(rimJs, /data-dsh-prism-battery-saver/)
+  assert.match(rimJs, /dsh-prism-battery-saver-change/)
+  assert.match(rimJs, /data-dsh-prism-ext-theme-yield/)
+  assert.match(rimJs, /borderTopLeftRadius/)
+})

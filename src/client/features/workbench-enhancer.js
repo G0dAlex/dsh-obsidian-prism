@@ -255,12 +255,16 @@ export function createWorkbenchEnhancer(store) {
   }
 
   const foldMountIsLive = (pre, mount) => {
-    if (!mount?.control?.isConnected || !mount.button?.isConnected
-      || !mount.control.contains(mount.button) || mount.control.parentElement !== pre.parentElement) return false
-    if (mount.ownedBanner) {
-      return mount.ownedBanner.isConnected && mount.ownedBanner.contains(mount.button)
+    if (!mount?.control?.isConnected || !mount.button?.isConnected || !mount.control.contains(mount.button)) return false
+    if (mount.banner) {
+      return Boolean(
+        mount.banner.isConnected
+        && mount.banner.contains(mount.button)
+        && mount.button.parentElement === mount.banner
+        && mount.banner.parentElement === pre.parentElement
+      )
     }
-    return mount.control.previousSibling === pre
+    return mount.control.parentElement === pre.parentElement && mount.control.previousSibling === pre
   }
 
   const findScrollContainer = (node) => {
@@ -359,9 +363,11 @@ export function createWorkbenchEnhancer(store) {
         ? parent.querySelector('[data-code-block-banner]')
         : null
       let control = btn
+      let mountedBanner = null
       let ownedBanner = null
       if (banner && !banner.closest('pre') && !banner.contains(pre) && parent.querySelectorAll('pre').length === 1) {
         btn.classList.add('is-inline')
+        mountedBanner = banner
         if (!banner.classList.contains('op-code-block-banner-sticky')) {
           banner.classList.add('op-code-block-banner-sticky')
           ownedBanner = banner
@@ -377,7 +383,7 @@ export function createWorkbenchEnhancer(store) {
       }
       control.dataset.lines = String(lines)
       control.dataset.lang = cfg.language || ''
-      foldControls.set(pre, { control, button: btn, ownedBanner })
+      foldControls.set(pre, { control, button: btn, banner: mountedBanner, ownedBanner })
     }
   }
 

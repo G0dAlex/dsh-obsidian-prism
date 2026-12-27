@@ -1,5 +1,5 @@
 /**
- * dsh-obsidian-prism v1.0.12 — Built Host Entry (do not edit directly; edit src/host/index.js)
+ * dsh-obsidian-prism v1.0.13 — Built Host Entry (do not edit directly; edit src/host/index.js)
  * License: GPL-3.0-only — see LICENSE, NOTICE, and THIRD_PARTY_NOTICES.md
  */
 /**
@@ -48,7 +48,7 @@ const BOOT_CSS = [
 
 const BOOT_SCRIPT = `(function(){try{
   if(/([?&])prism=off(&|$)/.test(location.search)) return;
-  if(document.querySelector('[id*="boot-cover"],[id*="splash"]') || document.documentElement.hasAttribute('data-dsh-glass')) return;
+  if(document.querySelector('[id*="boot-cover"],[id*="splash"]') || document.documentElement.hasAttribute('data-dsh-glass') || document.documentElement.hasAttribute('data-we-wallpaper') || document.documentElement.hasAttribute('data-we-glass-page')) return;
   if(!/([?&])cyrene=off(&|$)/.test(location.search)){
     var cyRaw = localStorage.getItem('dsh.cyrene.v1');
     var cyCfg = cyRaw ? JSON.parse(cyRaw) : null;
@@ -57,8 +57,9 @@ const BOOT_SCRIPT = `(function(){try{
   var raw = localStorage.getItem('dsh.obsidianPrism.v1');
   var cfg = raw ? JSON.parse(raw) : {};
   if(cfg.enabled === false || cfg.palette === 'host' || cfg.conflictMode === 'host-first') return;
-  var dark = document.body && document.body.hasAttribute('data-ds-dark-theme')
-    || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  var dark = document.body
+    ? document.body.hasAttribute('data-ds-dark-theme')
+    : Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   var pal = cfg.palette === 'warm' ? 'warm' : 'obsidian';
   var lp = cfg.lightPreset === 'alabaster' ? 'alabaster' : 'crystal';
   var key = dark ? (pal + '-dark') : ((pal === 'warm' || lp === 'alabaster') ? 'alabaster-light' : 'crystal-light');
@@ -142,6 +143,25 @@ function sendJson(res, status, payload) {
   res.end(body)
 }
 
+function pipeMediaStream(res, filePath, options) {
+  const stream = options ? fs.createReadStream(filePath, options) : fs.createReadStream(filePath)
+  const cleanup = () => {
+    try { if (!stream.destroyed) stream.destroy() } catch { /* ignore */ }
+  }
+  stream.on('error', () => {
+    cleanup()
+    try {
+      if (!res.headersSent) {
+        sendJson(res, 404, { ok: false, error: 'Not Found' })
+      } else if (!res.writableEnded) {
+        res.end()
+      }
+    } catch { /* ignore */ }
+  })
+  if (typeof res.on === 'function') res.on('close', cleanup)
+  stream.pipe(res)
+}
+
 function createWallpaperHandler(wallpaperDir) {
   return (req, res) => {
     if (req.method && req.method !== 'GET' && req.method !== 'HEAD') {
@@ -177,14 +197,14 @@ function createWallpaperHandler(wallpaperDir) {
       res.setHeader('Content-Range', `bytes ${start}-${end}/${resolved.size}`)
       res.setHeader('Content-Length', String(end - start + 1))
       if (req.method === 'HEAD') { res.end(); return }
-      fs.createReadStream(resolved.filePath, { start, end }).pipe(res)
+      pipeMediaStream(res, resolved.filePath, { start, end })
       return
     }
 
     res.statusCode = 200
     res.setHeader('Content-Length', String(resolved.size))
     if (req.method === 'HEAD') { res.end(); return }
-    fs.createReadStream(resolved.filePath).pipe(res)
+    pipeMediaStream(res, resolved.filePath)
   }
 }
 
