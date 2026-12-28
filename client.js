@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
 
     const MODULE_ID = "dsh-obsidian-prism"
     const VERSION = "1.2.8"
-    const BUILD_HASH = "af27922ee852"
+    const BUILD_HASH = "d2722568e0f8"
 
     let React = null
     try {
@@ -31271,6 +31271,7 @@ function createSessionGuardsController(store, ctx) {
   let disposed = false
   let saveTimer = null
   let pendingDraft = null
+  let restoringEditor = null
   let submitTimer = null
   let submitWatchSid = null
   let restoreTimer = null
@@ -31514,10 +31515,16 @@ function createSessionGuardsController(store, ctx) {
       const active = document.activeElement
       const userBusyElsewhere = active && active !== document.body && active !== document.documentElement && active !== editor
       if (userBusyElsewhere) return
-      sgWriteEditorText(document, editor, saved, {
-        preserveFocus: true,
-        stillCurrent: () => !disposed && readActiveSessionId() === sid && findPrismComposer(document, sid) === editor,
-      })
+      // The synthetic input is for the host. It is not another user edit to debounce.
+      restoringEditor = editor
+      try {
+        sgWriteEditorText(document, editor, saved, {
+          preserveFocus: true,
+          stillCurrent: () => !disposed && readActiveSessionId() === sid && findPrismComposer(document, sid) === editor,
+        })
+      } finally {
+        restoringEditor = null
+      }
     }, 280)
   }
 
@@ -31565,7 +31572,8 @@ function createSessionGuardsController(store, ctx) {
   const confirmSubmit = (editor, sid) => {
     if (!sid || !editor) return
     // Cancel any debounced save from pre-submit keystrokes so it cannot resurrect after send.
-    if (pendingDraft?.sid === sid) {
+    const submittedDraft = pendingDraft?.sid === sid ? pendingDraft : null
+    if (submittedDraft) {
       pendingDraft = null
       clearTimeout(saveTimer)
       saveTimer = null
@@ -31596,6 +31604,12 @@ function createSessionGuardsController(store, ctx) {
       }
       const nextIdx = stepIdx + 1
       if (nextIdx >= SG_SUBMIT_PROBE_DELAYS.length) {
+        // An attempted submit can be rejected. On hosts without a native draft,
+        // keep the last edit only if it is still in the same live composer.
+        if (submittedDraft && !native.present && sameSession && findPrismComposer(document, sid) === editor &&
+            sgReadEditorText(editor).slice(0, SG_MAX_DRAFT_CHARS) === submittedDraft.text) {
+          saveComposerDraft(storage, sid, submittedDraft.text)
+        }
         cancelSubmitWatch(sid)
         return
       }
@@ -31618,7 +31632,7 @@ function createSessionGuardsController(store, ctx) {
     if (!t) return
     const sid = readActiveSessionId()
     const editor = sid && findPrismComposer(document, sid)
-    if (editor && (t === editor || (typeof editor.contains === 'function' && editor.contains(t)))) {
+    if (editor && editor !== restoringEditor && (t === editor || (typeof editor.contains === 'function' && editor.contains(t)))) {
       scheduleDraftSave(editor, sid)
     }
   }
