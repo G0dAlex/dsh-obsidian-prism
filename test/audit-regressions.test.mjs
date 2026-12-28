@@ -28,6 +28,11 @@ import {
   HOME_DASH_ID,
   HOME_DASH_MODAL_ID,
   HOME_DASH_COLLAPSE_KEY,
+  HOME_DASH_EXPAND_KEY,
+  hdResolveModelColours,
+  hdAxisMax,
+  hdHomeChartTicks,
+  hdBuildSplinePaths,
   aggregateHomeDashboard,
   computeHomeDashboardRect,
   serializeHomeDashboardJson,
@@ -1457,8 +1462,26 @@ test('v1.2.0 Home Usage Dashboard: aggregateHomeDashboard computes total vs bill
   const allBilled = aggregateHomeDashboard(byId, workspaces, { projectId: 'all', metric: 'billed', rangeDays: 0, nowMs, weeks: 36, lang: 'en' })
   assert.equal(allBilled.displayTokens, 120000)
   assert.equal(allBilled.heatmap.length, 36 * 7)
-  assert.ok(allBilled.book.includes('Equivalent to'), 'Expected English book equivalent')
+  assert.ok(allBilled.book.includes('billable token usage'), 'Expected upstream English billable book equivalent')
   assert.equal(allBilled.models[0].tokens, 55000) // s1(40k) + s2(15k)
+
+  // 2b. Default 26-week 5-level heatmap + 30-day modelDays chart series + model camp palette + spline math
+  const defaultStudio = aggregateHomeDashboard(byId, workspaces, { projectId: 'all', metric: 'total', rangeDays: 0, nowMs, lang: 'zh-CN' })
+  assert.ok(defaultStudio.heatmap.length >= 182 && defaultStudio.heatmap.length <= 189, 'Upstream 26-week Sunday-aligned heatmap length')
+  assert.equal(new Date(`${defaultStudio.heatmap[0].dateKey}T12:00:00`).getDay(), 0, '26-week heatmap starts on Sunday')
+  assert.ok(defaultStudio.heatmap.some((c) => c.level === 5), 'Peak heatmap cell reaches upstream level 5')
+  assert.ok(defaultStudio.modelDays.length >= 2, '30-day chart includes recent active days')
+  const colours = hdResolveModelColours(['claude-opus-4-6', 'deepseek-reasoner', 'gpt-5.4', 'gemini-neon'])
+  assert.equal(colours['claude-opus-4-6'].camp, 'claude')
+  assert.equal(colours['deepseek-reasoner'].camp, 'deepseek')
+  assert.equal(colours['gpt-5.4'].camp, 'gpt')
+  assert.equal(colours['gemini-neon'].camp, 'gemini')
+  assert.equal(hdAxisMax(180000), 200000)
+  assert.ok(hdHomeChartTicks([40, 40, 40, 40], 300).length >= 2)
+  const sp = hdBuildSplinePaths([10, 40, 20, 80], 100, 4)
+  assert.equal(sp.pts.length, 4)
+  assert.match(sp.lineD, /^M/)
+  assert.match(sp.areaD, /Z$/)
 
   // 3. Project filter isolates ws-beta (matching via cwd path!)
   const betaOnly = aggregateHomeDashboard(byId, workspaces, { projectId: 'ws-beta', metric: 'total', rangeDays: 0, nowMs })
@@ -1482,23 +1505,34 @@ test('v1.2.0 Home Usage Dashboard: aggregateHomeDashboard computes total vs bill
   assert.match(csv, /"model","claude-opus-4-6"/)
   assert.match(csv, /"project","Alpha Studio"/)
 
-  // 6. Geometry helper hides gracefully when vertical gap < 140px
+  // 6. Geometry helper aligns left edge to composer column, 520px compact & full columnWidth expanded
   const okRect = computeHomeDashboardRect({
     scrollRect: { left: 260, top: 44, width: 1000, height: 800, bottom: 844 },
     headlineRect: { top: 80, bottom: 130 },
     bodyRect: { top: 620, bottom: 820 },
-    viewportWidth: 1440,
+    columnRect: { left: 380, width: 760 },
   }, 'antigravity', false)
   assert.equal(okRect.visible, true)
-  assert.equal(okRect.top, 144)
-  assert.equal(okRect.maxHeight, 462)
-  assert.equal(okRect.left, 760)
+  assert.equal(okRect.top, 140)
+  assert.equal(okRect.left, 380)
+  assert.equal(okRect.width, 520)
+  assert.equal(okRect.maxHeight, 468)
+
+  const expRect = computeHomeDashboardRect({
+    scrollRect: { left: 260, top: 44, width: 1000, height: 800, bottom: 844 },
+    headlineRect: { top: 80, bottom: 130 },
+    bodyRect: { top: 620, bottom: 820 },
+    columnRect: { left: 380, width: 760 },
+  }, 'antigravity', true)
+  assert.equal(expRect.visible, true)
+  assert.equal(expRect.width, 760)
+  assert.equal(expRect.left, 380)
 
   const tightRect = computeHomeDashboardRect({
     scrollRect: { left: 260, top: 44, width: 1000, height: 340, bottom: 384 },
     headlineRect: { top: 80, bottom: 130 },
     bodyRect: { top: 260, bottom: 360 },
-    viewportWidth: 1440,
+    columnRect: { left: 380, width: 760 },
   }, 'antigravity', false)
   assert.equal(tightRect.visible, false)
   assert.equal(computeHomeDashboardRect(null, 'antigravity').visible, false)
@@ -1679,25 +1713,42 @@ test('v1.2.0 Home Usage Dashboard: CSS contracts (zero :has(), Hero layout, Cyre
     assert.equal(sessionSubActive, true)
 
     // Unchanged refresh and own DOM mutations must NOT tear down card children (keeps clicks & <select> interactive)
-    const firstChildBefore = card.firstChild
+    const bodyWrap = card.firstChild
+    const bodyFirstChildBefore = bodyWrap.firstChild
     ctrl.refresh()
-    assert.equal(card.firstChild, firstChildBefore, 'Unchanged refresh must preserve card DOM nodes')
+    assert.equal(bodyWrap.firstChild, bodyFirstChildBefore, 'Unchanged refresh must preserve card DOM nodes')
     if (mutObsCallback) {
       mutObsCallback([{ target: card }])
-      assert.equal(card.firstChild, firstChildBefore, 'Self-mutations inside card must not trigger rebuild loop')
+      assert.equal(bodyWrap.firstChild, bodyFirstChildBefore, 'Self-mutations inside card must not trigger rebuild loop')
     }
 
-    // Interactive tab click switches card content cleanly
-    const findButtons = (node, out = []) => {
+    // Interactive tab click switches to Models tab (with stacked chart + click-to-focus)
+    const findNodes = (node, pred, out = []) => {
       if (!node) return out
-      if (node.tagName === 'BUTTON') out.push(node)
-      for (const c of node.children || []) findButtons(c, out)
+      if (pred(node)) out.push(node)
+      for (const c of node.children || []) findNodes(c, pred, out)
       return out
     }
-    const modelsTab = findButtons(card).find((b) => b.getAttribute('role') === 'tab' && b.getAttribute('aria-selected') === 'false')
-    assert.ok(modelsTab, 'Expected an inactive tab button to click')
+    const modelsTab = findNodes(card, (n) => n.tagName === 'BUTTON' && n.getAttribute('data-tab') === 'models')[0]
+    assert.ok(modelsTab, 'Expected Models tab button to click')
     modelsTab.dispatch('click')
-    assert.notEqual(card.firstChild, firstChildBefore, 'Clicking a tab must re-render card with new active tab')
+    assert.notEqual(bodyWrap.firstChild, bodyFirstChildBefore, 'Clicking Models tab must re-render panel body')
+    const modelsWrap = findNodes(card, (n) => n.className === 'op-hd-models-wrap')[0]
+    assert.ok(modelsWrap, 'Models tab must render upstream stacked-bar & spline models view')
+    const modelRow = findNodes(modelsWrap, (n) => n.className === 'op-hd-model')[0]
+    assert.ok(modelRow, 'Models tab must render clickable model rows')
+    modelRow.dispatch('click')
+    assert.equal(modelsWrap.getAttribute('data-has-focus'), '1', 'Clicking model row activates click-to-focus highlight')
+
+    // In-place 2-column expand toggle sets data-expanded="1" and renders 2-column split in Overview
+    const overviewTab = findNodes(card, (n) => n.tagName === 'BUTTON' && n.getAttribute('data-tab') === 'overview')[0]
+    overviewTab.dispatch('click')
+    const expandBtn = findNodes(card, (n) => n.tagName === 'BUTTON' && n.getAttribute('data-op-hd-expand') === '1')[0]
+    assert.ok(expandBtn, 'Expected upstream in-place 2-column expand button')
+    expandBtn.dispatch('click')
+    assert.equal(card.getAttribute('data-expanded'), '1', 'Clicking expand button switches panel in-place to 2-column mode')
+    assert.ok(findNodes(card, (n) => n.getAttribute('data-op-hd-layout') === '2col').length === 1, 'Expanded overview must render 2-column split')
+    assert.equal(storageMap.get(HOME_DASH_EXPAND_KEY), '1', 'Expanded state persists in localStorage')
 
     // Leave Hero phase -> removes hero-active attribute and hides card
     heroPresent = false

@@ -1,26 +1,121 @@
 /**
- * Antigravity 1:1 Home Usage Dashboard (`#dsh-prism-home-dashboard`) for DSH.
+ * Faithful 1:1 Home Studio Panel (`#dsh-prism-home-dashboard`) for DSH.
  *
- * Mounts strictly on `document.body` (never mutating React's HeroShell children)
- * and pairs with scoped CSS on `html[data-dsh-prism-hero-active="1"]` to
- * reproduce Antigravity's Hero geometry: headline at top-center, usage studio
- * card centered beneath it, and workspace selector + composer pinned cleanly
- * to bottom-center.
+ * Direct community port of upstream RMvdesi/obsidian-prism:
+ *   - `home-studio-panel.js` (Overview KPIs, 26-week 5-level heatmap + floating
+ *     pill hover tooltip, workspace selector, Total/Billable & All/30d/7d pills)
+ *   - `src/runtime/home-studio-models-chart.js` (30-day stacked bar chart +
+ *     Catmull-Rom cubic Bezier spline + area fill + clickable dots + peak dot +
+ *     click-to-focus highlight + model camp color palette + Show more/less)
+ *   - `src/runtime/home-studio-expand.js` (in-place 520px <-> full composer
+ *     column 2-column expand with 240ms GPU clip-path/transform FLIP motion)
+ *   - `usage-core.js` (64-book literary equivalent, `axisMax`, `homeChartTicks`)
  *
- * 100% real local DSH data (`sessions.list` + `workspaces.list`).
- * Pure DOM creation (zero raw HTML parsing), zero observers when disabled/off,
- * and lossless teardown on `dispose()`.
+ * 100% real local DSH data (`sessions.list` + `workspaces.list`), including
+ * per-request daily/model breakdown from `contextTimeline.requests` when present.
+ * Pure DOM creation (zero raw HTML parsing), `#root`-scoped observer ignoring
+ * own mutations, signature-gated renders (never tearing down interactive controls
+ * mid-click), and lossless teardown on `off` / `dispose()`.
  */
 import { createTranslator } from '../../shared/i18n.js'
-import { extractSessionMetrics, formatCompactTokens, pickBookEquivalent } from './session-telemetry.js'
+import { extractSessionMetrics, formatCompactTokens } from './session-telemetry.js'
 
 export const HOME_DASH_ID = 'dsh-prism-home-dashboard'
 export const HOME_DASH_MODAL_ID = 'dsh-prism-home-modal'
 export const HOME_DASH_COLLAPSE_KEY = 'dsh.obsidianPrism.homeDashCollapsed.v1'
+export const HOME_DASH_EXPAND_KEY = 'dsh.obsidianPrism.homeStudioExpanded.v1'
+const HOME_DASH_METRIC_KEY = 'dsh.obsidianPrism.homeTokenScope.v1'
 
 const HD_HERO_ATTR = 'data-dsh-prism-hero-active'
 const HD_SVG_NS = 'http://www.w3.org/2000/svg'
 const HD_DAY_MS = 86400000
+const HD_COMPACT_WIDTH = 520
+const HD_MODEL_ROWS = 6
+const HD_EXPAND_MS = 240
+const HD_COLLAPSE_FADE_MS = 110
+const HD_COLLAPSE_SETTLE_MS = 190
+
+// Upstream 64-book scale from RMvdesi/obsidian-prism/usage-core.js
+const HD_BOOKS = [
+  'tao|7607|道德经|Tao Te Ching',
+  'yellow|7778|黄色壁纸|The Yellow Wallpaper',
+  'meta|27557|变形记|Metamorphosis',
+  'jekyll|34713|化身博士|The Strange Case of Dr Jekyll and Mr Hyde',
+  'alice|37248|爱丽丝漫游奇境|Alice\'s Adventures in Wonderland',
+  'animal|39000|动物农场|Animal Farm',
+  'carol|40306|圣诞颂歌|A Christmas Carol',
+  'wild|42383|野性的呼唤|The Call of the Wild',
+  'time|42817|时间机器|The Time Machine',
+  'oz|51004|绿野仙踪|The Wonderful Wizard of Oz',
+  'darkness|52163|黑暗之心|Heart of Darkness',
+  'faust|53930|浮士德|Faust',
+  'screw|57484|螺丝在拧紧|The Turn of the Screw',
+  'aesop|60707|伊索寓言|Aesop\'s Fables',
+  'peter|63821|彼得·潘|Peter Pan',
+  'gatsby|65763|了不起的盖茨比|The Great Gatsby',
+  'prince|66670|君主论|The Prince',
+  'invisible|68163|隐形人|The Invisible Man',
+  'andersen|73931|安徒生童话|Andersen\'s Fairy Tales',
+  'worlds|80168|世界大战|The War of the Worlds',
+  'beyond|89836|善恶的彼岸|Beyond Good and Evil',
+  'whitefang|96418|白牙|White Fang',
+  'meditations|96973|沉思录|Meditations',
+  'frankenstein|97886|弗兰肯斯坦|Frankenstein',
+  'stone|100000|哈利·波特与魔法石|Harry Potter and the Philosopher\'s Stone',
+  'dorian|106339|道林·格雷的画像|The Picture of Dorian Gray',
+  'tolive|115000|活着|To Live',
+  'hobbit|123000|霍比特人|The Hobbit',
+  'grimm|132467|格林童话|Grimms\' Fairy Tales',
+  '1984|136278|一九八四|Nineteen Eighty-Four',
+  'sherlock|138725|福尔摩斯冒险史|The Adventures of Sherlock Holmes',
+  'gulliver|138958|格列佛游记|Gulliver\'s Travels',
+  'walden|152659|瓦尔登湖|Walden',
+  'crusoe|153596|鲁滨逊漂流记|Robinson Crusoe',
+  'huck|154263|哈克贝利·费恩历险记|Adventures of Huckleberry Finn',
+  'divine|157765|神曲|The Divine Comedy',
+  'bovary|159575|包法利夫人|Madame Bovary',
+  'zarathustra|161488|查拉图斯特拉如是说|Thus Spoke Zarathustra',
+  'pride|171701|傲慢与偏见|Pride and Prejudice',
+  'odyssey|173150|奥德赛|The Odyssey',
+  'twocities|187333|双城记|A Tale of Two Cities',
+  'threebody|202000|三体|The Three-Body Problem',
+  'dracula|213648|德古拉|Dracula',
+  'expectations|252176|远大前程|Great Expectations',
+  'janeeyre|256179|简·爱|Jane Eyre',
+  'republic|279539|理想国|The Republic',
+  'crime|285009|罪与罚|Crime and Punishment',
+  'leviathan|304696|利维坦|Leviathan',
+  'moby|306522|白鲸|Moby-Dick',
+  'darkforest|307000|三体Ⅱ·黑暗森林|The Dark Forest',
+  'deathsend|336000|三体Ⅲ·死神永生|Death\'s End',
+  'anna|481659|安娜·卡列尼娜|Anna Karenina',
+  'karamazov|487590|卡拉马佐夫兄弟|The Brothers Karamazov',
+  'quixote|574243|堂吉诃德|Don Quixote',
+  'lotr|625000|魔戒|The Lord of the Rings',
+  'kingdoms|638009|三国演义|Romance of the Three Kingdoms',
+  'montecristo|651128|基督山伯爵|The Count of Monte Cristo',
+  'warpeace|769001|战争与和平|War and Peace',
+  'journeywest|783200|西游记|Journey to the West',
+  'miserables|801791|悲惨世界|Les Misérables',
+  'redchamber|903956|红楼梦|Dream of the Red Chamber',
+  'watermargin|958242|水浒传|Water Margin',
+  'ordinary|998000|平凡的世界|Ordinary World',
+  'harrypotter|1409000|《哈利·波特》全集|the entire Harry Potter series',
+  'losttime|1647000|追忆似水年华|In Search of Lost Time',
+].map((row) => {
+  const [key, tk, z0, en] = row.split('|')
+  const zh = z0.startsWith('《') ? z0 : `《${z0}》`
+  return { key, tokens: Number(tk), zh, en }
+})
+
+// Upstream model camp palettes from src/runtime/home-studio-models-chart.js
+const hdParsePalette = (s) => s.split(' ').map((p) => p.split('/').map((x) => `#${x}`))
+const [HD_P_GM, HD_P_CL, HD_P_GP, HD_P_DS, HD_P_OV] =
+  '4F8BFF/2563EB 22D3EE/0891B2 818CF8/4F46E5 2DD4BF/0D9488 93C5FD/1E40AF|F59E0B/D97706 FB7185/E11D48 F97316/C2410C FBBF24/B45309 F43F5E/BE123C|34D399/059669 A3E635/65A30D 4ADE80/16A34A 5EEAD4/0F766E|A78BFA/7C3AED E879F9/C026D3 C084FC/9333EA F472B6/DB2777|38BDF8/0284C7 EC4899/BE185D 84CC16/4D7C0F FB923C/EA580C C4B5FD/6D28D9 FACC15/CA8A04 14B8A6/115E59 94A3B8/475569'
+    .split('|')
+    .map(hdParsePalette)
+const HD_CAMP_PALETTES = { gemini: HD_P_GM, claude: HD_P_CL, gpt: HD_P_GP, deepseek: HD_P_DS }
+const HD_ALL_FALLBACKS = [...HD_P_OV, ...HD_P_GM, ...HD_P_CL, ...HD_P_GP, ...HD_P_DS]
 
 function hdBoolFlag(value) {
   if (typeof value === 'string') {
@@ -32,6 +127,17 @@ function hdBoolFlag(value) {
 
 function hdFiniteNonNeg(v) {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null
+}
+
+function hdToMs(v) {
+  if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v > 1e11 ? v : v * 1000
+  if (typeof v === 'string' && v.trim()) {
+    const p = Date.parse(v)
+    if (Number.isFinite(p) && p > 0) return p
+    const n = Number(v)
+    if (Number.isFinite(n) && n > 0) return n > 1e11 ? n : n * 1000
+  }
+  return 0
 }
 
 function hdBasename(rawPath) {
@@ -51,15 +157,20 @@ function hdShortModelLabel(rawModel) {
 
 function hdFormatTokens(n) {
   if (!Number.isFinite(n) || n < 0) return '—'
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1).replace(/\.0$/, '')}B`
+  if (n >= 1e9) return `${(Math.round((n / 1e9) * 10) / 10)}B`
+  if (n >= 1e6) return `${(Math.round((n / 1e6) * 10) / 10)}M`
+  if (n >= 1e3) return `${(Math.round((n / 1e3) * 10) / 10)}k`
   return formatCompactTokens(n)
 }
 
 function hdFormatCount(n) {
   if (!Number.isFinite(n) || n < 0) return '0'
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`
-  if (n >= 1e4) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}k`
-  return String(Math.round(n))
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}
+
+function hdFormatPct(rate, digits = 1) {
+  if (!Number.isFinite(rate)) return '—'
+  return `${(rate * 100).toFixed(digits)}%`
 }
 
 function hdLocalDateKey(ms) {
@@ -68,6 +179,143 @@ function hdLocalDateKey(ms) {
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${day}`
+}
+
+function hdShortDate(dateKey, lang) {
+  const parts = String(dateKey || '').split('-')
+  if (parts.length !== 3) return String(dateKey || '')
+  try {
+    const fmt = new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'zh-CN', { month: 'short', day: 'numeric' })
+    return fmt.format(new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])))
+  } catch {
+    return `${Number(parts[1])}/${Number(parts[2])}`
+  }
+}
+
+export function hdDetectModelCamp(id) {
+  const s = String(id || '').toLowerCase()
+  if (/gemini|neon|carbon|hydrogen|argon|helium|orchestrator|palm|bard/.test(s)) return 'gemini'
+  if (/claude|anthropic|opus|sonnet|haiku/.test(s)) return 'claude'
+  if (/gpt|openai|codex|chatgpt|\bo[134](?:-|\b)/.test(s)) return 'gpt'
+  if (/deepseek/.test(s)) return 'deepseek'
+  return 'other'
+}
+
+function hdHslToHex(hDeg, sPct, lPct) {
+  const h = (((hDeg % 360) + 360) % 360) / 360
+  const s = sPct / 100
+  const l = lPct / 100
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s
+  const p = 2 * l - q
+  const ch = (t) => {
+    const k = t < 0 ? t + 1 : t > 1 ? t - 1 : t
+    const v = k < 1 / 6 ? p + (q - p) * 6 * k : k < 0.5 ? q : k < 2 / 3 ? p + (q - p) * (2 / 3 - k) * 6 : p
+    return Math.round(v * 255).toString(16).padStart(2, '0').toUpperCase()
+  }
+  return `#${ch(h + 1 / 3)}${ch(h)}${ch(h - 1 / 3)}`
+}
+
+export function hdResolveModelColours(ids) {
+  const usedD = new Set()
+  const usedL = new Set()
+  const out = {}
+  let seq = 0
+  const uniq = [...new Set((Array.isArray(ids) ? ids : []).filter(Boolean))].sort()
+  for (let idx = 0; idx < uniq.length; idx += 1) {
+    const id = uniq[idx]
+    const camp = hdDetectModelCamp(id)
+    let picked = [...(HD_CAMP_PALETTES[camp] || []), ...HD_ALL_FALLBACKS].find((p) => !usedD.has(p[0]) && !usedL.has(p[1])) || null
+    if (!picked) {
+      let h = 2166136261
+      for (let i = 0; i < id.length; i += 1) h = Math.imul(h ^ id.charCodeAt(i), 16777619)
+      for (let st = 0, bH = (h >>> 0) % 360; st < 360; st += 1) {
+        const hue = (bH + st * 137.508) % 360
+        const dH = hdHslToHex(hue, 76, st % 2 ? 54 : 64)
+        const lH = hdHslToHex(hue, 72, st % 2 ? 34 : 42)
+        if (!usedD.has(dH) && !usedL.has(lH)) {
+          picked = [dH, lH]
+          break
+        }
+      }
+    }
+    if (!picked) picked = ['#4F8BFF', '#2563EB']
+    usedD.add(picked[0])
+    usedL.add(picked[1])
+    out[id] = { idx: seq % 10, dark: picked[0], light: picked[1], camp }
+    seq += 1
+  }
+  return out
+}
+
+export function hdAxisMax(peak) {
+  const p = Number(peak)
+  if (!(p > 0)) return 0
+  const m = 10 ** Math.floor(Math.log10(p))
+  const s = p / m
+  return (s <= 1 ? 1 : s <= 2 ? 2 : s <= 2.5 ? 2.5 : s <= 5 ? 5 : 10) * m
+}
+
+export function hdHomeChartTicks(widths, axisW, gap = 8, colGap = 2) {
+  const n = widths.length
+  const col = n && axisW > 0 ? (axisW - colGap * (n - 1)) / n : 0
+  if (!(col > 0)) return []
+  const w0 = Math.max(0, ...widths)
+  const need = w0 + gap + Math.max(0, (w0 - col) / 2)
+  let step = 1
+  while (step < n && step * (col + colGap) < need) step += 1
+  const boxes = []
+  const kept = []
+  for (let i = n - 1; i >= 0; i -= step) {
+    boxes.unshift({
+      index: i,
+      left: Math.min(Math.max(i * (col + colGap) + (col - widths[i]) / 2, 0), Math.max(axisW - widths[i], 0)),
+    })
+  }
+  for (let i = boxes.length - 1; i >= 0; i -= 1) {
+    if (!kept[0] || boxes[i].left + widths[boxes[i].index] + gap <= kept[0].left) {
+      kept.unshift(boxes[i])
+    }
+  }
+  return kept
+}
+
+export function hdBuildSplinePaths(series, top, nP) {
+  const f = (v) => v.toFixed(1)
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v))
+  const pts = series.map((v, i) => [
+    nP < 2 ? 500 : ((i + 0.5) / nP) * 1000,
+    Math.max(2, 160 - (top > 0 ? (v / top) * 160 : 0)),
+  ])
+  let dl = nP < 2 ? `M0 ${f(pts[0][1])} L1000 ${f(pts[0][1])}` : `M${f(pts[0][0])} ${f(pts[0][1])}`
+  for (let i = 0; i < nP - 1; i += 1) {
+    const a = pts[i ? i - 1 : 0]
+    const b = pts[i]
+    const c = pts[i + 1]
+    const e = pts[i + 2 < nP ? i + 2 : nP - 1]
+    const lo = Math.min(b[1], c[1])
+    const hi = Math.max(b[1], c[1])
+    dl += ` C${f(b[0] + (c[0] - a[0]) / 6)} ${f(cl(b[1] + (c[1] - a[1]) / 6, lo, hi))} ${f(c[0] - (e[0] - b[0]) / 6)} ${f(cl(c[1] - (e[1] - b[1]) / 6, lo, hi))} ${f(c[0])} ${f(c[1])}`
+  }
+  const areaD = `${dl} L${nP < 2 ? 1000 : f(pts[nP - 1][0])} 160 L${nP < 2 ? 0 : f(pts[0][0])} 160 Z`
+  return { pts, lineD: dl, areaD }
+}
+
+function hdPickUpstreamBook(tokens, bookPick, metric, lang) {
+  if (!Number.isFinite(tokens) || tokens <= 0) return ''
+  const pk = typeof bookPick === 'number' && Number.isFinite(bookPick) ? Math.max(0, Math.min(0.999999, bookPick)) : 0.07
+  let idx = Math.min(HD_BOOKS.length - 1, Math.floor(pk * HD_BOOKS.length))
+  while (idx >= 0 && tokens < HD_BOOKS[idx].tokens) idx -= 1
+  if (idx < 0) return ''
+  const b = HD_BOOKS[idx]
+  const count = hdFormatCount(Math.max(1, Math.round(tokens / b.tokens)))
+  if (lang === 'en') {
+    return metric === 'billed'
+      ? `Your billable token usage equals ~${count}× ${b.en}.`
+      : `You've used ~${count}× the tokens in ${b.en}.`
+  }
+  return metric === 'billed'
+    ? `你的计费 Token 用量相当于 ${count} 本${b.zh}。`
+    : `你的 Token 用量相当于 ${count} 本${b.zh}。`
 }
 
 function hdNormalizeWorkspaces(workspaces) {
@@ -117,16 +365,9 @@ function hdResolveProject(raw, wsIndex, lang) {
     const hit = wsIndex.byPath.get(normCwd)
     return { id: hit.id, label: hit.label }
   }
-  if (wsId) {
-    return { id: wsId, label: hdBasename(rawCwd) || wsId }
-  }
-  if (rawCwd) {
-    return { id: normCwd, label: hdBasename(rawCwd) || rawCwd }
-  }
-  return {
-    id: '__default__',
-    label: lang === 'en' ? 'Default' : '默认工作区',
-  }
+  if (wsId) return { id: wsId, label: hdBasename(rawCwd) || wsId }
+  if (rawCwd) return { id: normCwd, label: hdBasename(rawCwd) || rawCwd }
+  return { id: '__default__', label: lang === 'en' ? 'Default' : '默认工作区' }
 }
 
 function hdExtractSessionBilledTokens(raw, metrics) {
@@ -138,65 +379,85 @@ function hdExtractSessionBilledTokens(raw, metrics) {
 }
 
 function hdBuildHeatmap(dailyMap, nowMs, weeks) {
-  const safeWeeks = weeks === 36 ? 36 : 24
-  const totalCells = safeWeeks * 7
+  const safeWeeks = weeks === 36 ? 36 : (weeks === 24 ? 24 : 26)
   const nowDate = new Date(nowMs)
   const todayMidnight = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate())
-  const todayDow = todayMidnight.getDay() // 0=Sun..6=Sat
-  const endOfWeek = new Date(todayMidnight.getFullYear(), todayMidnight.getMonth(), todayMidnight.getDate() + (6 - todayDow))
-  const startMidnight = new Date(endOfWeek.getFullYear(), endOfWeek.getMonth(), endOfWeek.getDate() - (totalCells - 1))
   const todayKey = hdLocalDateKey(todayMidnight.getTime())
 
-  const cells = []
-  let maxTokens = 0
-  let maxSessions = 0
+  let startMidnight
+  let endMidnight
+  if (safeWeeks === 26) {
+    // Exact upstream usage-core.js hGrid(): 182 days aligned back to Sunday, ending on today
+    startMidnight = new Date(todayMidnight)
+    startMidnight.setDate(startMidnight.getDate() - 181)
+    startMidnight.setDate(startMidnight.getDate() - startMidnight.getDay())
+    endMidnight = todayMidnight
+  } else {
+    const totalCells = safeWeeks * 7
+    const todayDow = todayMidnight.getDay()
+    endMidnight = new Date(todayMidnight.getFullYear(), todayMidnight.getMonth(), todayMidnight.getDate() + (6 - todayDow))
+    startMidnight = new Date(endMidnight.getFullYear(), endMidnight.getMonth(), endMidnight.getDate() - (totalCells - 1))
+  }
 
-  for (let i = 0; i < totalCells; i += 1) {
-    const d = new Date(startMidnight.getFullYear(), startMidnight.getMonth(), startMidnight.getDate() + i)
-    const dateKey = hdLocalDateKey(d.getTime())
+  const cells = []
+  let peakTokens = 0
+  let peakSessions = 0
+
+  for (const cur = new Date(startMidnight); cur <= endMidnight; cur.setDate(cur.getDate() + 1)) {
+    const dateKey = hdLocalDateKey(cur.getTime())
     const isFuture = dateKey > todayKey
     const bucket = !isFuture ? dailyMap.get(dateKey) : null
     const tokens = bucket ? bucket.tokens : 0
     const sessions = bucket ? bucket.sessions : 0
-    if (tokens > maxTokens) maxTokens = tokens
-    if (sessions > maxSessions) maxSessions = sessions
+    if (tokens > peakTokens) peakTokens = tokens
+    if (sessions > peakSessions) peakSessions = sessions
     cells.push({ dateKey, tokens, sessions, level: 0, future: isFuture })
   }
 
+  // Exact upstream 5-level scale: Math.max(1, Math.min(5, Math.ceil((tokens / peak) * 5)))
   for (let i = 0; i < cells.length; i += 1) {
     const c = cells[i]
     if (c.future || (c.tokens <= 0 && c.sessions <= 0)) {
       c.level = 0
       continue
     }
-    const ratio = maxTokens > 0
-      ? c.tokens / maxTokens
-      : (maxSessions > 0 ? c.sessions / maxSessions : 0)
-    if (ratio <= 0.25) c.level = 1
-    else if (ratio <= 0.50) c.level = 2
-    else if (ratio <= 0.75) c.level = 3
-    else c.level = 4
+    const ratio = peakTokens > 0
+      ? c.tokens / peakTokens
+      : (peakSessions > 0 ? c.sessions / peakSessions : 0)
+    c.level = Math.max(1, Math.min(5, Math.ceil(ratio * 5)))
   }
   return cells
 }
 
 /**
- * Pure aggregator for the Home Usage Dashboard.
- * Computes KPI metrics, model/project rankings, Sun–Sat aligned contribution
- * heatmap, and literary book equivalent directly from DSH local snapshots.
+ * Pure aggregator for the Home Studio Panel.
+ * Computes KPI metrics, 30-day per-model daily chart series (`modelDays`),
+ * model & workspace rankings, 26-week 5-level heatmap, quota windows (when
+ * present on DSH snapshots), and upstream 64-book literary equivalent.
  */
 export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
   const projectId = String(options.projectId || 'all').trim() || 'all'
   const metric = options.metric === 'billed' ? 'billed' : 'total'
   const rangeDays = Number(options.rangeDays) === 7 ? 7 : (Number(options.rangeDays) === 30 ? 30 : 0)
   const nowMs = Number.isFinite(Number(options.nowMs)) ? Number(options.nowMs) : Date.now()
-  const weeks = Number(options.weeks) === 36 ? 36 : 24
+  const weeks = Number(options.weeks) === 36 ? 36 : (Number(options.weeks) === 24 ? 24 : 26)
   const lang = options.lang === 'en' ? 'en' : 'zh-CN'
+  const bookPick = typeof options.bookPick === 'number' && Number.isFinite(options.bookPick) ? options.bookPick : 0.07
 
   const cutoff = rangeDays > 0 ? nowMs - rangeDays * HD_DAY_MS : 0
-  const wsIndex = hdNormalizeWorkspaces(workspaces)
+  const chartDays = rangeDays > 0 && rangeDays < 30 ? rangeDays : 30
+  const chartCutoffDate = new Date(nowMs)
+  chartCutoffDate.setHours(0, 0, 0, 0)
+  chartCutoffDate.setDate(chartCutoffDate.getDate() - chartDays + 1)
+  const chartStartKey = hdLocalDateKey(chartCutoffDate.getTime())
 
+  const wsIndex = hdNormalizeWorkspaces(workspaces)
   const rangeRows = []
+  let latestProjectId = ''
+  let latestProjectTs = 0
+  let latestQuota = null
+  let latestQuotaTs = 0
+
   if (byId && typeof byId === 'object') {
     const keys = Object.keys(byId)
     for (let i = 0; i < keys.length; i += 1) {
@@ -204,20 +465,66 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
       const raw = byId[id]
       if (!raw || typeof raw !== 'object' || hdBoolFlag(raw.blank)) continue
       const m = extractSessionMetrics(raw)
-      const ts = hdFiniteNonNeg(raw.updatedAt)
-        ?? hdFiniteNonNeg(raw.lastActivityAt)
-        ?? hdFiniteNonNeg(raw.createdAt)
-        ?? m.updatedAt
-        ?? 0
+      const ts = hdToMs(raw.updatedAt)
+        || hdToMs(raw.lastActivityAt)
+        || hdToMs(raw.createdAt)
+        || hdToMs(m.updatedAt)
+        || 0
+
+      if (m.quota && ts >= latestQuotaTs) {
+        latestQuota = m.quota
+        latestQuotaTs = ts
+      }
+
       if (cutoff > 0 && ts > 0 && ts < cutoff) continue
       const proj = hdResolveProject(raw, wsIndex, lang)
       const isSubagent = Boolean(raw.parentSessionId || raw.parentId || raw.origin === 'subagent')
+      if (!isSubagent && ts >= latestProjectTs && proj.id !== '__default__') {
+        latestProjectTs = ts
+        latestProjectId = proj.id
+      }
+
+      const projVals = raw.projectionValues || raw.projections || null
+      const tu = projVals && typeof projVals.tokenUsage === 'object' ? projVals.tokenUsage : null
+      const uncachedIn = hdFiniteNonNeg(tu?.uncachedInputTokens) || 0
+      const cacheWrite = hdFiniteNonNeg(tu?.cacheWriteTokens) || 0
       const totalTokens = m.inputTotal + m.outputTokens
       const billedTokens = hdExtractSessionBilledTokens(raw, m)
       const displayTokens = metric === 'billed' ? billedTokens : totalTokens
       const messages = m.turns !== null
         ? m.turns
         : (m.steps !== null ? m.steps : (hdFiniteNonNeg(raw.messageCount) || 0))
+
+      // Extract per-request breakdown if contextTimeline.requests carries timestamps + usage
+      const tlReqs = Array.isArray(projVals?.contextTimeline?.requests) ? projVals.contextTimeline.requests : null
+      const reqBuckets = []
+      if (tlReqs && tlReqs.length > 0) {
+        for (let ri = 0; ri < tlReqs.length; ri += 1) {
+          const rq = tlReqs[ri]
+          if (!rq || typeof rq !== 'object') continue
+          const u = rq.usage || rq.tokenUsage || rq
+          const rIn = hdFiniteNonNeg(u.uncachedInputTokens ?? u.inputTokens ?? u.input_tokens) || 0
+          const rCr = hdFiniteNonNeg(u.cacheReadTokens ?? u.cache_read_input_tokens) || 0
+          const rCw = hdFiniteNonNeg(u.cacheWriteTokens ?? u.cache_creation_input_tokens) || 0
+          const rOut = hdFiniteNonNeg(u.outputTokens ?? u.output_tokens) || 0
+          const rTot = rIn + rCr + rCw + rOut
+          if (rTot <= 0) continue
+          const rBil = rIn + rCw + rOut
+          const rTs = hdToMs(rq.timestamp ?? rq.createdAt ?? rq.startedAt ?? rq.time) || ts
+          const rModel = hdShortModelLabel(rq.model || m.model)
+          reqBuckets.push({
+            ts: rTs,
+            dateKey: rTs > 0 ? hdLocalDateKey(rTs) : '',
+            model: rModel,
+            tokens: metric === 'billed' ? rBil : rTot,
+            input: rIn,
+            cacheRead: rCr,
+            cacheWrite: rCw,
+            output: rOut,
+          })
+        }
+      }
+
       rangeRows.push({
         id,
         ts,
@@ -229,14 +536,18 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
         billedTokens,
         displayTokens,
         inputTotal: m.inputTotal,
+        uncachedIn,
         cacheRead: m.cacheRead,
+        cacheWrite,
+        outputTokens: m.outputTokens,
         modelRaw: m.model || '',
         modelLabel: hdShortModelLabel(m.model),
+        reqBuckets,
       })
     }
   }
 
-  // Build full in-range projects summary (for project filter dropdown + interactive Projects tab)
+  // Build full in-range projects summary (for project filter dropdown + Projects tab)
   const allProjectMap = new Map()
   let allRangeDisplayTokens = 0
   for (let i = 0; i < rangeRows.length; i += 1) {
@@ -244,11 +555,13 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
     allRangeDisplayTokens += r.displayTokens
     let entry = allProjectMap.get(r.projectId)
     if (!entry) {
-      entry = { id: r.projectId, label: r.projectLabel, tokens: 0, sessions: 0 }
+      entry = { id: r.projectId, label: r.projectLabel, tokens: 0, sessions: 0, inputTotal: 0, cacheRead: 0 }
       allProjectMap.set(r.projectId, entry)
     }
     entry.tokens += r.displayTokens
     entry.sessions += 1
+    entry.inputTotal += r.inputTotal
+    entry.cacheRead += r.cacheRead
   }
   const allProjects = [...allProjectMap.values()]
     .sort((a, b) => (b.tokens - a.tokens) || (b.sessions - a.sessions) || a.label.localeCompare(b.label))
@@ -257,14 +570,21 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
       label: p.label,
       tokens: p.tokens,
       sessions: p.sessions,
+      cacheHitRate: p.inputTotal > 0 ? p.cacheRead / p.inputTotal : null,
       sharePct: allRangeDisplayTokens > 0
         ? Math.round((p.tokens / allRangeDisplayTokens) * 100)
         : (rangeRows.length > 0 ? Math.round((p.sessions / rangeRows.length) * 100) : 0),
     }))
 
   const projectOptions = [
-    { id: 'all', label: lang === 'en' ? 'All Projects' : '全部项目', sessions: rangeRows.length },
-    ...allProjects.map((p) => ({ id: p.id, label: p.label, sessions: p.sessions })),
+    { id: 'all', label: lang === 'en' ? 'All Projects' : '全部项目', sessions: rangeRows.length, tokens: allRangeDisplayTokens, current: false },
+    ...allProjects.map((p) => ({
+      id: p.id,
+      label: p.label,
+      sessions: p.sessions,
+      tokens: p.tokens,
+      current: Boolean(latestProjectId && p.id === latestProjectId),
+    })),
   ]
 
   // Apply project filter
@@ -285,8 +605,29 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
 
   const activeDaySet = new Set()
   const dailyMap = new Map()
+  const dayModelMap = new Map()
   const modelMap = new Map()
   const projectMap = new Map()
+
+  const addDayBucket = (dk, tok, sessInc, modelName) => {
+    if (!dk) return
+    activeDaySet.add(dk)
+    let db = dailyMap.get(dk)
+    if (!db) {
+      db = { tokens: 0, sessions: 0 }
+      dailyMap.set(dk, db)
+    }
+    db.tokens += tok
+    db.sessions += sessInc
+    if (modelName && tok > 0 && dk >= chartStartKey) {
+      let dm = dayModelMap.get(dk)
+      if (!dm) {
+        dm = {}
+        dayModelMap.set(dk, dm)
+      }
+      dm[modelName] = (dm[modelName] || 0) + tok
+    }
+  }
 
   for (let i = 0; i < selectedRows.length; i += 1) {
     const r = selectedRows[i]
@@ -304,37 +645,51 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
     totalInput += r.inputTotal
     totalCacheRead += r.cacheRead
 
-    if (r.ts > 0) {
-      const dk = hdLocalDateKey(r.ts)
-      activeDaySet.add(dk)
-      let db = dailyMap.get(dk)
-      if (!db) {
-        db = { tokens: 0, sessions: 0 }
-        dailyMap.set(dk, db)
+    if (r.reqBuckets.length > 0) {
+      const seenDays = new Set()
+      for (let ri = 0; ri < r.reqBuckets.length; ri += 1) {
+        const rb = r.reqBuckets[ri]
+        const sessInc = rb.dateKey && !seenDays.has(rb.dateKey) ? (seenDays.add(rb.dateKey), 1) : 0
+        addDayBucket(rb.dateKey, rb.tokens, sessInc, rb.model || r.modelLabel)
       }
-      db.tokens += r.displayTokens
-      db.sessions += 1
+    } else if (r.ts > 0) {
+      addDayBucket(hdLocalDateKey(r.ts), r.displayTokens, 1, r.modelLabel)
     }
 
     if (r.modelLabel) {
       let mb = modelMap.get(r.modelLabel)
       if (!mb) {
-        mb = { model: r.modelLabel, rawModel: r.modelRaw, tokens: 0, sessions: 0, inputTotal: 0, cacheRead: 0 }
+        mb = {
+          model: r.modelLabel,
+          rawModel: r.modelRaw,
+          tokens: 0,
+          subagentTokens: 0,
+          sessions: 0,
+          inputTotal: 0,
+          inputBilled: 0,
+          output: 0,
+          cacheRead: 0,
+        }
         modelMap.set(r.modelLabel, mb)
       }
       mb.tokens += r.displayTokens
+      if (r.isSubagent) mb.subagentTokens += r.displayTokens
       mb.sessions += 1
       mb.inputTotal += r.inputTotal
+      mb.inputBilled += Math.max(0, r.inputTotal - r.cacheRead)
+      mb.output += r.outputTokens
       mb.cacheRead += r.cacheRead
     }
 
     let pb = projectMap.get(r.projectId)
     if (!pb) {
-      pb = { id: r.projectId, label: r.projectLabel, tokens: 0, sessions: 0 }
+      pb = { id: r.projectId, label: r.projectLabel, tokens: 0, sessions: 0, inputTotal: 0, cacheRead: 0 }
       projectMap.set(r.projectId, pb)
     }
     pb.tokens += r.displayTokens
     pb.sessions += 1
+    pb.inputTotal += r.inputTotal
+    pb.cacheRead += r.cacheRead
   }
 
   const sessionCount = selectedRows.length
@@ -356,11 +711,18 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
       model: m.model,
       rawModel: m.rawModel,
       tokens: m.tokens,
+      subagentTokens: m.subagentTokens,
+      inputDisplay: metric === 'billed' ? m.inputBilled : m.inputTotal,
+      output: m.output,
       sharePct: displayTokens > 0
         ? Math.round((m.tokens / displayTokens) * 100)
         : (sessionCount > 0 ? Math.round((m.sessions / sessionCount) * 100) : 0),
+      shareExact: displayTokens > 0
+        ? (Math.round((m.tokens / displayTokens) * 1000) / 10).toFixed(1)
+        : (sessionCount > 0 ? (Math.round((m.sessions / sessionCount) * 1000) / 10).toFixed(1) : '0.0'),
       sessions: m.sessions,
       cacheHitRate: m.inputTotal > 0 ? m.cacheRead / m.inputTotal : null,
+      camp: hdDetectModelCamp(m.model),
     }))
 
   const projects = [...projectMap.values()]
@@ -369,15 +731,20 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
       id: p.id,
       label: p.label,
       tokens: p.tokens,
+      cacheHitRate: p.inputTotal > 0 ? p.cacheRead / p.inputTotal : null,
       sharePct: displayTokens > 0
         ? Math.round((p.tokens / displayTokens) * 100)
         : (sessionCount > 0 ? Math.round((p.sessions / sessionCount) * 100) : 0),
       sessions: p.sessions,
     }))
 
+  const modelDays = [...dayModelMap.keys()]
+    .sort()
+    .map((date) => ({ date, models: dayModelMap.get(date) }))
+
   const topModel = models.length > 0 ? models[0].model : ''
   const heatmap = hdBuildHeatmap(dailyMap, nowMs, weeks)
-  const book = pickBookEquivalent(displayTokens, lang)
+  const book = hdPickUpstreamBook(displayTokens, bookPick, metric, lang)
 
   return {
     metric,
@@ -394,75 +761,79 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
     subagentSharePct,
     activeDays: activeDaySet.size,
     cacheHitRate,
+    totalInput,
+    totalCacheRead,
     topModel,
     models,
+    modelDays,
     projects,
     allProjects,
     projectOptions,
     heatmap,
     book,
+    quota: latestQuota,
   }
 }
 
 /**
- * Pure geometry calculator for positioning `#dsh-prism-home-dashboard`
- * inside the Hero scrollport without colliding with `.headline` or `.body`.
+ * Pure geometry calculator aligning `#dsh-prism-home-dashboard` identically
+ * to upstream RMvdesi/obsidian-prism:
+ *   - Left-aligned to the composer column's left edge (`columnRect.left`)
+ *   - Compact width = `min(520, columnWidth)`
+ *   - Expanded 2-column width = `columnWidth` (full composer column edge-to-edge)
  */
-export function computeHomeDashboardRect(heroRects, mode = 'antigravity', collapsed = false) {
+export function computeHomeDashboardRect(heroRects, mode = 'antigravity', expanded = false) {
   if (!heroRects || !heroRects.scrollRect || mode === 'off') {
-    return { visible: false, top: 0, left: 0, width: 468, maxHeight: 0 }
+    return { visible: false, top: 0, left: 0, width: HD_COMPACT_WIDTH, maxHeight: 0 }
   }
   const scrollRect = heroRects.scrollRect
   const headlineRect = heroRects.headlineRect || null
   const bodyRect = heroRects.bodyRect || null
-  const viewportWidth = Number(heroRects.viewportWidth) || 1280
+  const columnRect = heroRects.columnRect || null
   const scrollWidth = Number(scrollRect.width) || 0
   if (scrollWidth < 300) {
     return { visible: false, top: 0, left: 0, width: 0, maxHeight: 0 }
   }
 
-  const width = Math.max(280, Math.min(468, Math.floor(viewportWidth - 320), Math.floor(scrollWidth - 32)))
-  const left = Math.round(scrollRect.left + scrollWidth / 2)
+  const colWidth = columnRect && Number.isFinite(columnRect.width) && columnRect.width >= 320
+    ? Math.min(Math.floor(columnRect.width), Math.floor(scrollWidth - 24))
+    : Math.min(768, Math.floor(scrollWidth - 32))
+  const width = expanded
+    ? Math.max(320, colWidth)
+    : Math.max(280, Math.min(HD_COMPACT_WIDTH, colWidth))
+
+  let left
+  if (columnRect && Number.isFinite(columnRect.left)) {
+    left = Math.round(columnRect.left)
+  } else {
+    left = Math.round(scrollRect.left + Math.max(16, (scrollWidth - colWidth) / 2))
+  }
 
   if (mode === 'above') {
     const anchorTop = scrollRect.top + 14
     const targetBottom = headlineRect && Number.isFinite(headlineRect.top)
-      ? headlineRect.top - 14
-      : (scrollRect.top + Math.min(300, scrollRect.height * 0.42))
+      ? headlineRect.top - 12
+      : (scrollRect.top + Math.min(340, scrollRect.height * 0.45))
     const maxHeight = Math.floor(targetBottom - anchorTop)
-    const minNeeded = collapsed ? 46 : 140
-    if (maxHeight < minNeeded) {
+    if (maxHeight < 140) {
       return { visible: false, top: Math.round(anchorTop), left, width, maxHeight: Math.max(0, maxHeight) }
     }
-    return {
-      visible: true,
-      top: Math.round(anchorTop),
-      left,
-      width,
-      maxHeight,
-    }
+    return { visible: true, top: Math.round(anchorTop), left, width, maxHeight }
   }
 
-  // Default: 'antigravity' mode — centered right below `.headline`, bounded above `.body`
+  // Default: 'antigravity' mode — directly below left-aligned greeting, bounded above workspaceRow/composer
   const headlineBottom = headlineRect && Number.isFinite(headlineRect.bottom)
     ? headlineRect.bottom
     : (scrollRect.top + 88)
   const bodyTop = bodyRect && Number.isFinite(bodyRect.top)
     ? bodyRect.top
     : (scrollRect.bottom - 180)
-  const top = Math.round(headlineBottom + 14)
-  const maxHeight = Math.floor(bodyTop - headlineBottom - 28)
-  const minNeeded = collapsed ? 46 : 140
-  if (maxHeight < minNeeded) {
+  const top = Math.round(headlineBottom + 10)
+  const maxHeight = Math.floor(bodyTop - headlineBottom - 22)
+  if (maxHeight < 140) {
     return { visible: false, top, left, width, maxHeight: Math.max(0, maxHeight) }
   }
-  return {
-    visible: true,
-    top,
-    left,
-    width,
-    maxHeight,
-  }
+  return { visible: true, top, left, width, maxHeight }
 }
 
 export function serializeHomeDashboardJson(data) {
@@ -493,19 +864,17 @@ export function serializeHomeDashboardCsv(data) {
   return lines.join('\n')
 }
 
-function hdLoadCollapsed() {
+function hdReadPref(key) {
   try {
-    return typeof localStorage !== 'undefined' && localStorage.getItem(HOME_DASH_COLLAPSE_KEY) === '1'
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null
   } catch {
-    return false
+    return null
   }
 }
 
-function hdSaveCollapsed(flag) {
+function hdWritePref(key, val) {
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(HOME_DASH_COLLAPSE_KEY, flag ? '1' : '0')
-    }
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, String(val))
   } catch { /* ignore */ }
 }
 
@@ -541,28 +910,43 @@ function hdEl(tag, attrs, children) {
   return node
 }
 
+function hdSvg(tag, attrs, children) {
+  const node = document.createElementNS(HD_SVG_NS, tag)
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v !== null && v !== undefined) node.setAttribute(k, String(v))
+    }
+  }
+  if (Array.isArray(children)) {
+    for (let i = 0; i < children.length; i += 1) {
+      if (children[i]) node.appendChild(children[i])
+    }
+  }
+  return node
+}
+
 function hdClearNode(node) {
   while (node && node.firstChild) node.removeChild(node.firstChild)
 }
 
-function hdExpandIcon() {
-  const svg = document.createElementNS(HD_SVG_NS, 'svg')
-  svg.setAttribute('viewBox', '0 0 16 16')
-  svg.setAttribute('width', '13')
-  svg.setAttribute('height', '13')
-  svg.setAttribute('fill', 'none')
-  svg.setAttribute('stroke', 'currentColor')
-  svg.setAttribute('stroke-width', '1.45')
-  svg.setAttribute('stroke-linecap', 'round')
-  svg.setAttribute('stroke-linejoin', 'round')
-  svg.setAttribute('aria-hidden', 'true')
-  const paths = ['M10 2.5h3.5V6', 'M13.5 2.5L9.25 6.75', 'M6 13.5H2.5V10', 'M2.5 13.5l4.25-4.25']
-  for (let i = 0; i < paths.length; i += 1) {
-    const p = document.createElementNS(HD_SVG_NS, 'path')
-    p.setAttribute('d', paths[i])
-    svg.appendChild(p)
+function hdMakeIconSvg(pathData) {
+  return hdSvg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' }, [
+    hdSvg('path', { d: pathData }),
+  ])
+}
+
+function hdApplySwatch(el, spec) {
+  if (!el || !spec) return el
+  if (el.style && typeof el.style.setProperty === 'function') {
+    el.style.setProperty('--op-hd-mc-d', spec.dark)
+    el.style.setProperty('--op-hd-mc-l', spec.light)
   }
-  return svg
+  return el
+}
+
+function hdIsLightTheme() {
+  if (typeof document === 'undefined' || !document.body) return false
+  return !document.body.hasAttribute('data-ds-dark-theme')
 }
 
 function hdCopyOrDownload(text, filename, mime, onFeedback) {
@@ -584,7 +968,6 @@ function hdCopyOrDownload(text, filename, mime, onFeedback) {
     } catch { /* ignore */ }
     onFeedback(false)
   }
-
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       navigator.clipboard.writeText(text).then(() => onFeedback(true), fallbackDownload)
@@ -598,14 +981,31 @@ export function createHomeDashboardController(store, ctx) {
   let disposed = false
   let active = false
   let cardEl = null
-  let modalEl = null
-  let modalOpen = false
+  let bodyWrapEl = null
+  let heatTipEl = null
+  let shownHeatCell = null
+  let pendingHeatCell = null
+  let pendingHeatGrid = null
+  let heatTipRaf = 0
 
   let activeTab = 'overview' // 'overview' | 'models' | 'projects'
   let projectId = 'all'
-  let metric = 'total' // 'total' | 'billed'
+  let metric = hdReadPref(HOME_DASH_METRIC_KEY) === 'billable' ? 'billed' : 'total'
   let rangeDays = 0 // 0 | 30 | 7
-  let collapsed = hdLoadCollapsed()
+  let isExpanded = hdReadPref(HOME_DASH_EXPAND_KEY) === '1'
+  let modelsExpanded = false
+  let focusedModelId = ''
+  let modelsFocusCtl = null
+  let bookPick = 0.07
+  let wasHero = false
+  let exportFeedback = ''
+  let feedbackTimer = 0
+
+  // Expand/collapse GPU FLIP animation state
+  let animSeq = 0
+  let animTimer = 0
+  let animCleanTimer = 0
+  let animRaf = 0
 
   let mutObs = null
   let resizeObs = null
@@ -613,10 +1013,8 @@ export function createHomeDashboardController(store, ctx) {
   let unsubSessions = null
   let unsubWorkspaces = null
   let rafId = 0
-  let feedbackTimer = 0
-  let modalFeedback = ''
   let lastCardSig = ''
-  let lastModalSig = ''
+  let lastHeroRef = null
 
   const getService = (name) => {
     try {
@@ -655,15 +1053,16 @@ export function createHomeDashboardController(store, ctx) {
     const scrollEl = document.querySelector('[data-phase="hero"] [data-conversation-scroll]')
       || document.querySelector('[data-conversation-content][data-content-phase="hero"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll]')
     if (!scrollEl || !hdIsVisibleNode(scrollEl)) return null
-    const rootEl = scrollEl.querySelector('[data-composer-seat]') || scrollEl.firstElementChild || null
     const headlineEl = scrollEl.querySelector('[class*="_headline"]')
-    // In DSH 0.4.0, HeroShell renders an empty 0px `[class*="_body"]` right under
-    // `.headline`; anchor the lower bound to the real workspace row or composer card.
     const bodyEl = scrollEl.querySelector('[class*="_heroWorkspaceRow"]')
       || scrollEl.querySelector('[data-composer-card]')
       || scrollEl.querySelector('[data-composer-seat] [contenteditable]')
       || null
-    return { scrollEl, rootEl, headlineEl, bodyEl }
+    const columnEl = scrollEl.querySelector('[data-composer-card]')
+      || scrollEl.querySelector('[class*="_stack"]')
+      || scrollEl.querySelector('[class*="_composerHero"]')
+      || null
+    return { scrollEl, headlineEl, bodyEl, columnEl }
   }
 
   const setHeroAttr = (on) => {
@@ -673,8 +1072,84 @@ export function createHomeDashboardController(store, ctx) {
     else root.removeAttribute(HD_HERO_ATTR)
   }
 
+  const resetAnimInline = () => {
+    if (!cardEl) return
+    cardEl.removeAttribute('data-op-hd-anim')
+    const st = cardEl.style
+    if (!st) return
+    st.transition = ''
+    st.transform = ''
+    st.transformOrigin = ''
+    st.clipPath = ''
+    st.willChange = ''
+  }
+
+  const cancelPanelAnim = () => {
+    animSeq += 1
+    if (animTimer) { clearTimeout(animTimer); animTimer = 0 }
+    if (animCleanTimer) { clearTimeout(animCleanTimer); animCleanTimer = 0 }
+    if (animRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(animRaf); animRaf = 0 }
+    resetAnimInline()
+    return animSeq
+  }
+
+  const isMotionOff = () => {
+    const root = typeof document !== 'undefined' ? document.documentElement : null
+    if (root && root.getAttribute('data-dsh-prism-motion') === 'off') return true
+    try {
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)')?.matches)
+      }
+    } catch { /* ignore */ }
+    return false
+  }
+
+  const hideHeatTip = () => {
+    shownHeatCell = null
+    pendingHeatCell = null
+    pendingHeatGrid = null
+    if (heatTipRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(heatTipRaf)
+      heatTipRaf = 0
+    }
+    if (heatTipEl) heatTipEl.removeAttribute('data-shown')
+  }
+
+  const flushHeatTip = () => {
+    heatTipRaf = 0
+    const cell = pendingHeatCell
+    const grid = pendingHeatGrid
+    const tipText = cell && cell.isConnected !== false && grid && heatTipEl ? cell.getAttribute('data-tip') : ''
+    if (!tipText) return
+    shownHeatCell = cell
+    const gW = grid.clientWidth || 480
+    const gH = grid.clientHeight || 96
+    const cL = cell.offsetLeft || 0
+    const cT = cell.offsetTop || 0
+    const cW = cell.offsetWidth || 14
+    const cH = cell.offsetHeight || 14
+    const estW = Math.max(92, Math.min(240, tipText.length * 6.8 + 18))
+    const left = Math.min(Math.max(cL + (cW - estW) * 0.5, 0), Math.max(0, gW - estW))
+    const bH = gH - cT - cH
+    const top = bH > cT && bH >= 30 ? cT + cH + 6 : cT - 30
+    heatTipEl.style.transform = `translate3d(${Math.round(left)}px,${Math.round(top)}px,0)`
+    if (heatTipEl.textContent !== tipText) heatTipEl.textContent = tipText
+    heatTipEl.setAttribute('data-shown', 'true')
+  }
+
+  const showHeatTip = (cell, grid) => {
+    if (!cell || !heatTipEl || cell === shownHeatCell) return
+    pendingHeatCell = cell
+    pendingHeatGrid = grid
+    if (typeof requestAnimationFrame === 'function') {
+      if (!heatTipRaf) heatTipRaf = requestAnimationFrame(flushHeatTip)
+    } else {
+      flushHeatTip()
+    }
+  }
+
   const ensureCard = () => {
-    if (cardEl && cardEl.isConnected) return cardEl
+    if (cardEl && cardEl.isConnected && bodyWrapEl && bodyWrapEl.parentNode === cardEl) return cardEl
     if (typeof document === 'undefined' || !document.body) return null
     const existing = document.getElementById(HOME_DASH_ID)
     if (existing && existing.parentNode) existing.parentNode.removeChild(existing)
@@ -682,32 +1157,24 @@ export function createHomeDashboardController(store, ctx) {
       id: HOME_DASH_ID,
       role: 'region',
       'data-visible': '0',
-      'data-collapsed': collapsed ? '1' : '0',
+      'data-expanded': isExpanded ? '1' : '0',
     })
+    bodyWrapEl = hdEl('div', { className: 'op-hd-panel-body' })
+    cardEl.appendChild(bodyWrapEl)
     document.body.appendChild(cardEl)
     return cardEl
   }
 
-  const removeModal = () => {
-    modalOpen = false
-    modalFeedback = ''
-    lastModalSig = ''
-    if (feedbackTimer) {
-      clearTimeout(feedbackTimer)
-      feedbackTimer = 0
-    }
-    if (modalEl && modalEl.parentNode) {
-      modalEl.parentNode.removeChild(modalEl)
-    }
-    modalEl = null
-  }
-
   const removeCard = () => {
+    cancelPanelAnim()
+    hideHeatTip()
     lastCardSig = ''
-    if (cardEl && cardEl.parentNode) {
-      cardEl.parentNode.removeChild(cardEl)
-    }
+    modelsFocusCtl = null
+    if (feedbackTimer) { clearTimeout(feedbackTimer); feedbackTimer = 0 }
+    if (cardEl && cardEl.parentNode) cardEl.parentNode.removeChild(cardEl)
     cardEl = null
+    bodyWrapEl = null
+    heatTipEl = null
   }
 
   const bindDataSubscriptions = () => {
@@ -736,426 +1203,6 @@ export function createHomeDashboardController(store, ctx) {
     unsubWorkspaces = null
   }
 
-  const buildKpiGrid = (data, t, isModal = false) => {
-    const tokLabel = data.metric === 'billed' ? t('hdKpiBilledTokens') : t('hdKpiTotalTokens')
-    const shareText = data.sessionCount > 0
-      ? `${t('hdMainSession')} ${data.mainSharePct}% · ${t('hdSubagent')} ${data.subagentSharePct}%`
-      : t('hdLocalOnly')
-    const cacheText = data.cacheHitRate !== null ? `${Math.round(data.cacheHitRate * 100)}%` : '—'
-    const topModelText = data.topModel || '—'
-    const sessSub = data.subagentSessionCount > 0
-      ? `${t('hdMainShort')} ${data.mainSessionCount} · ${t('hdSubShort')} ${data.subagentSessionCount}`
-      : t('hdLocalOnly')
-
-    const tiles = [
-      { label: t('hdKpiSessions'), value: hdFormatCount(data.sessionCount), sub: sessSub },
-      { label: t('hdKpiMessages'), value: hdFormatCount(data.messageCount), sub: data.rangeDays > 0 ? t(data.rangeDays === 7 ? 'hdRange7d' : 'hdRange30d') : t('hdRangeAll') },
-      { label: tokLabel, value: hdFormatTokens(data.displayTokens), sub: shareText },
-      { label: t('hdKpiActiveDays'), value: `${data.activeDays}`, sub: t('hdUnitDays') },
-      { label: t('hdKpiCacheHit'), value: cacheText, sub: t('hdLocalOnly') },
-      { label: t('hdKpiTopModel'), value: topModelText, sub: data.models.length > 0 ? `${data.models[0].sharePct}%` : '—', title: data.models[0]?.rawModel || topModelText },
-    ]
-
-    return hdEl('div', { className: isModal ? 'op-hd-kpi-grid op-hd-kpi-grid-modal' : 'op-hd-kpi-grid' }, tiles.map((tile) => hdEl('div', {
-      className: 'op-hd-kpi',
-      title: tile.title || `${tile.label}: ${tile.value}`,
-    }, [
-      hdEl('div', { className: 'op-hd-kpi-lbl', text: tile.label }),
-      hdEl('div', { className: 'op-hd-kpi-val', text: tile.value }),
-      hdEl('div', { className: 'op-hd-kpi-sub', text: tile.sub }),
-    ])))
-  }
-
-  const buildHeatmapEl = (heatmap, t, weeks) => {
-    const grid = hdEl('div', {
-      className: weeks === 36 ? 'op-hd-heatmap op-hd-heatmap-36' : 'op-hd-heatmap',
-      role: 'img',
-      'aria-label': t('hdHeatmapAria'),
-    })
-    for (let i = 0; i < heatmap.length; i += 1) {
-      const c = heatmap[i]
-      const tip = c.future
-        ? c.dateKey
-        : `${c.dateKey} · ${hdFormatTokens(c.tokens)} tok · ${c.sessions} ${t('hdUnitSessions')}`
-      grid.appendChild(hdEl('span', {
-        className: 'op-hd-cell',
-        'data-level': String(c.level),
-        'data-future': c.future ? '1' : '0',
-        title: tip,
-      }))
-    }
-    return grid
-  }
-
-  const buildModelsList = (models, t) => {
-    if (!models || models.length === 0) {
-      return hdEl('div', { className: 'op-hd-empty', text: t('hdEmptyData') })
-    }
-    return hdEl('div', { className: 'op-hd-rank-list' }, models.slice(0, 12).map((m) => {
-      const cacheStr = m.cacheHitRate !== null ? ` · ${t('hdCacheShort')} ${Math.round(m.cacheHitRate * 100)}%` : ''
-      const fill = hdEl('span', { className: 'op-hd-bar-fill' })
-      fill.style.width = `${Math.max(4, Math.min(100, m.sharePct))}%`
-      return hdEl('div', { className: 'op-hd-rank-row', title: m.rawModel || m.model }, [
-        hdEl('div', { className: 'op-hd-rank-top' }, [
-          hdEl('span', { className: 'op-hd-rank-name', text: m.model }),
-          hdEl('span', { className: 'op-hd-rank-meta', text: `${hdFormatTokens(m.tokens)} · ${m.sharePct}%` }),
-        ]),
-        hdEl('div', { className: 'op-hd-bar-track' }, [fill]),
-        hdEl('div', { className: 'op-hd-rank-sub', text: `${m.sessions} ${t('hdUnitSessions')}${cacheStr}` }),
-      ])
-    }))
-  }
-
-  const buildProjectsList = (projects, activeProjectId, t) => {
-    if (!projects || projects.length === 0) {
-      return hdEl('div', { className: 'op-hd-empty', text: t('hdEmptyData') })
-    }
-    return hdEl('div', { className: 'op-hd-rank-list' }, projects.slice(0, 12).map((p) => {
-      const isSelected = activeProjectId === p.id
-      const fill = hdEl('span', { className: 'op-hd-bar-fill' })
-      fill.style.width = `${Math.max(4, Math.min(100, p.sharePct))}%`
-      return hdEl('button', {
-        type: 'button',
-        className: 'op-hd-rank-row op-hd-rank-btn',
-        'data-active': isSelected ? '1' : '0',
-        title: t('hdFilterProjectTip'),
-        onClick: () => {
-          projectId = isSelected ? 'all' : p.id
-          renderAll()
-        },
-      }, [
-        hdEl('div', { className: 'op-hd-rank-top' }, [
-          hdEl('span', { className: 'op-hd-rank-name', text: p.label }),
-          hdEl('span', { className: 'op-hd-rank-meta', text: `${hdFormatTokens(p.tokens)} · ${p.sharePct}%` }),
-        ]),
-        hdEl('div', { className: 'op-hd-bar-track' }, [fill]),
-        hdEl('div', { className: 'op-hd-rank-sub', text: `${p.sessions} ${t('hdUnitSessions')}` }),
-      ])
-    }))
-  }
-
-  const buildFilterRow = (data, t) => {
-    const select = hdEl('select', {
-      className: 'op-hd-select',
-      'aria-label': t('hdProjectFilterAria'),
-      onChange: (ev) => {
-        projectId = ev.target.value || 'all'
-        renderAll()
-      },
-    })
-    for (let i = 0; i < data.projectOptions.length; i += 1) {
-      const opt = data.projectOptions[i]
-      const optEl = hdEl('option', { value: opt.id, text: opt.label })
-      if (opt.id === projectId) optEl.selected = true
-      select.appendChild(optEl)
-    }
-
-    const metricSeg = hdEl('div', { className: 'op-hd-seg', role: 'group', 'aria-label': t('hdMetricToggleAria') }, [
-      hdEl('button', {
-        type: 'button',
-        className: 'op-hd-seg-btn',
-        'aria-pressed': metric === 'total' ? 'true' : 'false',
-        text: t('hdMetricTotal'),
-        onClick: () => { if (metric !== 'total') { metric = 'total'; renderAll() } },
-      }),
-      hdEl('button', {
-        type: 'button',
-        className: 'op-hd-seg-btn',
-        'aria-pressed': metric === 'billed' ? 'true' : 'false',
-        text: t('hdMetricBilled'),
-        onClick: () => { if (metric !== 'billed') { metric = 'billed'; renderAll() } },
-      }),
-    ])
-
-    const rangeSeg = hdEl('div', { className: 'op-hd-seg', role: 'group', 'aria-label': t('hdRangeToggleAria') }, [
-      [0, 'hdRangeAll'],
-      [30, 'hdRange30d'],
-      [7, 'hdRange7d'],
-    ].map(([days, key]) => hdEl('button', {
-      type: 'button',
-      className: 'op-hd-seg-btn',
-      'aria-pressed': rangeDays === days ? 'true' : 'false',
-      text: t(key),
-      onClick: () => { if (rangeDays !== days) { rangeDays = days; renderAll() } },
-    })))
-
-    return hdEl('div', { className: 'op-hd-filters' }, [select, metricSeg, rangeSeg])
-  }
-
-  const computeDataSig = (lang, data, extra = '') => {
-    const modelsSig = (data.models || []).slice(0, 12).map((m) => `${m.model}:${m.tokens}:${m.sessions}`).join('|')
-    const projSig = (data.allProjects || []).slice(0, 12).map((p) => `${p.id}:${p.tokens}:${p.sessions}`).join('|')
-    const optsSig = (data.projectOptions || []).map((p) => `${p.id}:${p.label}`).join('|')
-    const heatSig = (data.heatmap || []).reduce((acc, c) => acc + (c.tokens > 0 ? `${c.dateKey}:${c.level};` : ''), '')
-    return [
-      lang,
-      activeTab,
-      projectId,
-      metric,
-      rangeDays,
-      collapsed ? '1' : '0',
-      data.sessionCount,
-      data.mainSessionCount,
-      data.subagentSessionCount,
-      data.messageCount,
-      data.displayTokens,
-      data.activeDays,
-      data.cacheHitRate === null ? 'n' : Math.round(data.cacheHitRate * 1000),
-      data.topModel,
-      optsSig,
-      modelsSig,
-      projSig,
-      heatSig,
-      extra,
-    ].join('~')
-  }
-
-  const renderModal = (cfg, lang, t, byId, workspaces) => {
-    if (!modalOpen || typeof document === 'undefined' || !document.body) {
-      if (modalEl && modalEl.parentNode) modalEl.parentNode.removeChild(modalEl)
-      modalEl = null
-      lastModalSig = ''
-      return
-    }
-    const data36 = aggregateHomeDashboard(byId, workspaces, {
-      projectId,
-      metric,
-      rangeDays,
-      weeks: 36,
-      lang,
-    })
-    const sig = computeDataSig(lang, data36, `modal:${modalFeedback}`)
-    if (modalEl && modalEl.isConnected && modalEl.firstChild && sig === lastModalSig) return
-    lastModalSig = sig
-
-    if (!modalEl || !modalEl.isConnected) {
-      const existing = document.getElementById(HOME_DASH_MODAL_ID)
-      if (existing && existing.parentNode) existing.parentNode.removeChild(existing)
-      modalEl = hdEl('div', {
-        id: HOME_DASH_MODAL_ID,
-        role: 'dialog',
-        'aria-modal': 'true',
-        'aria-label': t('hdModalTitle'),
-        onClick: (ev) => {
-          if (ev.target === modalEl) {
-            removeModal()
-          }
-        },
-      })
-      document.body.appendChild(modalEl)
-    }
-
-    hdClearNode(modalEl)
-
-    const setExportToast = (ok) => {
-      modalFeedback = ok ? t('hdExportCopied') : t('hdExportFailed')
-      if (feedbackTimer) clearTimeout(feedbackTimer)
-      feedbackTimer = setTimeout(() => {
-        modalFeedback = ''
-        if (modalOpen) renderAll()
-      }, 1800)
-      renderAll()
-    }
-
-    const head = hdEl('div', { className: 'op-hd-modal-head' }, [
-      hdEl('div', { className: 'op-hd-modal-title', text: t('hdModalTitle') }),
-      hdEl('div', { className: 'op-hd-modal-actions' }, [
-        modalFeedback ? hdEl('span', { className: 'op-hd-toast', text: modalFeedback }) : null,
-        hdEl('button', {
-          type: 'button',
-          className: 'op-hd-act-btn',
-          text: t('hdExportJson'),
-          onClick: () => hdCopyOrDownload(serializeHomeDashboardJson(data36), 'dsh-usage-dashboard.json', 'application/json', setExportToast),
-        }),
-        hdEl('button', {
-          type: 'button',
-          className: 'op-hd-act-btn',
-          text: t('hdExportCsv'),
-          onClick: () => hdCopyOrDownload(serializeHomeDashboardCsv(data36), 'dsh-usage-dashboard.csv', 'text/csv', setExportToast),
-        }),
-        hdEl('button', {
-          type: 'button',
-          className: 'op-hd-icon-btn op-hd-close-btn',
-          'aria-label': t('btnClose'),
-          title: t('btnClose'),
-          text: '×',
-          onClick: () => removeModal(),
-        }),
-      ]),
-    ])
-
-    const legend = hdEl('div', { className: 'op-hd-heat-legend' }, [
-      hdEl('span', { text: t('hdHeatLess') }),
-      ...[0, 1, 2, 3, 4].map((lv) => hdEl('span', { className: 'op-hd-cell', 'data-level': String(lv) })),
-      hdEl('span', { text: t('hdHeatMore') }),
-    ])
-
-    const bookText = data36.book || t('hdBookEmpty')
-    const heatSection = hdEl('div', { className: 'op-hd-modal-sec' }, [
-      hdEl('div', { className: 'op-hd-modal-sec-hd' }, [
-        hdEl('span', { text: t('hdHeat36Title') }),
-        legend,
-      ]),
-      buildHeatmapEl(data36.heatmap, t, 36),
-      hdEl('div', { className: 'op-hd-footer', text: bookText }),
-    ])
-
-    const split = hdEl('div', { className: 'op-hd-modal-split' }, [
-      hdEl('div', { className: 'op-hd-modal-col' }, [
-        hdEl('div', { className: 'op-hd-modal-col-hd', text: t('hdTopModels') }),
-        buildModelsList(data36.models, t),
-      ]),
-      hdEl('div', { className: 'op-hd-modal-col' }, [
-        hdEl('div', { className: 'op-hd-modal-col-hd', text: t('hdTopProjects') }),
-        buildProjectsList(data36.allProjects, projectId, t),
-      ]),
-    ])
-
-    const sheet = hdEl('div', { className: 'op-hd-modal-card' }, [
-      head,
-      buildFilterRow(data36, t),
-      buildKpiGrid(data36, t, true),
-      heatSection,
-      split,
-    ])
-    modalEl.appendChild(sheet)
-  }
-
-  const renderCard = (cfg, lang, t, data) => {
-    const card = ensureCard()
-    if (!card) return
-    const sig = computeDataSig(lang, data, 'card')
-    if (card.firstChild && sig === lastCardSig) return
-    lastCardSig = sig
-    card.setAttribute('aria-label', t('hdAriaLabel'))
-    card.setAttribute('data-collapsed', collapsed ? '1' : '0')
-    hdClearNode(card)
-
-    if (collapsed) {
-      const cacheStr = data.cacheHitRate !== null ? ` · ${t('hdCacheShort')} ${Math.round(data.cacheHitRate * 100)}%` : ''
-      const summaryText = `${hdFormatCount(data.sessionCount)} ${t('hdUnitSessions')} · ${hdFormatTokens(data.displayTokens)} tok${cacheStr}`
-      const pill = hdEl('div', { className: 'op-hd-pill-row' }, [
-        hdEl('button', {
-          type: 'button',
-          className: 'op-hd-pill-expand',
-          title: t('hdExpandTip'),
-          onClick: () => {
-            collapsed = false
-            hdSaveCollapsed(false)
-            updateLayoutAndRender()
-          },
-        }, [
-          hdEl('span', { className: 'op-hd-pill-dot', 'aria-hidden': 'true' }),
-          hdEl('span', { className: 'op-hd-pill-text', text: summaryText }),
-          hdEl('span', { className: 'op-hd-pill-cta', text: `${t('hdExpand')} ▾` }),
-        ]),
-        hdEl('button', {
-          type: 'button',
-          className: 'op-hd-icon-btn',
-          'aria-label': t('hdOpenModal'),
-          title: t('hdOpenModal'),
-          onClick: () => {
-            modalOpen = true
-            renderAll()
-          },
-        }, [hdExpandIcon()]),
-      ])
-      card.appendChild(pill)
-      return
-    }
-
-    // Row 1: Tabs + Collapse + Expand Modal
-    const tabs = hdEl('div', { className: 'op-hd-tabs', role: 'tablist' }, [
-      ['overview', 'hdTabOverview'],
-      ['models', 'hdTabModels'],
-      ['projects', 'hdTabProjects'],
-    ].map(([id, key]) => hdEl('button', {
-      type: 'button',
-      role: 'tab',
-      className: 'op-hd-tab',
-      'aria-selected': activeTab === id ? 'true' : 'false',
-      'data-active': activeTab === id ? '1' : '0',
-      text: t(key),
-      onClick: () => { if (activeTab !== id) { activeTab = id; renderAll() } },
-    })))
-
-    const headerActions = hdEl('div', { className: 'op-hd-head-acts' }, [
-      hdEl('button', {
-        type: 'button',
-        className: 'op-hd-icon-btn',
-        'aria-label': t('hdCollapseTip'),
-        title: t('hdCollapseTip'),
-        text: '▴',
-        onClick: () => {
-          collapsed = true
-          hdSaveCollapsed(true)
-          updateLayoutAndRender()
-        },
-      }),
-      hdEl('button', {
-        type: 'button',
-        className: 'op-hd-icon-btn',
-        'aria-label': t('hdOpenModal'),
-        title: t('hdOpenModal'),
-        onClick: () => {
-          modalOpen = true
-          renderAll()
-        },
-      }, [hdExpandIcon()]),
-    ])
-
-    const row1 = hdEl('div', { className: 'op-hd-row1' }, [tabs, headerActions])
-    const row2 = buildFilterRow(data, t)
-
-    let content
-    if (activeTab === 'models') {
-      content = hdEl('div', { className: 'op-hd-body' }, [buildModelsList(data.models, t)])
-    } else if (activeTab === 'projects') {
-      content = hdEl('div', { className: 'op-hd-body' }, [buildProjectsList(data.allProjects, projectId, t)])
-    } else {
-      const bookFooter = hdEl('div', { className: 'op-hd-footer', text: data.book || t('hdBookEmpty') })
-      content = hdEl('div', { className: 'op-hd-body' }, [
-        buildKpiGrid(data, t, false),
-        buildHeatmapEl(data.heatmap, t, 24),
-        bookFooter,
-      ])
-    }
-
-    card.appendChild(row1)
-    card.appendChild(row2)
-    card.appendChild(content)
-  }
-
-  const renderAll = () => {
-    if (disposed || !active) return
-    const cfg = store.get()
-    const { locale, t } = createTranslator(cfg.language)
-    const { byId, workspaces } = readSnapshots()
-    const data = aggregateHomeDashboard(byId, workspaces, {
-      projectId,
-      metric,
-      rangeDays,
-      weeks: 24,
-      lang: locale,
-    })
-    // Reset stale projectId if that workspace no longer exists in range
-    if (projectId !== 'all' && !data.projectOptions.some((p) => p.id === projectId)) {
-      projectId = 'all'
-      const refreshed = aggregateHomeDashboard(byId, workspaces, {
-        projectId,
-        metric,
-        rangeDays,
-        weeks: 24,
-        lang: locale,
-      })
-      renderCard(cfg, locale, t, refreshed)
-      renderModal(cfg, locale, t, byId, workspaces)
-      return
-    }
-    renderCard(cfg, locale, t, data)
-    renderModal(cfg, locale, t, byId, workspaces)
-  }
-
   const positionCard = (hero, mode) => {
     if (!hero || !cardEl) return
     const scrollRect = typeof hero.scrollEl.getBoundingClientRect === 'function'
@@ -1167,8 +1214,10 @@ export function createHomeDashboardController(store, ctx) {
     const bodyRect = hero.bodyEl && typeof hero.bodyEl.getBoundingClientRect === 'function'
       ? hero.bodyEl.getBoundingClientRect()
       : null
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
-    const rect = computeHomeDashboardRect({ scrollRect, headlineRect, bodyRect, viewportWidth: vw }, mode, collapsed)
+    const columnRect = hero.columnEl && typeof hero.columnEl.getBoundingClientRect === 'function'
+      ? hero.columnEl.getBoundingClientRect()
+      : null
+    const rect = computeHomeDashboardRect({ scrollRect, headlineRect, bodyRect, columnRect }, mode, isExpanded)
 
     if (!rect.visible) {
       cardEl.setAttribute('data-visible', '0')
@@ -1181,6 +1230,843 @@ export function createHomeDashboardController(store, ctx) {
     cardEl.setAttribute('data-visible', '1')
   }
 
+  const toggleExpandAnimated = () => {
+    const nextExpanded = !isExpanded
+    const seq = cancelPanelAnim()
+    const canMeasure = Boolean(cardEl && typeof cardEl.getBoundingClientRect === 'function')
+    const firstRect = canMeasure ? cardEl.getBoundingClientRect() : null
+    const hasGeom = Boolean(firstRect && firstRect.width > 0 && firstRect.height > 0)
+
+    const commit = () => {
+      isExpanded = nextExpanded
+      hdWritePref(HOME_DASH_EXPAND_KEY, isExpanded ? '1' : '0')
+      if (cardEl) cardEl.setAttribute('data-expanded', isExpanded ? '1' : '0')
+      lastCardSig = ''
+      const cfg = store.get()
+      if (lastHeroRef) positionCard(lastHeroRef, cfg.homeDashboardMode || 'antigravity')
+      renderAll(true)
+    }
+
+    if (!cardEl || !hasGeom || typeof requestAnimationFrame !== 'function' || isMotionOff()) {
+      commit()
+      return
+    }
+
+    if (nextExpanded) {
+      commit()
+      const lastRect = cardEl.getBoundingClientRect()
+      const dx = Math.round(firstRect.left - lastRect.left)
+      const dy = Math.round(firstRect.top - lastRect.top)
+      const clipRight = Math.max(0, Math.round(lastRect.width - firstRect.width))
+      const clipBottom = Math.max(0, Math.round(lastRect.height - firstRect.height))
+      if (clipRight <= 2 && Math.abs(dx) <= 1 && Math.abs(dy) <= 1) return
+      cardEl.setAttribute('data-op-hd-anim', 'expand')
+      const st = cardEl.style
+      st.willChange = 'transform, clip-path'
+      st.transition = 'none'
+      st.transformOrigin = '0 0'
+      st.transform = `translate3d(${dx}px,${dy}px,0)`
+      st.clipPath = `inset(0 ${clipRight}px ${clipBottom}px 0 round 13px)`
+      void cardEl.offsetWidth
+      animRaf = requestAnimationFrame(() => {
+        animRaf = 0
+        if (animSeq !== seq || !cardEl) return
+        st.transition = `transform ${HD_EXPAND_MS}ms cubic-bezier(.22,1,.36,1),clip-path ${HD_EXPAND_MS}ms cubic-bezier(.22,1,.36,1)`
+        st.transform = 'translate3d(0,0,0)'
+        st.clipPath = 'inset(0 0 0 0 round 13px)'
+      })
+      animCleanTimer = setTimeout(() => {
+        animCleanTimer = 0
+        if (animSeq !== seq) return
+        cancelPanelAnim()
+      }, HD_EXPAND_MS + 145)
+      return
+    }
+
+    const hasSidePane = Boolean(cardEl.querySelector && cardEl.querySelector('.op-hd-hs-side'))
+    const finishCollapse = () => {
+      if (animSeq !== seq || !cardEl) return
+      resetAnimInline()
+      commit()
+      cardEl.setAttribute('data-op-hd-anim', 'collapse-in')
+      const st = cardEl.style
+      st.willChange = 'transform'
+      st.transition = 'none'
+      st.transformOrigin = '0 0'
+      st.transform = 'translate3d(0,0,0) scale(1.015,.994)'
+      void cardEl.offsetWidth
+      animRaf = requestAnimationFrame(() => {
+        animRaf = 0
+        if (animSeq !== seq || !cardEl) return
+        st.transition = `transform ${HD_COLLAPSE_SETTLE_MS}ms cubic-bezier(.22,1,.36,1)`
+        st.transform = 'translate3d(0,0,0) scale(1,1)'
+      })
+      animCleanTimer = setTimeout(() => {
+        animCleanTimer = 0
+        if (animSeq !== seq) return
+        cancelPanelAnim()
+      }, HD_COLLAPSE_SETTLE_MS + 35)
+    }
+
+    if (hasSidePane && firstRect.width > HD_COMPACT_WIDTH + 2) {
+      const targetClip = Math.max(0, Math.round(firstRect.width - HD_COMPACT_WIDTH))
+      cardEl.setAttribute('data-op-hd-anim', 'collapse-out')
+      const st = cardEl.style
+      st.willChange = 'clip-path'
+      st.transition = 'none'
+      st.clipPath = 'inset(0 0 0 0 round 13px)'
+      void cardEl.offsetWidth
+      animRaf = requestAnimationFrame(() => {
+        animRaf = 0
+        if (animSeq !== seq || !cardEl) return
+        st.transition = `clip-path ${HD_COLLAPSE_FADE_MS}ms cubic-bezier(.32,0,.67,0)`
+        st.clipPath = `inset(0 ${targetClip}px 0 0 round 13px)`
+      })
+      animTimer = setTimeout(() => {
+        animTimer = 0
+        finishCollapse()
+      }, HD_COLLAPSE_FADE_MS + 8)
+      return
+    }
+
+    finishCollapse()
+  }
+
+  const triggerExportToast = (ok, t) => {
+    exportFeedback = ok ? t('hdExportCopied') : t('hdExportFailed')
+    if (feedbackTimer) clearTimeout(feedbackTimer)
+    feedbackTimer = setTimeout(() => {
+      exportFeedback = ''
+      renderAll(true)
+    }, 1800)
+    renderAll(true)
+  }
+
+  const buildKpiStats = (data, t) => {
+    const tokLabel = data.metric === 'billed' ? t('hdKpiBilledTokens') : t('hdKpiTotalTokens')
+    const subShareText = data.subagentSessionCount > 0 && data.displayTokens > 0
+      ? `${t('hdMainSession')} ${data.mainSharePct}% · ${t('hdSubagent')} ${data.subagentSharePct}%`
+      : t('hdLocalOnly')
+    const sessSub = data.subagentSessionCount > 0
+      ? `${t('hdMainShort')} ${data.mainSessionCount} · ${t('hdSubShort')} ${data.subagentSessionCount}`
+      : ''
+    const cacheVal = data.cacheHitRate !== null ? hdFormatPct(data.cacheHitRate, 1) : '—'
+    const cacheTitle = data.cacheHitRate !== null
+      ? `${t('hdCacheShort')}: ${hdFormatTokens(data.totalCacheRead)} / ${hdFormatTokens(data.totalInput)}`
+      : '—'
+    const topModel = data.topModel || '—'
+
+    const specs = [
+      ['sessions', t('hdKpiSessions'), hdFormatCount(data.sessionCount), `${data.sessionCount} ${t('hdUnitSessions')}`, sessSub],
+      ['calls', t('hdKpiMessages'), hdFormatCount(data.messageCount), String(data.messageCount), ''],
+      ['tokens', tokLabel, hdFormatTokens(data.displayTokens), `${hdFormatCount(data.displayTokens)} ${t('hdTokenUnit')}`, subShareText],
+      ['days', t('hdKpiActiveDays'), hdFormatCount(data.activeDays), `${data.activeDays} ${t('hdUnitDays')}`, ''],
+      ['cache', t('hdKpiCacheHit'), cacheVal, cacheTitle, t('hdLocalOnly')],
+      ['model', t('hdKpiTopModel'), topModel, data.models[0]?.rawModel || topModel, ''],
+    ]
+
+    return hdEl('div', { className: 'op-hd-stats' }, specs.map(([key, label, value, tip, sub]) => {
+      const valEl = hdEl('span', { className: 'op-hd-stat-value', text: value, title: tip })
+      const subEl = sub ? hdEl('span', { className: 'op-hd-stat-sub', text: sub, title: tip }) : null
+      return hdEl('div', { className: 'op-hd-stat', 'data-stat': key }, [
+        hdEl('span', { className: 'op-hd-stat-label', text: label }),
+        valEl,
+        subEl,
+      ])
+    }))
+  }
+
+  const buildHeatmap = (data, lang, t) => {
+    hideHeatTip()
+    const heat = hdEl('div', {
+      className: 'op-hd-heat',
+      role: 'img',
+      'aria-label': t('hdHeatmapAria'),
+      'data-local-only': '1',
+    })
+    const unitTok = t('hdTokenUnit')
+    for (let i = 0; i < data.heatmap.length; i += 1) {
+      const c = data.heatmap[i]
+      const tip = `${hdShortDate(c.dateKey, lang)} — ${hdFormatTokens(c.tokens)} ${unitTok}`
+      heat.appendChild(hdEl('span', {
+        className: 'op-hd-heat-cell',
+        'data-level': String(c.level),
+        'data-tip': tip,
+        'aria-label': tip,
+      }))
+    }
+    heatTipEl = hdEl('span', { className: 'op-hd-heat-hint', 'aria-hidden': 'true' })
+    heat.appendChild(heatTipEl)
+    heat.addEventListener('mouseover', (ev) => {
+      const cell = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('.op-hd-heat-cell') : null
+      if (cell) showHeatTip(cell, heat)
+    })
+    heat.addEventListener('mouseleave', hideHeatTip)
+    return heat
+  }
+
+  const buildExpandedSidePane = (data, t) => {
+    const hasQuota = Boolean(data.quota && (data.quota.fiveHour || data.quota.weekly))
+    const side = hdEl('div', {
+      className: 'op-hd-hs-side',
+      role: 'region',
+      'aria-label': hasQuota ? t('hdSideQuotasTitle') : t('hdSidePulseTitle'),
+    })
+
+    const sideTitle = hdEl('span', { className: 'op-hd-hs-side-title' }, [
+      hdEl('i', { className: 'op-hd-hs-dot', 'aria-hidden': 'true' }),
+      hdEl('span', { text: hasQuota ? t('hdSideQuotasTitle') : t('hdSidePulseTitle') }),
+    ])
+    const sideActs = hdEl('div', { className: 'op-hd-hs-side-acts' }, [
+      exportFeedback ? hdEl('span', { className: 'op-hd-toast', text: exportFeedback }) : null,
+      hdEl('button', {
+        type: 'button',
+        className: 'op-hd-hs-sync',
+        text: t('hdExportJson'),
+        onClick: () => hdCopyOrDownload(serializeHomeDashboardJson(data), 'dsh-usage-dashboard.json', 'application/json', (ok) => triggerExportToast(ok, t)),
+      }),
+      hdEl('button', {
+        type: 'button',
+        className: 'op-hd-hs-sync',
+        text: t('hdExportCsv'),
+        onClick: () => hdCopyOrDownload(serializeHomeDashboardCsv(data), 'dsh-usage-dashboard.csv', 'text/csv', (ok) => triggerExportToast(ok, t)),
+      }),
+    ])
+    side.appendChild(hdEl('div', { className: 'op-hd-hs-side-head' }, [sideTitle, sideActs]))
+
+    const poolsWrap = hdEl('div', { className: 'op-hd-hs-pools' })
+
+    if (hasQuota) {
+      const wins = []
+      if (data.quota.fiveHour) wins.push([t('hdFiveHour'), data.quota.fiveHour])
+      if (data.quota.weekly) wins.push([t('hdWeekly'), data.quota.weekly])
+      let minRem = 1
+      for (let i = 0; i < wins.length; i += 1) {
+        const rem = Math.max(0, Math.min(1, 1 - wins[i][1].fraction))
+        if (rem < minRem) minRem = rem
+      }
+      const pace = minRem <= 0.15 ? ['low', t('hdQuotaLow')] : minRem <= 0.35 ? ['tight', t('hdQuotaTight')] : ['ok', t('hdQuotaHealthy')]
+      const tracksEl = hdEl('div', { className: 'op-hd-hs-tracks' }, wins.map(([lbl, w]) => {
+        const rem = Math.max(0, Math.min(1, 1 - w.fraction))
+        const fill = hdEl('i', { className: 'op-hd-hs-fill' })
+        fill.style.width = `${(rem * 100).toFixed(1)}%`
+        return hdEl('div', { className: 'op-hd-hs-track' }, [
+          hdEl('div', { className: 'op-hd-hs-track-row' }, [
+            hdEl('span', { className: 'op-hd-hs-track-lbl', text: lbl }),
+            hdEl('span', { className: 'op-hd-hs-track-val', text: `${Math.round(rem * 100)}%` }),
+          ]),
+          hdEl('div', { className: 'op-hd-hs-bar' }, [fill]),
+        ])
+      }))
+      poolsWrap.appendChild(hdEl('div', { className: 'op-hd-hs-pool', 'data-kind': 'deepseek' }, [
+        hdEl('div', { className: 'op-hd-hs-pool-head' }, [
+          hdEl('span', { className: 'op-hd-hs-pool-name', text: t('hdSideQuotasTitle') }),
+          hdEl('span', { className: 'op-hd-hs-pace', 'data-pace': pace[0], text: pace[1] }),
+        ]),
+        tracksEl,
+      ]))
+    }
+
+    // Top Models pool cards (exact upstream `ag-cs-hs-pool` geometry)
+    const topModels = data.models.slice(0, hasQuota ? 2 : 3)
+    if (topModels.length > 0) {
+      for (let i = 0; i < topModels.length; i += 1) {
+        const m = topModels[i]
+        const fill = hdEl('i', { className: 'op-hd-hs-fill' })
+        fill.style.width = `${Math.max(4, Math.min(100, m.sharePct))}%`
+        const cacheBadge = m.cacheHitRate !== null ? `${Math.round(m.cacheHitRate * 100)}% ${t('hdCacheShort')}` : `${m.sessions} ${t('hdUnitSessions')}`
+        poolsWrap.appendChild(hdEl('button', {
+          type: 'button',
+          className: 'op-hd-hs-pool op-hd-hs-pool-btn',
+          'data-kind': m.camp || 'other',
+          title: m.rawModel || m.model,
+          onClick: () => {
+            focusedModelId = m.model
+            activeTab = 'models'
+            renderAll(true)
+          },
+        }, [
+          hdEl('div', { className: 'op-hd-hs-pool-head' }, [
+            hdEl('span', { className: 'op-hd-hs-pool-name', text: m.model }),
+            hdEl('span', { className: 'op-hd-hs-pace', 'data-pace': 'ok', text: `${m.shareExact}%` }),
+          ]),
+          hdEl('div', { className: 'op-hd-hs-track' }, [
+            hdEl('div', { className: 'op-hd-hs-track-row' }, [
+              hdEl('span', { className: 'op-hd-hs-track-lbl', text: cacheBadge }),
+              hdEl('span', { className: 'op-hd-hs-track-val', text: hdFormatTokens(m.tokens) }),
+            ]),
+            hdEl('div', { className: 'op-hd-hs-bar' }, [fill]),
+          ]),
+        ]))
+      }
+    } else {
+      poolsWrap.appendChild(hdEl('div', { className: 'op-hd-empty', text: t('hdEmptyData') }))
+    }
+    side.appendChild(poolsWrap)
+
+    const summaryText = `${t('hdSideModelsCount').replace('{n}', String(data.models.length))} · ${t('hdSideProjectsCount').replace('{n}', String(data.allProjects.length))}`
+    const inspectBtn = hdEl('button', {
+      type: 'button',
+      className: 'op-hd-hs-inspect',
+      onClick: () => {
+        activeTab = activeTab === 'projects' ? 'models' : 'projects'
+        renderAll(true)
+      },
+    }, [
+      hdEl('span', { text: t('hdSideInspect') }),
+      hdMakeIconSvg('M9 6l6 6-6 6'),
+    ])
+    side.appendChild(hdEl('div', { className: 'op-hd-hs-side-foot' }, [
+      hdEl('span', { className: 'op-hd-hs-summary' }, [
+        hdEl('i', { className: 'op-hd-hs-dot', 'aria-hidden': 'true' }),
+        hdEl('span', { text: summaryText }),
+      ]),
+      inspectBtn,
+    ]))
+
+    return side
+  }
+
+  // Exact upstream port of src/runtime/home-studio-models-chart.js
+  const buildModelsView = (data, lang, t) => {
+    const models = data.models || []
+    if (models.length === 0) {
+      modelsFocusCtl = null
+      return hdEl('div', { className: 'op-hd-empty', text: t('hdEmptyData') })
+    }
+
+    const columns = data.modelDays || []
+    const ids = models.map((m) => m.model)
+    for (let i = 0; i < columns.length; i += 1) {
+      for (const k in columns[i].models || {}) ids.push(k)
+    }
+    const uniqueIds = new Set(ids)
+    let activeFocus = focusedModelId && uniqueIds.has(focusedModelId) ? focusedModelId : ''
+    focusedModelId = activeFocus
+
+    const colourSpecs = hdResolveModelColours(ids)
+    const mcOf = (id) => colourSpecs[id] || { idx: 0, dark: '#4F8BFF', light: '#2563EB', camp: 'other' }
+    const lightNow = hdIsLightTheme()
+    const totalAll = models.reduce((s, m) => s + m.tokens, 0)
+
+    const wrap = hdEl('div', {
+      className: 'op-hd-models-wrap',
+      'data-has-focus': activeFocus ? '1' : '0',
+      'data-focused-model': activeFocus,
+    })
+
+    const interactiveTargets = []
+    let trendAreaEl = null
+    let trendLineEl = null
+    let peakDotEl = null
+    let dayTotals = []
+    let chartTop = 0
+
+    const focusSwatch = hdEl('span', { className: 'op-hd-focus-swatch' })
+    const focusText = hdEl('span', { className: 'op-hd-focus-text' })
+    const focusResetBtn = hdEl('button', {
+      type: 'button',
+      className: 'op-hd-focus-reset',
+      text: t('hdFocusReset'),
+      onClick: (ev) => {
+        if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
+        setFocus('')
+      },
+    })
+    const focusBar = hdEl('div', { className: 'op-hd-focus-bar' }, [
+      hdEl('span', { className: 'op-hd-focus-info' }, [focusSwatch, focusText]),
+      focusResetBtn,
+    ])
+    focusBar.hidden = !activeFocus
+
+    const updateFocusUi = (nextId) => {
+      activeFocus = nextId && uniqueIds.has(nextId) ? nextId : ''
+      focusedModelId = activeFocus
+      wrap.setAttribute('data-has-focus', activeFocus ? '1' : '0')
+      wrap.setAttribute('data-focused-model', activeFocus)
+      for (let i = 0; i < interactiveTargets.length; i += 1) {
+        const item = interactiveTargets[i]
+        const mId = item.getAttribute('data-model-id') || ''
+        item.setAttribute('data-focus', !activeFocus ? 'none' : mId === activeFocus ? 'active' : 'dim')
+      }
+      if (activeFocus) {
+        const rec = models.find((m) => m.model === activeFocus)
+        const pct = rec && totalAll > 0 ? `${(Math.round((rec.tokens / totalAll) * 1000) / 10).toFixed(1)}%` : ''
+        hdApplySwatch(focusSwatch, mcOf(activeFocus))
+        focusText.textContent = `${t('hdFocusLabel')}: ${activeFocus}${rec ? ` (${hdFormatTokens(rec.tokens)}${pct ? ` · ${pct}` : ''})` : ''}`
+      }
+      focusBar.hidden = !activeFocus
+
+      if (trendLineEl && trendAreaEl && columns.length > 0 && chartTop > 0) {
+        const series = activeFocus
+          ? columns.map((col) => (col.models && col.models[activeFocus]) || 0)
+          : dayTotals
+        const { lineD, areaD } = hdBuildSplinePaths(series, chartTop, columns.length)
+        trendAreaEl.setAttribute('d', areaD)
+        trendLineEl.setAttribute('d', lineD)
+        if (peakDotEl) {
+          let pVal = 0
+          let pIdx = 0
+          for (let i = 0; i < series.length; i += 1) {
+            if (series[i] > pVal) { pVal = series[i]; pIdx = i }
+          }
+          peakDotEl.style.left = `${columns.length < 2 ? 50 : ((pIdx + 0.5) / columns.length) * 100}%`
+          peakDotEl.style.bottom = `${Math.min(99, (pVal / chartTop) * 100).toFixed(2)}%`
+        }
+      }
+    }
+
+    const setFocus = (nextId) => {
+      const target = nextId === activeFocus ? '' : (nextId || '')
+      updateFocusUi(target)
+    }
+
+    if (columns.length > 0) {
+      let peak = 0
+      let peakIdx = -1
+      dayTotals = columns.map((col, ci) => {
+        let sum = 0
+        for (const k in col.models || {}) sum += col.models[k]
+        if (sum > peak) { peak = sum; peakIdx = ci }
+        return sum
+      })
+      chartTop = hdAxisMax(peak)
+
+      const plot = hdEl('div', { className: 'op-hd-chart-plot' })
+      const bars = hdEl('div', { className: 'op-hd-chart-bars' })
+
+      const tickPoints = [1, 0.75, 0.5, 0.25, 0]
+      for (let ti = 0; ti < tickPoints.length; ti += 1) {
+        const at = tickPoints[ti]
+        const tick = hdEl('span', { className: 'op-hd-chart-tick', text: chartTop > 0 ? hdFormatTokens(chartTop * at) : '' })
+        tick.style.bottom = `${at * 100}%`
+        plot.appendChild(tick)
+      }
+
+      const dayTopModels = []
+      for (let ci = 0; ci < columns.length; ci += 1) {
+        const col = columns[ci]
+        const dayTotal = dayTotals[ci]
+        const colEl = hdEl('span', {
+          className: 'op-hd-chart-col',
+          title: `${hdShortDate(col.date, lang)} · ${hdFormatTokens(dayTotal)}`,
+        })
+        colEl.style.height = `${chartTop > 0 ? (dayTotal / chartTop) * 100 : 0}%`
+        const sortedSegs = Object.entries(col.models || {}).sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
+        if (sortedSegs[0]) dayTopModels[ci] = sortedSegs[0][0]
+        for (let si = 0; si < sortedSegs.length; si += 1) {
+          const [mId, tok] = sortedSegs[si]
+          const seg = hdApplySwatch(hdEl('span', { className: 'op-hd-chart-seg', 'data-model-id': mId }), mcOf(mId))
+          seg.style.height = `${dayTotal > 0 ? (tok / dayTotal) * 100 : 0}%`
+          seg.addEventListener('click', (ev) => {
+            if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
+            setFocus(mId)
+          })
+          interactiveTargets.push(seg)
+          colEl.appendChild(seg)
+        }
+        bars.appendChild(colEl)
+      }
+      plot.appendChild(bars)
+
+      if (chartTop > 0 && typeof document.createElementNS === 'function') {
+        const nP = dayTotals.length
+        const gradId = 'op-hd-area-grad'
+        const lg = hdSvg('linearGradient', { id: gradId, x1: 0, y1: 0, x2: 0, y2: 1 }, [
+          hdSvg('stop', { offset: '0%', 'stop-color': 'currentColor', 'stop-opacity': 0.22 }),
+          hdSvg('stop', { offset: '62%', 'stop-color': 'currentColor', 'stop-opacity': 0.05 }),
+          hdSvg('stop', { offset: '100%', 'stop-color': 'currentColor', 'stop-opacity': 0 }),
+        ])
+        const svgChildren = [hdSvg('defs', null, [lg])]
+        const gridYs = [0, 40, 80, 120]
+        for (let gi = 0; gi < gridYs.length; gi += 1) {
+          svgChildren.push(hdSvg('line', {
+            class: 'op-hd-chart-grid',
+            x1: 0,
+            y1: gridYs[gi],
+            x2: 1000,
+            y2: gridYs[gi],
+            'vector-effect': 'non-scaling-stroke',
+          }))
+        }
+        const { pts, lineD, areaD } = hdBuildSplinePaths(dayTotals, chartTop, nP)
+        trendAreaEl = hdSvg('path', { class: 'op-hd-chart-area', d: areaD, fill: `url(#${gradId})` })
+        trendLineEl = hdSvg('path', { class: 'op-hd-chart-line', d: lineD, fill: 'none', 'vector-effect': 'non-scaling-stroke' })
+        svgChildren.push(trendAreaEl, trendLineEl)
+
+        for (let ci = 0; ci < pts.length; ci += 1) {
+          const domModel = dayTopModels[ci]
+          if (!domModel) continue
+          const spec = mcOf(domModel)
+          const dotNode = hdSvg('circle', {
+            class: 'op-hd-chart-dot',
+            cx: pts[ci][0].toFixed(1),
+            cy: pts[ci][1].toFixed(1),
+            r: '3',
+            fill: lightNow ? spec.light : spec.dark,
+            'data-model-id': domModel,
+          })
+          dotNode.addEventListener('click', (ev) => {
+            if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
+            setFocus(domModel)
+          })
+          interactiveTargets.push(dotNode)
+          svgChildren.push(dotNode)
+        }
+        plot.appendChild(hdSvg('svg', {
+          class: 'op-hd-chart-svg',
+          viewBox: '0 0 1000 160',
+          preserveAspectRatio: 'none',
+          'aria-hidden': 'true',
+        }, svgChildren))
+
+        if (peak > 0 && peakIdx >= 0) {
+          peakDotEl = hdEl('span', { className: 'op-hd-chart-peak', 'aria-hidden': 'true' })
+          peakDotEl.style.left = `${nP < 2 ? 50 : ((peakIdx + 0.5) / nP) * 100}%`
+          peakDotEl.style.bottom = `${Math.min(99, (peak / chartTop) * 100).toFixed(2)}%`
+          plot.appendChild(peakDotEl)
+        }
+      }
+
+      const axis = hdEl('div', { className: 'op-hd-chart-axis' })
+      wrap.appendChild(hdEl('div', { className: 'op-hd-chart' }, [plot, axis]))
+
+      const renderAxisTicks = () => {
+        if (disposed || !axis.isConnected) return
+        const labels = columns.map((c) => hdShortDate(c.date, lang))
+        const ticks = hdHomeChartTicks(labels.map((l) => Math.max(32, l.length * 6.5)), plot.clientWidth || 420)
+        hdClearNode(axis)
+        for (let ti = 0; ti < ticks.length; ti += 1) {
+          const tk = ticks[ti]
+          const lb = hdEl('span', { className: 'op-hd-chart-label', text: labels[tk.index] })
+          lb.style.left = `${tk.left}px`
+          axis.appendChild(lb)
+        }
+      }
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(renderAxisTicks)
+      else renderAxisTicks()
+    }
+
+    wrap.appendChild(focusBar)
+
+    const shown = modelsExpanded ? models : models.slice(0, HD_MODEL_ROWS)
+    const listEl = hdEl('div', { className: 'op-hd-models' })
+    for (let i = 0; i < shown.length; i += 1) {
+      const m = shown[i]
+      const cachePart = m.cacheHitRate !== null ? ` · ${Math.round(m.cacheHitRate * 100)}% ${t('hdCacheShort')}` : ''
+      const splitText = `${hdFormatTokens(m.inputDisplay)} ${t('hdInShort')} · ${hdFormatTokens(m.output)} ${t('hdOutShort')}${cachePart}`
+      const row = hdEl('div', {
+        className: 'op-hd-model',
+        'data-model-id': m.model,
+        title: `${m.rawModel || m.model} · ${m.sessions} ${t('hdUnitSessions')}`,
+      }, [
+        hdApplySwatch(hdEl('span', { className: 'op-hd-model-swatch' }), mcOf(m.model)),
+        hdEl('span', { className: 'op-hd-model-name', text: m.model }),
+        hdEl('span', { className: 'op-hd-model-split', text: splitText }),
+        hdEl('span', { className: 'op-hd-model-share', text: `${m.shareExact}%` }),
+      ])
+      row.addEventListener('click', (ev) => {
+        if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
+        setFocus(m.model)
+      })
+      interactiveTargets.push(row)
+      listEl.appendChild(row)
+    }
+
+    if (models.length > HD_MODEL_ROWS) {
+      const rem = models.length - HD_MODEL_ROWS
+      listEl.appendChild(hdEl('button', {
+        type: 'button',
+        className: 'op-hd-models-more',
+        text: modelsExpanded ? t('hdShowLess') : t('hdShowMoreFmt').replace('{0}', String(rem)),
+        onClick: (ev) => {
+          if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
+          modelsExpanded = !modelsExpanded
+          renderAll(true)
+        },
+      }))
+    }
+
+    wrap.addEventListener('click', () => {
+      if (activeFocus) setFocus('')
+    })
+
+    updateFocusUi(activeFocus)
+    modelsFocusCtl = { setFocus, getFocus: () => activeFocus }
+    wrap.appendChild(listEl)
+    return wrap
+  }
+
+  const buildProjectsView = (data, t) => {
+    const wrap = hdEl('div', { className: 'op-hd-proj-wrap' })
+    const toolbar = hdEl('div', { className: 'op-hd-proj-toolbar' }, [
+      hdEl('span', { text: `${t('hdTopProjects')} (${data.allProjects.length})` }),
+      hdEl('div', { className: 'op-hd-hs-side-acts' }, [
+        exportFeedback ? hdEl('span', { className: 'op-hd-toast', text: exportFeedback }) : null,
+        hdEl('button', {
+          type: 'button',
+          className: 'op-hd-hs-sync',
+          text: t('hdExportJson'),
+          onClick: () => hdCopyOrDownload(serializeHomeDashboardJson(data), 'dsh-usage-dashboard.json', 'application/json', (ok) => triggerExportToast(ok, t)),
+        }),
+        hdEl('button', {
+          type: 'button',
+          className: 'op-hd-hs-sync',
+          text: t('hdExportCsv'),
+          onClick: () => hdCopyOrDownload(serializeHomeDashboardCsv(data), 'dsh-usage-dashboard.csv', 'text/csv', (ok) => triggerExportToast(ok, t)),
+        }),
+      ]),
+    ])
+    wrap.appendChild(toolbar)
+
+    if (!data.allProjects || data.allProjects.length === 0) {
+      wrap.appendChild(hdEl('div', { className: 'op-hd-empty', text: t('hdEmptyData') }))
+      return wrap
+    }
+
+    const grid = hdEl('div', { className: 'op-hd-proj-grid' }, data.allProjects.slice(0, 12).map((p) => {
+      const isSelected = projectId === p.id
+      const fill = hdEl('i', { className: 'op-hd-hs-fill' })
+      fill.style.width = `${Math.max(4, Math.min(100, p.sharePct))}%`
+      const subLbl = p.cacheHitRate !== null
+        ? `${p.sessions} ${t('hdUnitSessions')} · ${Math.round(p.cacheHitRate * 100)}% ${t('hdCacheShort')}`
+        : `${p.sessions} ${t('hdUnitSessions')}`
+      return hdEl('button', {
+        type: 'button',
+        className: 'op-hd-hs-pool op-hd-hs-pool-btn',
+        'data-active': isSelected ? '1' : '0',
+        title: t('hdFilterProjectTip'),
+        onClick: () => {
+          projectId = isSelected ? 'all' : p.id
+          renderAll(true)
+        },
+      }, [
+        hdEl('div', { className: 'op-hd-hs-pool-head' }, [
+          hdEl('span', { className: 'op-hd-hs-pool-name', text: p.label }),
+          hdEl('span', { className: 'op-hd-hs-pace', 'data-pace': isSelected ? 'ok' : 'idle', text: `${p.sharePct}%` }),
+        ]),
+        hdEl('div', { className: 'op-hd-hs-track' }, [
+          hdEl('div', { className: 'op-hd-hs-track-row' }, [
+            hdEl('span', { className: 'op-hd-hs-track-lbl', text: subLbl }),
+            hdEl('span', { className: 'op-hd-hs-track-val', text: hdFormatTokens(p.tokens) }),
+          ]),
+          hdEl('div', { className: 'op-hd-hs-bar' }, [fill]),
+        ]),
+      ])
+    }))
+    wrap.appendChild(grid)
+    return wrap
+  }
+
+  const computeDataSig = (lang, data) => {
+    const modelsSig = (data.models || []).slice(0, 12).map((m) => `${m.model}:${m.tokens}:${m.sessions}`).join('|')
+    const daysSig = (data.modelDays || []).map((d) => `${d.date}:${Object.values(d.models || {}).reduce((a, b) => a + b, 0)}`).join(',')
+    const projSig = (data.allProjects || []).slice(0, 12).map((p) => `${p.id}:${p.tokens}:${p.sessions}`).join('|')
+    const optsSig = (data.projectOptions || []).map((p) => `${p.id}:${p.label}:${p.tokens}`).join('|')
+    const heatSig = (data.heatmap || []).reduce((acc, c) => acc + (c.tokens > 0 ? `${c.dateKey}:${c.level};` : ''), '')
+    return [
+      lang,
+      activeTab,
+      projectId,
+      metric,
+      rangeDays,
+      isExpanded ? '1' : '0',
+      modelsExpanded ? '1' : '0',
+      data.sessionCount,
+      data.mainSessionCount,
+      data.subagentSessionCount,
+      data.messageCount,
+      data.displayTokens,
+      data.activeDays,
+      data.cacheHitRate === null ? 'n' : Math.round(data.cacheHitRate * 1000),
+      data.topModel,
+      optsSig,
+      modelsSig,
+      daysSig,
+      projSig,
+      heatSig,
+      exportFeedback,
+    ].join('~')
+  }
+
+  const renderCard = (lang, t, data, force = false) => {
+    const card = ensureCard()
+    if (!card || !bodyWrapEl) return
+    const sig = computeDataSig(lang, data)
+    if (!force && bodyWrapEl.firstChild && sig === lastCardSig) return
+    lastCardSig = sig
+
+    card.setAttribute('aria-label', t('hdAriaLabel'))
+    card.setAttribute('data-expanded', isExpanded ? '1' : '0')
+    hdClearNode(bodyWrapEl)
+
+    // Header: Tabs on left, Workspace + Metric + Range + ⤢ Expand on right (exact upstream order)
+    const tabs = hdEl('div', { className: 'op-hd-tabs', role: 'tablist' }, [
+      ['overview', 'hdTabOverview'],
+      ['models', 'hdTabModels'],
+      ['projects', 'hdTabProjects'],
+    ].map(([id, key]) => {
+      const attrs = {
+        type: 'button',
+        role: 'tab',
+        className: 'op-hd-tab',
+        'data-tab': id,
+        'aria-selected': activeTab === id ? 'true' : 'false',
+        text: t(key),
+        onClick: () => {
+          if (activeTab === id) return
+          activeTab = id
+          if (id !== 'models') {
+            focusedModelId = ''
+            modelsFocusCtl = null
+          }
+          renderAll(true)
+        },
+      }
+      if (activeTab === id) attrs['data-active'] = ''
+      return hdEl('button', attrs)
+    }))
+
+    const headLeft = hdEl('div', { className: 'op-hd-head-left' }, [tabs])
+    const headRightItems = []
+
+    if (data.projectOptions.length > 1) {
+      const sel = hdEl('select', {
+        className: 'op-hd-ws-select',
+        'aria-label': t('hdProjectFilterAria'),
+        onChange: (ev) => {
+          projectId = ev.target.value || 'all'
+          renderAll(true)
+        },
+      })
+      for (let i = 0; i < data.projectOptions.length; i += 1) {
+        const opt = data.projectOptions[i]
+        const labelText = opt.id === 'all'
+          ? opt.label
+          : `${opt.current ? '● ' : ''}${opt.label} (${hdFormatTokens(opt.tokens)})`
+        const optEl = hdEl('option', { value: opt.id, text: labelText })
+        if (opt.id === projectId) optEl.selected = true
+        sel.appendChild(optEl)
+      }
+      headRightItems.push(sel)
+    }
+
+    const metricGroup = hdEl('div', { className: 'op-hd-metrics', role: 'group', 'aria-label': t('hdMetricToggleAria') }, [
+      ['total', 'hdMetricTotal', 'hdMetricTotalTip'],
+      ['billed', 'hdMetricBilled', 'hdMetricBilledTip'],
+    ].map(([mId, lblKey, tipKey]) => {
+      const isAct = metric === mId
+      const attrs = {
+        type: 'button',
+        className: 'op-hd-metric',
+        'aria-pressed': isAct ? 'true' : 'false',
+        title: t(tipKey),
+        text: t(lblKey),
+        onClick: () => {
+          if (metric === mId) return
+          metric = mId
+          hdWritePref(HOME_DASH_METRIC_KEY, metric === 'billed' ? 'billable' : 'all')
+          renderAll(true)
+        },
+      }
+      if (isAct) attrs['data-active'] = ''
+      return hdEl('button', attrs)
+    }))
+    headRightItems.push(metricGroup)
+
+    const rangeGroup = hdEl('div', { className: 'op-hd-ranges', role: 'group', 'aria-label': t('hdRangeToggleAria') }, [
+      [0, 'hdRangeAll'],
+      [30, 'hdRange30d'],
+      [7, 'hdRange7d'],
+    ].map(([days, lblKey]) => {
+      const isAct = rangeDays === days
+      const attrs = {
+        type: 'button',
+        className: 'op-hd-range',
+        'aria-pressed': isAct ? 'true' : 'false',
+        text: t(lblKey),
+        onClick: () => {
+          if (rangeDays === days) return
+          rangeDays = days
+          renderAll(true)
+        },
+      }
+      if (isAct) attrs['data-active'] = ''
+      return hdEl('button', attrs)
+    }))
+    headRightItems.push(rangeGroup)
+
+    const expTip = isExpanded ? t('hdCollapse2Col') : t('hdExpand2Col')
+    const expIconPath = isExpanded
+      ? 'M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7'
+      : 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'
+    const expBtn = hdEl('button', {
+      type: 'button',
+      className: 'op-hd-exp-btn',
+      'data-op-hd-expand': '1',
+      'aria-expanded': isExpanded ? 'true' : 'false',
+      'aria-label': expTip,
+      title: expTip,
+      onClick: () => toggleExpandAnimated(),
+    }, [hdMakeIconSvg(expIconPath)])
+    headRightItems.push(expBtn)
+
+    const headRight = hdEl('div', { className: 'op-hd-head-right' }, headRightItems)
+    bodyWrapEl.appendChild(hdEl('div', { className: 'op-hd-panel-head' }, [headLeft, headRight]))
+
+    if (activeTab === 'models') {
+      bodyWrapEl.appendChild(buildModelsView(data, lang, t))
+      return
+    }
+    if (activeTab === 'projects') {
+      modelsFocusCtl = null
+      bodyWrapEl.appendChild(buildProjectsView(data, t))
+      return
+    }
+
+    modelsFocusCtl = null
+    const statsEl = buildKpiStats(data, t)
+    const heatEl = buildHeatmap(data, lang, t)
+    const funEl = hdEl('span', { className: 'op-hd-fun', text: data.book || t('hdBookEmpty') })
+
+    if (isExpanded) {
+      const mainCol = hdEl('div', { className: 'op-hd-hs-main' }, [statsEl, heatEl, funEl])
+      const sideCol = buildExpandedSidePane(data, t)
+      bodyWrapEl.appendChild(hdEl('div', { className: 'op-hd-hs-split', 'data-op-hd-layout': '2col' }, [mainCol, sideCol]))
+    } else {
+      bodyWrapEl.appendChild(statsEl)
+      bodyWrapEl.appendChild(heatEl)
+      bodyWrapEl.appendChild(funEl)
+    }
+  }
+
+  const renderAll = (force = false) => {
+    if (disposed || !active) return
+    const cfg = store.get()
+    const { locale, t } = createTranslator(cfg.language)
+    const { byId, workspaces } = readSnapshots()
+    let data = aggregateHomeDashboard(byId, workspaces, {
+      projectId,
+      metric,
+      rangeDays,
+      weeks: 26,
+      lang: locale,
+      bookPick,
+    })
+    if (projectId !== 'all' && !data.projectOptions.some((p) => p.id === projectId)) {
+      projectId = 'all'
+      data = aggregateHomeDashboard(byId, workspaces, {
+        projectId,
+        metric,
+        rangeDays,
+        weeks: 26,
+        lang: locale,
+        bookPick,
+      })
+    }
+    renderCard(locale, t, data, force)
+  }
+
   const updateLayoutAndRender = () => {
     if (disposed || !active) return
     const cfg = store.get()
@@ -1191,10 +2077,12 @@ export function createHomeDashboardController(store, ctx) {
     }
 
     const hero = findVisibleHero()
+    lastHeroRef = hero
     if (!hero) {
+      wasHero = false
       setHeroAttr(false)
+      hideHeatTip()
       if (cardEl) cardEl.setAttribute('data-visible', '0')
-      if (modalOpen) removeModal()
       if (resizeObs && observedScrollEl) {
         try { resizeObs.unobserve(observedScrollEl) } catch { /* ignore */ }
         observedScrollEl = null
@@ -1202,8 +2090,13 @@ export function createHomeDashboardController(store, ctx) {
       return
     }
 
+    if (!wasHero) {
+      wasHero = true
+      bookPick = Math.random()
+    }
     const wasHeroActive = document.documentElement?.getAttribute(HD_HERO_ATTR) === '1'
     setHeroAttr(true)
+
     if (resizeObs && observedScrollEl !== hero.scrollEl) {
       if (observedScrollEl) {
         try { resizeObs.unobserve(observedScrollEl) } catch { /* ignore */ }
@@ -1214,7 +2107,7 @@ export function createHomeDashboardController(store, ctx) {
       } catch { /* ignore */ }
     }
 
-    renderAll()
+    renderAll(false)
     positionCard(hero, mode)
     if (!wasHeroActive && typeof requestAnimationFrame === 'function') {
       scheduleUpdate()
@@ -1237,10 +2130,11 @@ export function createHomeDashboardController(store, ctx) {
   const onWindowResize = () => scheduleUpdate()
 
   const onDocKeyDown = (ev) => {
-    if (ev.key === 'Escape' && modalOpen) {
-      ev.preventDefault()
-      ev.stopPropagation()
-      removeModal()
+    if (ev && ev.key === 'Escape' && focusedModelId) {
+      focusedModelId = ''
+      if (modelsFocusCtl && typeof modelsFocusCtl.setFocus === 'function') {
+        modelsFocusCtl.setFocus('')
+      }
     }
   }
 
@@ -1256,7 +2150,6 @@ export function createHomeDashboardController(store, ctx) {
           const target = rec && rec.target
           if (!target) return true
           if (cardEl && (target === cardEl || (typeof cardEl.contains === 'function' && cardEl.contains(target)))) return true
-          if (modalEl && (target === modalEl || (typeof modalEl.contains === 'function' && modalEl.contains(target)))) return true
           return false
         })
       }
@@ -1289,6 +2182,8 @@ export function createHomeDashboardController(store, ctx) {
 
   const deactivate = () => {
     active = false
+    wasHero = false
+    lastHeroRef = null
     if (rafId) {
       if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)
       rafId = 0
@@ -1309,7 +2204,6 @@ export function createHomeDashboardController(store, ctx) {
     if (typeof document !== 'undefined') {
       document.removeEventListener('keydown', onDocKeyDown)
     }
-    removeModal()
     removeCard()
     setHeroAttr(false)
   }

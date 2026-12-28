@@ -2,6 +2,15 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.4] - 2026-12-28 (Faithful 1:1 port of upstream Obsidian Prism Home Studio Panel)
+
+- **1:1 Upstream Home Studio Panel Port (`src/client/features/home-dashboard.js`, `src/client/styles/home-dashboard.css`, `src/shared/i18n.js`)**:
+  - Rebuilt the Home Studio Panel directly from upstream `RMvdesi/obsidian-prism` (`home-studio-panel.js`, `src/runtime/home-studio-models-chart.js`, `src/runtime/home-studio-expand.js`, `usage-core.js`, and `style.css`), replacing the earlier approximate card and popup modal.
+  - **Exact Upstream Hero Geometry & Surface**: Left-aligned `21px / 28px` greeting (`22px` mark) and `520px` obsidian panel (`border-radius: 13px`, `#0D0E12F0` surface, radial top sheen, recessed pill capsule tracks `#090A0D` + raised `#22232A` active pills) aligned pixel-for-pixel with the left edge of DSH's composer column.
+  - **In-Place Two-Column Expand (`⤢`)**: Clicking `⤢` smoothly expands the panel in-place from `520px` to full composer column width (`~712–768px`, `240ms` GPU `clip-path` + `transform` FLIP animation) into a `1.58fr / 1fr` two-column overview with live Model/Project/Quota cards and quick JSON/CSV export.
+  - **Overview 3×2 KPIs + 26-Week 5-Level Square Heatmap**: True `aspect-ratio: 1` square cells across 26 Sunday-aligned weeks, 5 luminous icy-blue intensity levels (`data-level="0..5"`), smooth floating pill hover tooltip (`.op-hd-heat-hint`), and upstream's full 64-book literary equivalent scale.
+  - **Models Tab 30-Day Stacked Bar Chart + Cubic Spline + Click-to-Focus**: Ported `home-studio-models-chart.js` with `axisMax` Y-axis ticks, `homeChartTicks` X-axis date labels, camp-grouped Dark/Light color palette (Gemini / Claude / GPT / DeepSeek / fallback), Catmull-Rom cubic Bezier area & trend spline, clickable dots, glowing peak dot, click-to-focus highlight with dynamic spline redraw & `Esc` reset, and compact `入 · 出 · 缓存%` model rows.
+
 ## [1.2.3] - 2026-12-28 (Fix Home Dashboard unclickable 60fps self-rebuild loop)
 
 - **Home Dashboard Interactivity & Zero-Churn Rendering Fix (`src/client/features/home-dashboard.js`, `src/client/styles/home-dashboard.css`)**:
