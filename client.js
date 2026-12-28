@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
 
     const MODULE_ID = "dsh-obsidian-prism"
     const VERSION = "1.2.8"
-    const BUILD_HASH = "d2722568e0f8"
+    const BUILD_HASH = "7ad0259973d3"
 
     let React = null
     try {
@@ -34754,7 +34754,7 @@ function createTurnOutline(store, reading) {
       || ev.ctrlKey || ev.metaKey || !ev.altKey || ev.repeat) return
     const source = ev.composedPath?.()[0] || ev.target
     if (source?.closest?.('textarea,input,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="menu"],[role="combobox"],[role="listbox"],[data-terminal],.xterm,.monaco-editor,.cm-editor') ||
-        document.querySelector('dialog[open],[role="dialog"]:not([aria-hidden="true"]),[role="menu"]:not([aria-hidden="true"]),#dsh-prism-studio-host[data-open="1"]')) return
+        document.querySelector('dialog[open],[role="dialog"]:not([hidden],[aria-hidden="true"]),[role="menu"]:not([hidden],[aria-hidden="true"]),#dsh-prism-studio-host[data-open="1"]')) return
     if (ev.shiftKey && ev.key.toLowerCase() === 'l') {
       ev.preventDefault()
       open()
