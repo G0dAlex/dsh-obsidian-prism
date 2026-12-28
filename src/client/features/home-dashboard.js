@@ -28,7 +28,6 @@ const HOME_DASH_METRIC_KEY = 'dsh.obsidianPrism.homeTokenScope.v1'
 
 const HD_HERO_ATTR = 'data-dsh-prism-hero-active'
 const HD_SVG_NS = 'http://www.w3.org/2000/svg'
-const HD_DAY_MS = 86400000
 const HD_COMPACT_WIDTH = 520
 const HD_MODEL_ROWS = 6
 const HD_EXPAND_MS = 240
@@ -378,6 +377,17 @@ function hdExtractSessionBilledTokens(raw, metrics) {
   return Math.max(0, (metrics.inputTotal - metrics.cacheRead) + metrics.outputTokens)
 }
 
+function hdSumBuckets(buckets) {
+  let inputTotal = 0, outputTokens = 0, cacheRead = 0, billedTokens = 0
+  for (const b of buckets) {
+    inputTotal += b.inputTotal
+    outputTokens += b.output
+    cacheRead += b.cacheRead
+    billedTokens += b.billed
+  }
+  return { inputTotal, outputTokens, cacheRead, billedTokens }
+}
+
 function hdBuildHeatmap(dailyMap, nowMs, weeks) {
   const safeWeeks = weeks === 36 ? 36 : (weeks === 24 ? 24 : 26)
   const nowDate = new Date(nowMs)
@@ -444,12 +454,12 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
   const lang = options.lang === 'en' ? 'en' : 'zh-CN'
   const bookPick = typeof options.bookPick === 'number' && Number.isFinite(options.bookPick) ? options.bookPick : 0.07
 
-  const cutoff = rangeDays > 0 ? nowMs - rangeDays * HD_DAY_MS : 0
   const chartDays = rangeDays > 0 && rangeDays < 30 ? rangeDays : 30
   const chartCutoffDate = new Date(nowMs)
   chartCutoffDate.setHours(0, 0, 0, 0)
   chartCutoffDate.setDate(chartCutoffDate.getDate() - chartDays + 1)
   const chartStartKey = hdLocalDateKey(chartCutoffDate.getTime())
+  const cutoff = rangeDays > 0 ? chartCutoffDate.getTime() : 0
 
   const wsIndex = hdNormalizeWorkspaces(workspaces)
   const rangeRows = []
@@ -476,28 +486,18 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
         latestQuotaTs = ts
       }
 
-      if (cutoff > 0 && ts > 0 && ts < cutoff) continue
       const proj = hdResolveProject(raw, wsIndex, lang)
       const isSubagent = Boolean(raw.parentSessionId || raw.parentId || raw.origin === 'subagent')
-      if (!isSubagent && ts >= latestProjectTs && proj.id !== '__default__') {
-        latestProjectTs = ts
-        latestProjectId = proj.id
-      }
 
       const projVals = raw.projectionValues || raw.projections || null
-      const tu = projVals && typeof projVals.tokenUsage === 'object' ? projVals.tokenUsage : null
-      const uncachedIn = hdFiniteNonNeg(tu?.uncachedInputTokens) || 0
-      const cacheWrite = hdFiniteNonNeg(tu?.cacheWriteTokens) || 0
-      const totalTokens = m.inputTotal + m.outputTokens
-      const billedTokens = hdExtractSessionBilledTokens(raw, m)
-      const displayTokens = metric === 'billed' ? billedTokens : totalTokens
-      const messages = m.turns !== null
+      const sessionBilled = hdExtractSessionBilledTokens(raw, m)
+      let messages = m.turns !== null
         ? m.turns
         : (m.steps !== null ? m.steps : (hdFiniteNonNeg(raw.messageCount) || 0))
 
       // Extract per-request breakdown if contextTimeline.requests carries timestamps + usage
       const tlReqs = Array.isArray(projVals?.contextTimeline?.requests) ? projVals.contextTimeline.requests : null
-      const reqBuckets = []
+      let reqBuckets = []
       if (tlReqs && tlReqs.length > 0) {
         for (let ri = 0; ri < tlReqs.length; ri += 1) {
           const rq = tlReqs[ri]
@@ -509,22 +509,47 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
           const rOut = hdFiniteNonNeg(u.outputTokens ?? u.output_tokens) || 0
           const rTot = rIn + rCr + rCw + rOut
           if (rTot <= 0) continue
-          const rBil = rIn + rCw + rOut
-          const rTs = hdToMs(rq.timestamp ?? rq.createdAt ?? rq.startedAt ?? rq.time) || ts
-          const rModel = hdShortModelLabel(rq.model || m.model)
+          const rBil = hdFiniteNonNeg(u.billedTokens) ?? (rIn + rCw + rOut)
+          const rTs = hdToMs(rq.timestamp ?? rq.createdAt ?? rq.startedAt ?? rq.time)
           reqBuckets.push({
             ts: rTs,
-            dateKey: rTs > 0 ? hdLocalDateKey(rTs) : '',
-            model: rModel,
-            tokens: metric === 'billed' ? rBil : rTot,
-            input: rIn,
+            modelRaw: rq.model || m.model,
+            inputTotal: rIn + rCr + rCw,
             cacheRead: rCr,
-            cacheWrite: rCw,
             output: rOut,
+            billed: rBil,
           })
         }
       }
 
+      // A truncated timeline cannot partition the host's totals reliably. Use
+      // one session bucket for every view in that case, including CSV export.
+      const totals = hdSumBuckets(reqBuckets)
+      const consistent = !projVals?.tokenUsage || (
+        totals.inputTotal === m.inputTotal && totals.outputTokens === m.outputTokens &&
+        totals.cacheRead === m.cacheRead && totals.billedTokens === sessionBilled
+      )
+      const complete = consistent && reqBuckets.length > 0 && reqBuckets.every(b => b.ts > 0)
+      if (!complete) {
+        reqBuckets = [{
+          ts, modelRaw: m.model,
+          inputTotal: projVals?.tokenUsage ? m.inputTotal : totals.inputTotal,
+          cacheRead: projVals?.tokenUsage ? m.cacheRead : totals.cacheRead,
+          output: projVals?.tokenUsage ? m.outputTokens : totals.outputTokens,
+          billed: projVals?.tokenUsage ? sessionBilled : totals.billedTokens,
+        }]
+      }
+      if (cutoff) {
+        reqBuckets = reqBuckets.filter(b => b.ts >= cutoff && b.ts <= nowMs)
+        if (!reqBuckets.length) continue
+        if (complete && m.turns === null && messages === tlReqs.length) messages = reqBuckets.length
+      }
+      if (!isSubagent && ts >= latestProjectTs && proj.id !== '__default__') {
+        latestProjectTs = ts
+        latestProjectId = proj.id
+      }
+      const { inputTotal, outputTokens, cacheRead, billedTokens } = hdSumBuckets(reqBuckets)
+      const totalTokens = inputTotal + outputTokens
       rangeRows.push({
         id,
         ts,
@@ -534,14 +559,9 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
         messages,
         totalTokens,
         billedTokens,
-        displayTokens,
-        inputTotal: m.inputTotal,
-        uncachedIn,
-        cacheRead: m.cacheRead,
-        cacheWrite,
-        outputTokens: m.outputTokens,
-        modelRaw: m.model || '',
-        modelLabel: hdShortModelLabel(m.model),
+        displayTokens: metric === 'billed' ? billedTokens : totalTokens,
+        inputTotal,
+        cacheRead,
         reqBuckets,
       })
     }
@@ -645,23 +665,22 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
     totalInput += r.inputTotal
     totalCacheRead += r.cacheRead
 
-    if (r.reqBuckets.length > 0) {
-      const seenDays = new Set()
-      for (let ri = 0; ri < r.reqBuckets.length; ri += 1) {
-        const rb = r.reqBuckets[ri]
-        const sessInc = rb.dateKey && !seenDays.has(rb.dateKey) ? (seenDays.add(rb.dateKey), 1) : 0
-        addDayBucket(rb.dateKey, rb.tokens, sessInc, rb.model || r.modelLabel)
+    const seenDays = new Set()
+    const seenModels = new Set()
+    for (const rb of r.reqBuckets) {
+      const model = hdShortModelLabel(rb.modelRaw)
+      const tokens = metric === 'billed' ? rb.billed : rb.inputTotal + rb.output
+      if (rb.ts > 0) {
+        const day = hdLocalDateKey(rb.ts)
+        addDayBucket(day, tokens, seenDays.has(day) ? 0 : 1, model)
+        seenDays.add(day)
       }
-    } else if (r.ts > 0) {
-      addDayBucket(hdLocalDateKey(r.ts), r.displayTokens, 1, r.modelLabel)
-    }
-
-    if (r.modelLabel) {
-      let mb = modelMap.get(r.modelLabel)
+      if (!model) continue
+      let mb = modelMap.get(model)
       if (!mb) {
         mb = {
-          model: r.modelLabel,
-          rawModel: r.modelRaw,
+          model,
+          rawModel: rb.modelRaw,
           tokens: 0,
           subagentTokens: 0,
           sessions: 0,
@@ -670,15 +689,16 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
           output: 0,
           cacheRead: 0,
         }
-        modelMap.set(r.modelLabel, mb)
+        modelMap.set(model, mb)
       }
-      mb.tokens += r.displayTokens
-      if (r.isSubagent) mb.subagentTokens += r.displayTokens
-      mb.sessions += 1
-      mb.inputTotal += r.inputTotal
-      mb.inputBilled += Math.max(0, r.inputTotal - r.cacheRead)
-      mb.output += r.outputTokens
-      mb.cacheRead += r.cacheRead
+      mb.tokens += tokens
+      if (r.isSubagent) mb.subagentTokens += tokens
+      if (!seenModels.has(model)) mb.sessions += 1
+      seenModels.add(model)
+      mb.inputTotal += rb.inputTotal
+      mb.inputBilled += Math.max(0, rb.inputTotal - rb.cacheRead)
+      mb.output += rb.output
+      mb.cacheRead += rb.cacheRead
     }
 
     let pb = projectMap.get(r.projectId)
