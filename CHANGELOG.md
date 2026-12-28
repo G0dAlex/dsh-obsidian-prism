@@ -2,6 +2,14 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.0] - 2026-12-28 (Antigravity 1:1 Home Usage Dashboard on Blank Hero Screen)
+
+- **Antigravity 1:1 Home Usage Dashboard (`src/client/features/home-dashboard.js`, `src/client/styles/home-dashboard.css`)**:
+  - Mounted `#dsh-prism-home-dashboard` cleanly on `document.body` (never mutating React's `HeroShell` children) and paired it with scoped CSS on `html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"]` so DSH `0.4.0`'s `.headline` stays at top-center while `.body` (workspace chip + composer) pins cleanly to bottom-center.
+  - Powered 100% by local DSH snapshots (`sessions.list` + `workspaces.list`) via pure `aggregateHomeDashboard`: **Overview** (3×2 KPI grid, main vs subagent share, local cache hit rate, top model, 24-week 7-row contribution heatmap, and literary book equivalent), **Models** ranked bar breakdown, and **Projects** ranked bar breakdown (click to filter).
+  - Added single-line frosted **Collapse/Expand** summary pill (`dsh.obsidianPrism.homeDashCollapsed.v1`), **Total | Billed** token toggle, **All | 30d | 7d** range pills, project selector, and an expanded **`⤢` Modal** (`#dsh-prism-home-modal`) with a 36-week heatmap, side-by-side Top Models & Top Projects, and JSON/CSV export.
+  - Added `homeDashboardMode` (`antigravity` / `above` / `off`) in `CONFIG_SCHEMA` and Prism Dock → Workbench, with full Obsidian Dark, Warm, Daylight Crystal, Warm Alabaster, Borealis 4×2, Light mode, Cyrene coexistence, glass-yield, and zero-observer teardown in `off` mode.
+
 ## [1.1.3] - 2026-12-28 (Fix #6 Wallpaper orphan cleanup data loss + PR #5 Obsidian Dark sidebar contrast)
 
 - **Atomic Wallpaper Orphan Cleanup & Decoupled Index Hydration (`src/client/features/wallpaper.js`, `src/client/studio-panel.js`, fixes #6)**:

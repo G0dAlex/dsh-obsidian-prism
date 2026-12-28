@@ -25,6 +25,7 @@ import { createOverviewCardController } from './features/overview-card.js'
 import { createOverlayScrollbarController } from './features/overlay-scrollbar.js'
 import { createHeaderBarController } from './features/header-bar.js'
 import { attachSessionTelemetryController } from './features/session-telemetry.js'
+import { createHomeDashboardController } from './features/home-dashboard.js'
 import { createSessionGuardsController } from './features/session-guards.js'
 import { createUxEnhancementsController } from './features/ux-enhancements.js'
 import { createConflictGuardController } from './features/conflict-guard.js'
@@ -116,6 +117,7 @@ export function createClientPlugin(React, bundledCss, version) {
           let hostHotReload = createHostHotReloadBridge()
           const studio = createStudioPanel(store, { wallpaper, mascots, uxEnhancements, conflictGuard, hotReload: hostHotReload, version })
           const overviewCard = createOverviewCardController(store, ctx, { studio, React, turnOutline, reading })
+          const homeDashboard = createHomeDashboardController(store, ctx)
           const overlayScrollbar = createOverlayScrollbarController(store, ctx)
           const headerBar = createHeaderBarController(store, ctx, { studio, React })
           const stopSettings = attachSettingsRows(ctx, React, store, studio)
@@ -174,6 +176,7 @@ export function createClientPlugin(React, bundledCss, version) {
             try { stopSettings() } catch { /* ignore */ }
             try { headerBar.dispose() } catch { /* ignore */ }
             try { overlayScrollbar.dispose() } catch { /* ignore */ }
+            try { homeDashboard.dispose() } catch { /* ignore */ }
             try { overviewCard.dispose() } catch { /* ignore */ }
             try { studio.dispose() } catch { /* ignore */ }
             try { contextAnnotations.dispose() } catch { /* ignore */ }

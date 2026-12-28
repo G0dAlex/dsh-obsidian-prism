@@ -24,6 +24,16 @@ import { createCodexFlowController } from '../src/client/features/codex-flow.js'
 import { createSideStageController } from '../src/client/features/side-stage.js'
 import { createNonGitDiffController } from '../src/client/features/non-git-diff.js'
 import { createOmniPreviewController } from '../src/client/features/omni-preview.js'
+import {
+  HOME_DASH_ID,
+  HOME_DASH_MODAL_ID,
+  HOME_DASH_COLLAPSE_KEY,
+  aggregateHomeDashboard,
+  computeHomeDashboardRect,
+  serializeHomeDashboardJson,
+  serializeHomeDashboardCsv,
+  createHomeDashboardController,
+} from '../src/client/features/home-dashboard.js'
 import { DEFAULT_CONFIG } from '../src/shared/config-schema.js'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
@@ -1362,5 +1372,342 @@ test('v1.1.3 issue #6 regression: wallpaper orphan cleanup stays atomic and neve
     globalThis.window = prevWin
     globalThis.indexedDB = prevIdb
     globalThis.URL = prevUrl
+  }
+})
+
+test('v1.2.0 Home Usage Dashboard: aggregateHomeDashboard computes total vs billed, subagent split, project/range filters, 24x7/36x7 heatmaps, topModel, activeDays, and book equivalent', () => {
+  const nowMs = new Date(2026, 11, 28, 12, 0, 0).getTime() // Mon Dec 28, 2026
+  const dayMs = 86400000
+  const workspaces = {
+    byId: {
+      'ws-alpha': { id: 'ws-alpha', name: 'Alpha Studio', path: '/code/alpha' },
+      'ws-beta': { id: 'ws-beta', name: 'Beta Lab', path: 'C:\\work\\beta' },
+    },
+  }
+  const byId = {
+    s1: {
+      workspaceId: 'ws-alpha',
+      updatedAt: nowMs - 1 * dayMs,
+      projectionValues: {
+        tokenUsage: { uncachedInputTokens: 20000, cacheReadTokens: 80000, cacheWriteTokens: 5000, outputTokens: 15000 },
+        sessionStats: { turns: 8, steps: 20 },
+        contextTimeline: { model: 'anthropic/claude-opus-4-6-20260514' },
+      },
+    },
+    s2: {
+      workspaceId: 'ws-alpha',
+      parentSessionId: 's1',
+      updatedAt: nowMs - 1 * dayMs,
+      projectionValues: {
+        tokenUsage: { uncachedInputTokens: 5000, cacheReadTokens: 25000, cacheWriteTokens: 0, outputTokens: 10000 },
+        sessionStats: { steps: 6 },
+        contextTimeline: { model: 'anthropic/claude-opus-4-6-20260514' },
+      },
+    },
+    s3: {
+      cwd: 'C:\\work\\beta',
+      updatedAt: nowMs - 10 * dayMs,
+      projectionValues: {
+        tokenUsage: { uncachedInputTokens: 10000, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 5000 },
+        sessionStats: { turns: 4, steps: 9 },
+        contextTimeline: { model: 'openai/gpt-5.4' },
+      },
+    },
+    s4Old: {
+      workspaceId: 'ws-beta',
+      updatedAt: nowMs - 45 * dayMs,
+      projectionValues: {
+        tokenUsage: { uncachedInputTokens: 30000, cacheReadTokens: 70000, cacheWriteTokens: 0, outputTokens: 20000 },
+        sessionStats: { turns: 12 },
+        contextTimeline: { model: 'deepseek/deepseek-reasoner' },
+      },
+    },
+    sBlank: {
+      blank: true,
+      workspaceId: 'ws-alpha',
+      updatedAt: nowMs,
+      projectionValues: { tokenUsage: { uncachedInputTokens: 999999, outputTokens: 1 } },
+    },
+  }
+
+  // 1. All projects, all time, metric = total, 24 weeks
+  const allTotal = aggregateHomeDashboard(byId, workspaces, { projectId: 'all', metric: 'total', rangeDays: 0, nowMs, weeks: 24, lang: 'zh-CN' })
+  assert.equal(allTotal.sessionCount, 4)
+  assert.equal(allTotal.mainSessionCount, 3)
+  assert.equal(allTotal.subagentSessionCount, 1)
+  assert.equal(allTotal.messageCount, 8 + 6 + 4 + 12)
+  // s1=120k, s2=40k, s3=15k, s4=120k => 295k total; billed = (120-80)+(40-25)+(15-0)+(120-70) = 40+15+15+50 = 120k
+  assert.equal(allTotal.totalTokens, 295000)
+  assert.equal(allTotal.billedTokens, 120000)
+  assert.equal(allTotal.displayTokens, 295000)
+  assert.equal(allTotal.mainSharePct + allTotal.subagentSharePct, 100)
+  assert.equal(allTotal.subagentSharePct, Math.round((40000 / 295000) * 100))
+  assert.equal(allTotal.activeDays, 3)
+  assert.ok(Math.abs(allTotal.cacheHitRate - (175000 / 245000)) < 1e-6)
+  assert.equal(allTotal.topModel, 'claude-opus-4-6')
+  assert.equal(allTotal.models[0].model, 'claude-opus-4-6')
+  assert.equal(allTotal.models[0].tokens, 160000)
+  assert.equal(allTotal.projects.length, 2)
+  assert.equal(allTotal.projects[0].label, 'Alpha Studio')
+  assert.equal(allTotal.heatmap.length, 24 * 7)
+  assert.equal(new Date(`${allTotal.heatmap[0].dateKey}T12:00:00`).getDay(), 0, 'Heatmap must start on Sunday')
+  assert.ok(allTotal.book.includes('《'), 'Expected Chinese book equivalent')
+
+  // 2. Metric = billed switches displayTokens, models ranking, and book equivalent
+  const allBilled = aggregateHomeDashboard(byId, workspaces, { projectId: 'all', metric: 'billed', rangeDays: 0, nowMs, weeks: 36, lang: 'en' })
+  assert.equal(allBilled.displayTokens, 120000)
+  assert.equal(allBilled.heatmap.length, 36 * 7)
+  assert.ok(allBilled.book.includes('Equivalent to'), 'Expected English book equivalent')
+  assert.equal(allBilled.models[0].tokens, 55000) // s1(40k) + s2(15k)
+
+  // 3. Project filter isolates ws-beta (matching via cwd path!)
+  const betaOnly = aggregateHomeDashboard(byId, workspaces, { projectId: 'ws-beta', metric: 'total', rangeDays: 0, nowMs })
+  assert.equal(betaOnly.sessionCount, 2)
+  assert.equal(betaOnly.totalTokens, 135000)
+  assert.equal(betaOnly.topModel, 'deepseek-reasoner')
+  assert.equal(betaOnly.projectOptions.length, 3) // all + ws-alpha + ws-beta
+
+  // 4. rangeDays = 30 excludes s4Old (45d ago), rangeDays = 7 excludes s3 (10d ago) too
+  const last30 = aggregateHomeDashboard(byId, workspaces, { projectId: 'all', metric: 'total', rangeDays: 30, nowMs })
+  assert.equal(last30.sessionCount, 3)
+  assert.equal(last30.totalTokens, 175000)
+  const last7 = aggregateHomeDashboard(byId, workspaces, { projectId: 'all', metric: 'total', rangeDays: 7, nowMs })
+  assert.equal(last7.sessionCount, 2)
+  assert.equal(last7.totalTokens, 160000)
+
+  // 5. Export serializers
+  assert.doesNotThrow(() => JSON.parse(serializeHomeDashboardJson(allTotal)))
+  const csv = serializeHomeDashboardCsv(allTotal)
+  assert.match(csv, /^section,name,tokens,sharePct,sessions,cacheHitPct/)
+  assert.match(csv, /"model","claude-opus-4-6"/)
+  assert.match(csv, /"project","Alpha Studio"/)
+
+  // 6. Geometry helper hides gracefully when vertical gap < 140px
+  const okRect = computeHomeDashboardRect({
+    scrollRect: { left: 260, top: 44, width: 1000, height: 800, bottom: 844 },
+    headlineRect: { top: 80, bottom: 130 },
+    bodyRect: { top: 620, bottom: 820 },
+    viewportWidth: 1440,
+  }, 'antigravity', false)
+  assert.equal(okRect.visible, true)
+  assert.equal(okRect.top, 144)
+  assert.equal(okRect.maxHeight, 462)
+  assert.equal(okRect.left, 760)
+
+  const tightRect = computeHomeDashboardRect({
+    scrollRect: { left: 260, top: 44, width: 1000, height: 340, bottom: 384 },
+    headlineRect: { top: 80, bottom: 130 },
+    bodyRect: { top: 260, bottom: 360 },
+    viewportWidth: 1440,
+  }, 'antigravity', false)
+  assert.equal(tightRect.visible, false)
+  assert.equal(computeHomeDashboardRect(null, 'antigravity').visible, false)
+})
+
+test('v1.2.0 Home Usage Dashboard: CSS contracts (zero :has(), Hero layout, Cyrene, glass yield) and clean mount/off/dispose lifecycle', () => {
+  // 1. CSS contracts
+  const hdCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/home-dashboard.css'), 'utf8')
+  const withoutComments = hdCss.replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.equal(/:has\s*\(/.test(withoutComments), false, 'home-dashboard.css must not use :has()')
+  assert.match(hdCss, /html\[data-dsh-prism="on"\]\[data-dsh-prism-home-dash="antigravity"\]\[data-dsh-prism-hero-active="1"\]\s+\[data-phase="hero"\]\s+\[data-conversation-scroll\]\s*>\s*\[class\*="_root"\]/)
+  assert.match(hdCss, /justify-content:\s*space-between;/)
+  assert.match(hdCss, /html\[data-dsh-prism-glass="0"\]\s+#dsh-prism-home-dashboard/)
+  assert.match(hdCss, /html\[data-dsh-prism-ext-glass="1"\]\s+#dsh-prism-home-dashboard/)
+  assert.match(hdCss, /\[data-cyrene="on"\]\s+#dsh-prism-home-dashboard/)
+  assert.match(hdCss, /corner-shape:\s*round\s*!important;/)
+
+  // 2. Lifecycle: Hero active -> mount -> collapse/modal -> mode=off (zero observers) -> dispose
+  const prevDoc = globalThis.document
+  const prevWin = globalThis.window
+  const prevStorage = globalThis.localStorage
+  const prevMutObs = globalThis.MutationObserver
+  const prevResizeObs = globalThis.ResizeObserver
+
+  let activeMutObs = 0
+  let activeResizeObs = 0
+  const storageMap = new Map()
+
+  const makeEl = (tag) => {
+    const attrs = new Map()
+    const styles = new Map()
+    const listeners = new Map()
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      nodeType: 1,
+      id: '',
+      className: '',
+      textContent: '',
+      hidden: false,
+      value: '',
+      selected: false,
+      children: [],
+      parentNode: null,
+      get isConnected() { return this.parentNode !== null },
+      get firstChild() { return this.children[0] || null },
+      get firstElementChild() { return this.children[0] || null },
+      style: {
+        setProperty: (k, v) => styles.set(k, String(v)),
+        getPropertyValue: (k) => styles.get(k) || '',
+        removeProperty: (k) => styles.delete(k),
+      },
+      setAttribute(k, v) {
+        if (k === 'id') this.id = String(v)
+        attrs.set(k, String(v))
+      },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null },
+      removeAttribute(k) { attrs.delete(k) },
+      hasAttribute(k) { return attrs.has(k) },
+      appendChild(c) { c.parentNode = this; this.children.push(c); return c },
+      removeChild(c) {
+        const i = this.children.indexOf(c)
+        if (i >= 0) this.children.splice(i, 1)
+        c.parentNode = null
+        return c
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, new Set())
+        listeners.get(type).add(fn)
+      },
+      removeEventListener(type, fn) { listeners.get(type)?.delete(fn) },
+      dispatch(type, ev = {}) {
+        for (const fn of listeners.get(type) || []) fn(ev)
+      },
+      closest() { return null },
+      querySelector() { return null },
+      getBoundingClientRect: () => ({ left: 260, top: 44, width: 1000, height: 800, bottom: 844 }),
+    }
+    return el
+  }
+
+  const rootEl = makeEl('html')
+  const bodyEl = makeEl('body')
+  bodyEl.parentNode = rootEl
+
+  const headlineEl = makeEl('div')
+  headlineEl.getBoundingClientRect = () => ({ left: 460, top: 76, width: 600, height: 54, bottom: 130 })
+  const heroBodyEl = makeEl('div')
+  heroBodyEl.getBoundingClientRect = () => ({ left: 360, top: 610, width: 800, height: 190, bottom: 800 })
+  const scrollEl = makeEl('div')
+  scrollEl.parentNode = bodyEl
+  scrollEl.querySelector = (sel) => {
+    if (sel.includes('_headline')) return headlineEl
+    if (sel.includes('_body')) return heroBodyEl
+    return null
+  }
+
+  let heroPresent = true
+  const docListeners = new Map()
+  const winListeners = new Map()
+  let sessionSubActive = false
+
+  globalThis.MutationObserver = class {
+    observe() { activeMutObs += 1 }
+    disconnect() { activeMutObs = Math.max(0, activeMutObs - 1) }
+  }
+  globalThis.ResizeObserver = class {
+    observe() { activeResizeObs += 1 }
+    unobserve() { activeResizeObs = Math.max(0, activeResizeObs - 1) }
+    disconnect() { activeResizeObs = 0 }
+  }
+  globalThis.localStorage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => storageMap.set(k, String(v)),
+  }
+  globalThis.window = {
+    innerWidth: 1440,
+    innerHeight: 900,
+    addEventListener(t, fn) { if (!winListeners.has(t)) winListeners.set(t, new Set()); winListeners.get(t).add(fn) },
+    removeEventListener(t, fn) { winListeners.get(t)?.delete(fn) },
+  }
+  globalThis.document = {
+    documentElement: rootEl,
+    body: bodyEl,
+    createElement: makeEl,
+    createElementNS: (_ns, t) => makeEl(t),
+    getElementById: (id) => bodyEl.children.find((c) => c.id === id) || null,
+    querySelector: (sel) => (heroPresent && sel.includes('[data-phase="hero"]') ? scrollEl : null),
+    addEventListener(t, fn) { if (!docListeners.has(t)) docListeners.set(t, new Set()); docListeners.get(t).add(fn) },
+    removeEventListener(t, fn) { docListeners.get(t)?.delete(fn) },
+  }
+
+  try {
+    const store = makeMockStore({ enabled: true, homeDashboardMode: 'antigravity' })
+    const ctx = {
+      get: (name) => {
+        if (name === 'sessions') {
+          return {
+            list: {
+              getSnapshot: () => ({
+                byId: {
+                  s1: {
+                    workspaceId: 'ws-1',
+                    updatedAt: Date.now(),
+                    projectionValues: {
+                      tokenUsage: { uncachedInputTokens: 10000, cacheReadTokens: 40000, outputTokens: 5000 },
+                      sessionStats: { turns: 3 },
+                      contextTimeline: { model: 'deepseek-chat' },
+                    },
+                  },
+                },
+              }),
+              subscribe: () => {
+                sessionSubActive = true
+                return () => { sessionSubActive = false }
+              },
+            },
+          }
+        }
+        return undefined
+      },
+    }
+
+    const ctrl = createHomeDashboardController(store, ctx)
+    assert.equal(ctrl.isActive(), true)
+    assert.equal(rootEl.getAttribute('data-dsh-prism-hero-active'), '1')
+    const card = bodyEl.children.find((c) => c.id === HOME_DASH_ID)
+    assert.ok(card, 'Expected #dsh-prism-home-dashboard mounted on document.body')
+    assert.equal(card.getAttribute('data-visible'), '1')
+    assert.equal(activeMutObs, 1)
+    assert.equal(sessionSubActive, true)
+
+    // Leave Hero phase -> removes hero-active attribute and hides card
+    heroPresent = false
+    ctrl.refresh()
+    assert.equal(rootEl.getAttribute('data-dsh-prism-hero-active'), null)
+    assert.equal(card.getAttribute('data-visible'), '0')
+
+    // Return to Hero, then switch to mode === 'off' -> zero observers, DOM cleaned
+    heroPresent = true
+    ctrl.refresh()
+    assert.equal(rootEl.getAttribute('data-dsh-prism-hero-active'), '1')
+
+    store.update({ homeDashboardMode: 'off' })
+    assert.equal(ctrl.isActive(), false)
+    assert.equal(activeMutObs, 0)
+    assert.equal(activeResizeObs, 0)
+    assert.equal(sessionSubActive, false)
+    assert.equal(rootEl.getAttribute('data-dsh-prism-hero-active'), null)
+    assert.equal(bodyEl.children.find((c) => c.id === HOME_DASH_ID), undefined)
+
+    // Re-enable in 'above' mode and then dispose cleanly
+    store.update({ homeDashboardMode: 'above' })
+    assert.equal(ctrl.isActive(), true)
+    ctrl.dispose()
+    assert.equal(ctrl.isActive(), false)
+    assert.equal(activeMutObs, 0)
+    assert.equal(activeResizeObs, 0)
+    assert.equal(sessionSubActive, false)
+    assert.equal(rootEl.getAttribute('data-dsh-prism-hero-active'), null)
+    assert.equal(bodyEl.children.find((c) => c.id === HOME_DASH_ID), undefined)
+    assert.equal(bodyEl.children.find((c) => c.id === HOME_DASH_MODAL_ID), undefined)
+    assert.equal(docListeners.get('keydown')?.size || 0, 0)
+    assert.equal(winListeners.get('resize')?.size || 0, 0)
+    assert.equal(HOME_DASH_COLLAPSE_KEY, 'dsh.obsidianPrism.homeDashCollapsed.v1')
+  } finally {
+    globalThis.document = prevDoc
+    globalThis.window = prevWin
+    globalThis.localStorage = prevStorage
+    globalThis.MutationObserver = prevMutObs
+    globalThis.ResizeObserver = prevResizeObs
   }
 })

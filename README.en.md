@@ -14,7 +14,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 
 <p>
   <a href="https://github.com/Lumid0uce/dsh-obsidian-prism/releases"><img src="https://img.shields.io/github/v/release/Lumid0uce/dsh-obsidian-prism?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-1.1.3-0f172a?style=flat-square" alt="Version 1.1.3" />
+  <img src="https://img.shields.io/badge/Version-1.2.0-0f172a?style=flat-square" alt="Version 1.2.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.x%20%7C%200.3.x%20%7C%200.4.0--rc.1%2B-1e293b?style=flat-square" alt="DSH Compatibility" />
   <img src="https://img.shields.io/badge/Dependencies-0%20Runtime-10b981?style=flat-square" alt="Zero Runtime Dependencies" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
@@ -56,8 +56,9 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 
 ---
 
-## 02 · Antigravity 1:1 Topbar, Overview Card & Clean Code Review Flow
+## 02 · Antigravity 1:1 Home Usage Dashboard, Topbar, Overview & Clean Review Flow
 
+- **Antigravity 1:1 Home Usage Dashboard**: Brings Antigravity's Hero geometry to DSH's blank new-conversation screen via pure scoped CSS (headline top-center, frosted usage studio card centered below, workspace + composer pinned bottom-center, zero React DOM mutations). Aggregates 100% local DSH sessions & workspaces into **Overview** (3×2 KPIs, main vs subagent share, 24-week contribution heatmap, book equivalent), **Models**, and **Projects** rankings, with a persistent single-line collapsed summary pill, **Total | Billed** & **All | 30d | 7d** filters, and an expanded **`⤢` 36-week modal** with JSON/CSV export (`Antigravity / Above Hero / Off` in Prism Dock → Workbench).
 - **Unified Always-Visible Top-Right Bar**: Keeps every native DSH and third-party utility button directly visible (zero hidden overflow) in a clean `28×28` / `7px` rounded-square `14px`-stroke rhythm, with grouped **`[≡]` Overview · `☾/☀` Native Light/Dark (`theme.setTheme`) · `△` Prism Dock · `[◨]` Right Sidebar** on the right.
 - **Antigravity 1:1 Overview Card**: Calm frosted DSH Layer-1 surface (auto-yielding blur to external glass engines and harmonizing with Cyrene across every palette) featuring **Review / Files / Terminal / Browser (wired to DSH `0.4.0`'s built-in `browser` sidebar tab) / Plugins `>`**, auto-hiding empty (`0`) sections, auto-expanding active **Subagents / Background Tasks / Artifacts**, and stacking neatly beneath DSH's native `[data-session-panel]` when both are open.
 - **Distraction-Free Conversation & Review Flow**:

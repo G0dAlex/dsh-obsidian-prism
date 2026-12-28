@@ -14,7 +14,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 <p>
   <a href="https://github.com/Lumid0uce/dsh-obsidian-prism/releases"><img src="https://img.shields.io/github/v/release/Lumid0uce/dsh-obsidian-prism?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-1.1.3-0f172a?style=flat-square" alt="Version 1.1.3" />
+  <img src="https://img.shields.io/badge/Version-1.2.0-0f172a?style=flat-square" alt="Version 1.2.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.x%20%7C%200.3.x%20%7C%200.4.0--rc.1%2B-1e293b?style=flat-square" alt="DSH Compatibility" />
   <img src="https://img.shields.io/badge/Dependencies-0%20Runtime-10b981?style=flat-square" alt="Zero Runtime Dependencies" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
@@ -56,8 +56,9 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 ---
 
-## 02 · Antigravity 1:1 顶栏、概览浮卡与清爽工作流
+## 02 · Antigravity 1:1 首页用量仪表板、顶栏、概览浮卡与清爽工作流
 
+- **Antigravity 1:1 首页本地用量仪表板**：在新会话空白 Hero 屏通过纯 CSS 复刻 Antigravity 布局（顶部标题 + 居中烟熏玻璃用量卡 + 底部置底输入框，零修改 React DOM），基于本机 DSH 会话与工作区快照实时汇总 **概览（3×2 KPI、主会话/子代理占比、24 周热力图与名著字数换算）/ 模型排行 / 项目排行**，支持单行摘要胶囊折叠、`总计 | 计费` 与 `全部 | 30 天 | 7 天` 筛选，以及 **`⤢` 36 周大图弹窗 + JSON/CSV 导出**（Prism Dock → 工作台支持 `Antigravity 底置 / 居中上方 / 关闭`）。
 - **统一风格右上角顶栏**：完整直接显示全部 DSH 原生与第三方插件按钮（无折叠隐藏），统一 `28×28` / `7px` 圆角与 `14px` 细线图标风格，右侧顺排 **`[≡]` 概览开关 · `☾/☀` 原生明暗切换（直连 DSH `theme.setTheme`）· `△` Prism 控制中心 · `[◨]` 原生右侧栏**。
 - **Antigravity 1:1「概览」浮卡、自动让路居中 & 右侧悬浮滚动条**：`260px` 克制毛玻璃 Layer-1 概览卡（外部玻璃引擎自动去重，任意色板下自动协调昔涟主题），展开时主对话区自动左移居中让路并无损隐藏 DSH 原生列宽拖拽条（Prism Dock → 工作台可一键开关），搭配 Antigravity 同款最右侧悬浮滚动条（静置 `3.5px` 轻隐、悬停/拖拽平滑加粗显轨）；顶部提供 **审查 / 文件 / 终端 / 浏览器（直连 DSH `0.4.0` 原生 `browser` 侧栏标签）/ 插件 `>`**；**子智能体 / 后台任务 / 产物** 在数量为 `0` 时自动隐藏、有条目时自动展开；与 DSH 原生会话面板（`[data-session-panel]`）防重叠共处。
 - **清爽代码审阅与防打断体验**：

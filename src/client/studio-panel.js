@@ -1690,6 +1690,11 @@ export function createStudioPanel(store, services = {}) {
       sections.push(dockEl('section', { className: 'group' }, [
         dockEl('div', { className: 'group-title', text: t('secWorkbench') }),
         renderToggle(t('lblUnifiedModelPicker'), t('descUnifiedModelPicker'), cfg.unifiedModelPicker, (v) => store.update({ unifiedModelPicker: v })),
+        renderSegmented(t('lblHomeDashboardMode'), t('descHomeDashboardMode'), cfg.homeDashboardMode || 'antigravity', [
+          ['antigravity', t('optHomeDashAntigravity')],
+          ['above', t('optHomeDashAbove')],
+          ['off', t('optHomeDashOff')],
+        ], (v) => store.update({ homeDashboardMode: v })),
         renderSegmented(t('lblOverviewCardMode'), t('descOverviewCardMode'), cfg.overviewCardMode, [
           ['auto', t('optOverviewAuto')],
           ['always', t('optOverviewAlways')],

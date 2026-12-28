@@ -54,6 +54,7 @@ export const CONFIG_SCHEMA = Object.freeze({
   promptHints: Object.freeze({ type: 'boolean', default: false }),
   unifiedModelPicker: Object.freeze({ type: 'boolean', default: true }),
   overviewCardMode: Object.freeze({ type: 'enum', values: Object.freeze(['auto', 'always', 'off']), default: 'auto' }),
+  homeDashboardMode: Object.freeze({ type: 'enum', values: Object.freeze(['antigravity', 'above', 'off']), default: 'antigravity' }),
   overviewLayoutPush: Object.freeze({ type: 'boolean', default: true }),
   overlayScrollbar: Object.freeze({ type: 'boolean', default: true }),
   antigravityHeader: Object.freeze({ type: 'boolean', default: true }),
