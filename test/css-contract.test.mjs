@@ -37,6 +37,22 @@ test('CSS includes all 4 optical themes and DSH --dsw-* token mappings', () => {
   }
 })
 
+test('Obsidian dark separates the sidebar from the chat canvas without shifting Windows layout', () => {
+  const palette = tokensCss.match(/\[data-dsh-prism-palette="obsidian"\] body\[data-ds-dark-theme\]\s*\{([^}]+)\}/)?.[1]
+  assert.ok(palette)
+  assert.match(palette, /--op-sidebar:\s*var\(--op-surface-1\)/)
+  assert.match(palette, /--op-surface-0:\s*#0B0B0E/i)
+  assert.match(palette, /--op-surface-1:\s*#141418/i)
+
+  const divider = surfacesCss.split('}').find(rule => rule.includes('[class*="_sidebarCol"]'))
+  assert.ok(divider)
+  for (const marker of ['[data-windows-titlebar]', '[data-dsh-prism-palette="obsidian"]', '[data-dsh-prism-borealis="off"]', 'body[data-ds-dark-theme]', ':not([data-sidebar-drawer])']) {
+    assert.ok(divider.includes(marker), marker)
+  }
+  assert.match(divider, /box-shadow:\s*inset -1px 0 0 var\(--op-line-2\)/)
+  assert.match(surfacesCss, /\[data-sidebar-list-area\] \[data-row-key\]\[aria-selected="true"\]\s*\{\s*background-color:/)
+})
+
 test('CSS includes all 5 accent overrides and 3 corner scales', () => {
   for (const accent of ['cobalt', 'iris', 'amber', 'mono']) {
     assert.ok(tokensCss.includes(`[data-dsh-prism-accent="${accent}"]`), `Missing accent: ${accent}`)
