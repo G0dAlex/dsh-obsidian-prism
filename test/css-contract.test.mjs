@@ -44,8 +44,8 @@ test('Obsidian dark separates the sidebar from the chat canvas without shifting 
   assert.match(palette, /--op-surface-0:\s*#0B0B0E/i)
   assert.match(palette, /--op-surface-1:\s*#141418/i)
 
-  const sidebarAnchor = surfacesCss.split('}').find(rule => rule.includes('[class*="_sidebarCol"]') && !rule.includes('::after'))
-  const divider = surfacesCss.split('}').find(rule => rule.includes('[class*="_sidebarCol"]::after'))
+  const sidebarAnchor = surfacesCss.split('}').find(rule => /\[class\*="_sidebarCol"\]\s*\{/.test(rule))
+  const divider = surfacesCss.split('}').find(rule => /\[class\*="_sidebarCol"\]::after\s*\{/.test(rule))
   assert.ok(sidebarAnchor)
   assert.ok(divider)
   assert.match(sidebarAnchor, /position:\s*relative/)
