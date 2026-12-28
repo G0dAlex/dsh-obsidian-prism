@@ -2,6 +2,11 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.2] - 2026-12-28 (Fix Hero composer bottom-pin selector across DSH SlotChain display:contents wrapper)
+
+- **Hero Composer Bottom-Pin & Dashboard Reveal Fix (`src/client/styles/home-dashboard.css`, `test/audit-regressions.test.mjs`)**:
+  - Replaced `[data-composer-seat] > [class*="_composerHero"]` with descendant `[data-composer-seat] [class*="_composerHero"]` so DSH `0.4.0`'s intermediate `<div data-chain-overlay-fallback="conversation.composer" style="display: contents">` wrapper never blocks matching, allowing `[class*="_heroWorkspaceRow"]` + `[data-composer-card]` to pin to the bottom-center and `#dsh-prism-home-dashboard` to appear centered between the top headline and bottom composer.
+
 ## [1.2.1] - 2026-12-28 (Fix Home Dashboard activation on real DSH 0.4.0 HeroShell DOM)
 
 - **Real DSH 0.4.0 HeroShell DOM Alignment (`src/client/features/home-dashboard.js`, `src/client/styles/home-dashboard.css`)**:

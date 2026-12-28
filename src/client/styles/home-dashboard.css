@@ -10,9 +10,12 @@
 /* Antigravity 1:1 Hero Geometry (real DSH 0.4.0 Hero DOM):
  *   [data-phase="hero"] [data-conversation-scroll]
  *     > [data-composer-seat]
- *       > [class*="_composerHero"]
- *         > [class*="_root"] (HeroShell headline — pinned top-center)
- *         > [class*="_heroWorkspaceRow"] + [data-composer-card] (pinned bottom-center) */
+ *       > [data-chain-overlay-fallback="conversation.composer"] (display: contents)
+ *         > [class*="_composerHero"]
+ *           > [class*="_root"] (HeroShell headline — pinned top-center)
+ *           > [class*="_heroWorkspaceRow"] + [data-composer-card] (pinned bottom-center)
+ * Use descendant combinator between `[data-composer-seat]` and `[class*="_composerHero"]`
+ * so the `display: contents` slot wrapper never breaks the selector match. */
 html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-conversation-scroll] {
   justify-content: flex-start !important;
 }
@@ -25,22 +28,24 @@ html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism
   padding-bottom: 18px;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-composer-seat] > [class*="_composerHero"] {
+html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-composer-seat] [class*="_composerHero"] {
+  display: flex !important;
+  flex-direction: column !important;
   flex: 1 1 auto !important;
   min-height: 100% !important;
   padding-bottom: 8px !important;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-composer-seat] > [class*="_composerHero"] > [class*="_root"] {
+html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-composer-seat] [class*="_composerHero"] > [class*="_root"] {
   height: auto !important;
   flex: none !important;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-composer-seat] > [class*="_composerHero"] > [class*="_heroWorkspaceRow"] {
+html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-composer-seat] [class*="_composerHero"] > [class*="_heroWorkspaceRow"] {
   margin-top: auto !important;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-composer-seat] > [class*="_composerHero"] > [class*="_root"] + [data-composer-card] {
+html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-composer-seat] [class*="_composerHero"] > [class*="_root"] + [data-composer-card] {
   margin-top: auto !important;
 }
 

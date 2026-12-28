@@ -1510,6 +1510,8 @@ test('v1.2.0 Home Usage Dashboard: CSS contracts (zero :has(), Hero layout, Cyre
   const withoutComments = hdCss.replace(/\/\*[\s\S]*?\*\//g, '')
   assert.equal(/:has\s*\(/.test(withoutComments), false, 'home-dashboard.css must not use :has()')
   assert.match(hdCss, /html\[data-dsh-prism="on"\]\[data-dsh-prism-home-dash="antigravity"\]\[data-dsh-prism-hero-active="1"\]\s+\[data-phase="hero"\]\s+\[data-conversation-scroll\]\s*>\s*\[data-composer-seat\]/)
+  assert.match(hdCss, /\[data-composer-seat\]\s+\[class\*="_composerHero"\]/)
+  assert.doesNotMatch(hdCss, /\[data-composer-seat\]\s*>\s*\[class\*="_composerHero"\]/)
   assert.match(hdCss, /\[class\*="_heroWorkspaceRow"\]\s*\{\s*margin-top:\s*auto\s*!important;/)
   assert.match(hdCss, /html\[data-dsh-prism-glass="0"\]\s+#dsh-prism-home-dashboard/)
   assert.match(hdCss, /html\[data-dsh-prism-ext-glass="1"\]\s+#dsh-prism-home-dashboard/)
