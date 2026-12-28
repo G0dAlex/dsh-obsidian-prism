@@ -41,7 +41,8 @@ export const CONFIG_SCHEMA = Object.freeze({
   wallpaperBlur: Object.freeze({ type: 'integer', min: 0, max: 24, default: 4 }),
   wallpaperScrim: Object.freeze({ type: 'integer', min: 0, max: 85, default: 35 }),
   wallpaperConvOverlay: Object.freeze({ type: 'integer', min: 0, max: 100, default: 40 }),
-  mascot: Object.freeze({ type: 'enum', values: Object.freeze(['off', 'deepy', 'crab', 'quad']), default: 'off' }),
+  mascot: Object.freeze({ type: 'mascot', values: Object.freeze(['off', 'deepy', 'crab', 'minis', 'quad', 'quad-minis']), default: 'off' }),
+  mascotHabitat: Object.freeze({ type: 'enum', values: Object.freeze(['auto', 'lamp', 'lantern', 'candle', 'campfire', 'crystal', 'starjar', 'cactus', 'hourglass', 'coffee', 'books', 'vinyl']), default: 'auto' }),
   vialEnabled: Object.freeze({ type: 'boolean', default: true }),
   capsuleSkin: Object.freeze({ type: 'boolean', default: true }),
   vialCeilingK: Object.freeze({ type: 'enum', values: Object.freeze(['128', '200', '512']), default: '200' }),
@@ -97,6 +98,11 @@ export function validateEntry(key, value) {
     return typeof value === 'number' && Number.isInteger(value) && value >= spec.min && value <= spec.max
   }
   if (spec.type === 'enum') return typeof value === 'string' && spec.values.includes(value)
+  if (spec.type === 'mascot') {
+    if (typeof value !== 'string') return false
+    if (spec.values.includes(value)) return true
+    return /^r:(?:[ckdw][0-4](?:,[ckdw][0-4])*)?(?:\+m)?$/.test(value) && value.length <= 32
+  }
   if (spec.type === 'string') {
     return typeof value === 'string' && value.length > 0 && value.length <= (spec.maxLength || 64) && !/[\0\r\n]/.test(value)
   }

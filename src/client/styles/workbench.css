@@ -60,22 +60,13 @@ html[data-dsh-prism="on"][data-dsh-prism-ext-wallpaper="1"] #dsh-prism-wallpaper
   display: none !important;
 }
 
-/* --- Phase 4: Free-Floating Pixel Mascot Stage (Zero Constraint Box) --- */
+/* --- Phase 4+: Upstream Dual-Mascot Composer Roof Stage (`#dsh-prism-mascot-stage`) --- */
 #dsh-prism-mascot-stage {
-  position: fixed;
-  z-index: 42;
-  cursor: grab;
   user-select: none;
-  touch-action: none;
   line-height: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
-  display: none;
-}
-
-#dsh-prism-mascot-stage:active {
-  cursor: grabbing;
 }
 
 #dsh-prism-mascot-stage canvas {

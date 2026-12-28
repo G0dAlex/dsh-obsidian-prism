@@ -886,8 +886,12 @@ export function attachSessionTelemetryController(ctx, React, store) {
 
         let vialInst = null
         let hasBootSplashed = false
+        let gridEl = null
+        let railEl = null
         const VIAL_W = 94
         const VIAL_H = 204
+
+        const isVialVisible = () => vialMode === 'vial' || Boolean(railEl && railEl.isConnected)
 
         const disposeVial = () => {
           stopRaf()
@@ -899,7 +903,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
 
         const renderVialFrame = (ts) => {
           rafId = 0
-          if (disposed || !vialInst || vialMode !== 'vial' || doc.hidden) {
+          if (disposed || !vialInst || !isVialVisible() || doc.hidden) {
             lastTs = 0
             return
           }
@@ -931,7 +935,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
 
         const scheduleVialFrame = (markInteractive = false) => {
           if (markInteractive) lastInteractionAt = Date.now()
-          if (disposed || !vialInst || vialMode !== 'vial' || doc.hidden) return
+          if (disposed || !vialInst || !isVialVisible() || doc.hidden) return
           if (!rafId && typeof requestAnimationFrame === 'function') {
             lastTs = 0
             rafId = requestAnimationFrame(renderVialFrame)
@@ -940,7 +944,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
 
         const wakeVial = (markInteractive = false) => {
           if (markInteractive) lastInteractionAt = Date.now()
-          if (disposed || !vialInst || vialMode !== 'vial' || doc.hidden) return
+          if (disposed || !vialInst || !isVialVisible() || doc.hidden) return
           try { vialInst.wake() } catch { /* ignore */ }
           scheduleVialFrame(false)
         }
@@ -965,6 +969,325 @@ export function attachSessionTelemetryController(ctx, React, store) {
         }
 
         let currentTabRefs = null
+
+        const MODE_ANIM_MS = 260
+        const MODE_PATH_TO_BAR = 'M2 5h12M2 8h8M2 11h10'
+        const MODE_PATH_TO_VIAL = 'M5.5 2.5h5v9.5a2.5 2.5 0 0 1-5 0V2.5zM5.5 8h5'
+
+        let modeAnimCleanup = null
+        let modeBtnAnimTimer = 0
+        let modeBtnAnimEl = null
+
+        const isReducedMotion = () => {
+          if (store.get().motionLevel === 'off') return true
+          try {
+            return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+          } catch {
+            return false
+          }
+        }
+
+        const clearModeBtnAnim = () => {
+          if (modeBtnAnimTimer) {
+            clearTimeout(modeBtnAnimTimer)
+            modeBtnAnimTimer = 0
+          }
+          if (modeBtnAnimEl) {
+            modeBtnAnimEl.classList.remove('is-flipping')
+            modeBtnAnimEl = null
+          }
+        }
+
+        const clearModeAnim = (opts = {}) => {
+          if (modeAnimCleanup) {
+            const fn = modeAnimCleanup
+            modeAnimCleanup = null
+            try { fn() } catch { /* ignore */ }
+          }
+          if (!opts.keepAttr) {
+            pop.removeAttribute('data-mode-anim')
+          }
+        }
+
+        const buildVialRail = (live, m, t) => {
+          disposeVial()
+
+          const pctInt = Math.round(m.usedFraction * 100)
+          const pctText = m.usedFraction < 0.1 && m.usedFraction > 0
+            ? `${(m.usedFraction * 100).toFixed(1)}%`
+            : `${pctInt}%`
+          const warnLevel = contextCapacityBand(m.usedFraction)
+
+          const rail = doc.createElement('aside')
+          rail.className = 'op-pulse-rail'
+
+          const well = doc.createElement('div')
+          well.className = 'op-pulse-well'
+
+          const wellHd = doc.createElement('div')
+          wellHd.className = 'op-pulse-well-hd'
+          const ctxLbl = doc.createElement('span')
+          ctxLbl.textContent = 'CTX'
+          const ctxPct = doc.createElement('strong')
+          ctxPct.setAttribute('data-warn', warnLevel)
+          ctxPct.textContent = pctText
+          wellHd.appendChild(ctxLbl)
+          wellHd.appendChild(ctxPct)
+          well.appendChild(wellHd)
+
+          const cvWrap = doc.createElement('div')
+          cvWrap.className = 'op-pulse-vial-slot'
+          cvWrap.title = t('pulseSloshTip')
+          const cv = doc.createElement('canvas')
+          cv.className = 'op-pulse-vial-cv'
+          cv.width = VIAL_W
+          cv.height = VIAL_H
+          cv.style.width = `${VIAL_W}px`
+          cv.style.height = `${VIAL_H}px`
+          cvWrap.appendChild(cv)
+          well.appendChild(cvWrap)
+
+          const isDarkNow = Boolean(doc.body && doc.body.hasAttribute('data-ds-dark-theme'))
+          const reduceM = store.get().motionLevel === 'off'
+          vialInst = mountPhysicalWaterVial(cv, {
+            isDark: isDarkNow,
+            streaming: Boolean(!reduceM && m.running),
+            fill: Math.max(0.06, Math.min(0.95, m.usedFraction)),
+            maxTokens: m.contextWindow,
+            reduceMotion: reduceM,
+            onWake: () => scheduleVialFrame(true),
+            getState: () => {
+              const cfgNow = store.get()
+              const darkNow = Boolean(doc.body && doc.body.hasAttribute('data-ds-dark-theme'))
+              const fNow = Math.max(0.06, Math.min(0.95, latestMetrics.usedFraction))
+              const modelTxt = latestMetrics.model || (live.composer && live.composer.textContent) || ''
+              const campNow = /claude|anthropic/i.test(modelTxt) ? 'claude' : 'gemini'
+              return {
+                isDark: darkNow,
+                lightPreset: cfgNow.lightPreset || 'crystal',
+                accentTone: cfgNow.accentTone || 'follow',
+                palette: cfgNow.palette || 'obsidian',
+                camp: campNow,
+                critical: contextCapacityBand(latestMetrics.usedFraction) === 'crit',
+                fill: fNow,
+                maxTokens: latestMetrics.contextWindow || 512000,
+                hoveredSlice,
+                streaming: Boolean(cfgNow.motionLevel !== 'off' && latestMetrics.running),
+                ratios: latestMetrics.breakdown.map((b) => b.ratio),
+              }
+            },
+          })
+
+          const wellFt = doc.createElement('div')
+          wellFt.className = 'op-pulse-well-ft'
+          wellFt.textContent = m.tps !== null
+            ? `${m.tps >= 100 ? m.tps.toFixed(0) : m.tps.toFixed(1)} tok/s`
+            : (m.running ? t('pulseRunning') : t('pulseIdle'))
+          well.appendChild(wellFt)
+
+          rail.appendChild(well)
+          return { rail, ctxPct, wellFt }
+        }
+
+        const updateModeButtonUi = (btn, pathEl, t, animate) => {
+          const nextTitle = vialMode === 'vial' ? t('pulseModeBar') : t('pulseModeVial')
+          btn.title = nextTitle
+          btn.setAttribute('aria-label', nextTitle)
+          pathEl.setAttribute('d', vialMode === 'vial' ? MODE_PATH_TO_BAR : MODE_PATH_TO_VIAL)
+          clearModeBtnAnim()
+          if (animate && !isReducedMotion()) {
+            void btn.offsetWidth
+            btn.classList.add('is-flipping')
+            modeBtnAnimEl = btn
+            modeBtnAnimTimer = setTimeout(() => {
+              if (modeBtnAnimEl === btn) {
+                btn.classList.remove('is-flipping')
+                modeBtnAnimEl = null
+              }
+              modeBtnAnimTimer = 0
+            }, 200)
+          }
+        }
+
+        const toggleVialModeAnimated = (btn, pathEl) => {
+          if (disposed || !pop.isConnected || !gridEl || !gridEl.isConnected) {
+            vialMode = vialMode === 'vial' ? 'bar' : 'vial'
+            saveVialMode(vialMode)
+            hasBootSplashed = false
+            renderPopoverBody()
+            return
+          }
+
+          const targetMode = vialMode === 'vial' ? 'bar' : 'vial'
+          vialMode = targetMode
+          saveVialMode(vialMode)
+
+          const live = readLive()
+          const m = live.metrics
+          latestMetrics = m
+          const curCfg = store.get()
+          const { t } = createTranslator(curCfg.language)
+
+          updateModeButtonUi(btn, pathEl, t, true)
+
+          // Reduced motion fallback: synchronous in-place switch without transition
+          if (isReducedMotion()) {
+            clearModeAnim()
+            pop.setAttribute('data-mode', targetMode)
+            if (targetMode === 'vial') {
+              if (!railEl || !railEl.isConnected) {
+                const built = buildVialRail(live, m, t)
+                railEl = built.rail
+                gridEl.insertBefore(railEl, gridEl.firstChild)
+                if (currentTabRefs) {
+                  currentTabRefs.ctxPct = built.ctxPct
+                  currentTabRefs.wellFt = built.wellFt
+                }
+              }
+              railEl.removeAttribute('data-collapsed')
+              gridEl.classList.add('has-vial')
+              if (vialInst) {
+                hasBootSplashed = true
+                wakeVial(true)
+              }
+            } else {
+              disposeVial()
+              if (railEl && railEl.parentNode) {
+                railEl.parentNode.removeChild(railEl)
+              }
+              railEl = null
+              if (currentTabRefs) {
+                currentTabRefs.ctxPct = null
+                currentTabRefs.wellFt = null
+              }
+              gridEl.classList.remove('has-vial')
+            }
+            positionPopover()
+            return
+          }
+
+          const wasAnimating = Boolean(modeAnimCleanup) || pop.hasAttribute('data-mode-anim')
+          clearModeAnim({ keepAttr: wasAnimating })
+
+          if (targetMode === 'vial') {
+            // Expand ('bar' -> 'vial') or seamlessly reverse an in-flight collapse
+            let rail = (railEl && railEl.isConnected) ? railEl : null
+            if (!rail) {
+              const built = buildVialRail(live, m, t)
+              rail = built.rail
+              railEl = rail
+              rail.setAttribute('data-collapsed', '1')
+              gridEl.insertBefore(rail, gridEl.firstChild)
+              if (currentTabRefs) {
+                currentTabRefs.ctxPct = built.ctxPct
+                currentTabRefs.wellFt = built.wellFt
+              }
+              // Commit collapsed geometry before enabling transitions
+              void rail.offsetWidth
+              void pop.offsetWidth
+            }
+
+            pop.setAttribute('data-mode-anim', '1')
+            pop.setAttribute('data-mode', 'vial')
+            gridEl.classList.add('has-vial')
+            rail.removeAttribute('data-collapsed')
+            positionPopover()
+
+            if (vialInst) {
+              hasBootSplashed = true
+              vialInst.impulse(1.35)
+              vialInst.spawnDroplet()
+              wakeVial(true)
+            }
+
+            let finished = false
+            let timer = 0
+            const onEnd = (ev) => {
+              if (ev.target !== rail || ev.propertyName !== 'width') return
+              finishExpand()
+            }
+            const detach = () => {
+              if (timer) {
+                clearTimeout(timer)
+                timer = 0
+              }
+              rail.removeEventListener('transitionend', onEnd)
+            }
+            const finishExpand = () => {
+              if (finished) return
+              finished = true
+              detach()
+              if (modeAnimCleanup === detach) modeAnimCleanup = null
+              if (disposed || !pop.isConnected) return
+              pop.removeAttribute('data-mode-anim')
+            }
+            modeAnimCleanup = detach
+            rail.addEventListener('transitionend', onEnd)
+            timer = setTimeout(finishExpand, MODE_ANIM_MS + 60)
+            return
+          }
+
+          // Collapse ('vial' -> 'bar') or seamlessly reverse an in-flight expand
+          const rail = (railEl && railEl.isConnected) ? railEl : null
+          if (!rail) {
+            clearModeAnim()
+            pop.setAttribute('data-mode', 'bar')
+            gridEl.classList.remove('has-vial')
+            positionPopover()
+            return
+          }
+
+          if (vialInst) {
+            vialInst.impulse(-1.2)
+            wakeVial(true)
+          }
+
+          if (!wasAnimating) {
+            void rail.offsetWidth
+            void pop.offsetWidth
+          }
+
+          pop.setAttribute('data-mode-anim', '1')
+          pop.setAttribute('data-mode', 'bar')
+          gridEl.classList.remove('has-vial')
+          rail.setAttribute('data-collapsed', '1')
+          positionPopover()
+
+          let finished = false
+          let timer = 0
+          const onEnd = (ev) => {
+            if (ev.target !== rail || ev.propertyName !== 'width') return
+            finishCollapse()
+          }
+          const detach = () => {
+            if (timer) {
+              clearTimeout(timer)
+              timer = 0
+            }
+            rail.removeEventListener('transitionend', onEnd)
+          }
+          const finishCollapse = () => {
+            if (finished) return
+            finished = true
+            detach()
+            if (modeAnimCleanup === detach) modeAnimCleanup = null
+            if (disposed) return
+            pop.removeAttribute('data-mode-anim')
+            if (vialMode !== 'bar') return
+            disposeVial()
+            if (rail.parentNode) {
+              rail.parentNode.removeChild(rail)
+            }
+            if (railEl === rail) railEl = null
+            if (currentTabRefs) {
+              currentTabRefs.ctxPct = null
+              currentTabRefs.wellFt = null
+            }
+          }
+          modeAnimCleanup = detach
+          rail.addEventListener('transitionend', onEnd)
+          timer = setTimeout(finishCollapse, MODE_ANIM_MS + 60)
+        }
 
         const readCacheMode = () => {
           try {
@@ -1089,8 +1412,12 @@ export function attachSessionTelemetryController(ctx, React, store) {
         }
 
         const renderPopoverBody = () => {
+          clearModeAnim()
+          clearModeBtnAnim()
           disposeVial()
           currentTabRefs = null
+          gridEl = null
+          railEl = null
           while (pop.firstChild) pop.removeChild(pop.firstChild)
 
           const live = readLive()
@@ -1110,83 +1437,18 @@ export function attachSessionTelemetryController(ctx, React, store) {
 
           const grid = doc.createElement('div')
           grid.className = vialMode === 'vial' ? 'op-pulse-grid has-vial' : 'op-pulse-grid'
+          gridEl = grid
 
           let ctxPctEl = null
           let wellFtEl = null
 
           // Left Full-Height Shallow-Water Physical Vial Rail (1:1 Antigravity Obsidian Prism geometry)
           if (vialMode === 'vial') {
-            const rail = doc.createElement('aside')
-            rail.className = 'op-pulse-rail'
-
-            const well = doc.createElement('div')
-            well.className = 'op-pulse-well'
-
-            const wellHd = doc.createElement('div')
-            wellHd.className = 'op-pulse-well-hd'
-            const ctxLbl = doc.createElement('span')
-            ctxLbl.textContent = 'CTX'
-            const ctxPct = doc.createElement('strong')
-            ctxPct.setAttribute('data-warn', warnLevel)
-            ctxPct.textContent = pctText
-            ctxPctEl = ctxPct
-            wellHd.appendChild(ctxLbl)
-            wellHd.appendChild(ctxPct)
-            well.appendChild(wellHd)
-
-            const cvWrap = doc.createElement('div')
-            cvWrap.className = 'op-pulse-vial-slot'
-            cvWrap.title = t('pulseSloshTip')
-            const cv = doc.createElement('canvas')
-            cv.className = 'op-pulse-vial-cv'
-            cv.width = VIAL_W
-            cv.height = VIAL_H
-            cv.style.width = `${VIAL_W}px`
-            cv.style.height = `${VIAL_H}px`
-            cvWrap.appendChild(cv)
-            well.appendChild(cvWrap)
-
-            const isDarkNow = Boolean(doc.body && doc.body.hasAttribute('data-ds-dark-theme'))
-            const reduceM = store.get().motionLevel === 'off'
-            vialInst = mountPhysicalWaterVial(cv, {
-              isDark: isDarkNow,
-              streaming: Boolean(!reduceM && m.running),
-              fill: Math.max(0.06, Math.min(0.95, m.usedFraction)),
-              maxTokens: m.contextWindow,
-              reduceMotion: reduceM,
-              onWake: () => scheduleVialFrame(true),
-              getState: () => {
-                const cfgNow = store.get()
-                const darkNow = Boolean(doc.body && doc.body.hasAttribute('data-ds-dark-theme'))
-                const fNow = Math.max(0.06, Math.min(0.95, latestMetrics.usedFraction))
-                const modelTxt = latestMetrics.model || (live.composer && live.composer.textContent) || ''
-                const campNow = /claude|anthropic/i.test(modelTxt) ? 'claude' : 'gemini'
-                return {
-                  isDark: darkNow,
-                  lightPreset: cfgNow.lightPreset || 'crystal',
-                  accentTone: cfgNow.accentTone || 'follow',
-                  palette: cfgNow.palette || 'obsidian',
-                  camp: campNow,
-                  critical: contextCapacityBand(latestMetrics.usedFraction) === 'crit',
-                  fill: fNow,
-                  maxTokens: latestMetrics.contextWindow || 512000,
-                  hoveredSlice,
-                  streaming: Boolean(cfgNow.motionLevel !== 'off' && latestMetrics.running),
-                  ratios: latestMetrics.breakdown.map((b) => b.ratio),
-                }
-              },
-            })
-
-            const wellFt = doc.createElement('div')
-            wellFt.className = 'op-pulse-well-ft'
-            wellFt.textContent = m.tps !== null
-              ? `${m.tps >= 100 ? m.tps.toFixed(0) : m.tps.toFixed(1)} tok/s`
-              : (m.running ? t('pulseRunning') : t('pulseIdle'))
-            wellFtEl = wellFt
-            well.appendChild(wellFt)
-
-            rail.appendChild(well)
-            grid.appendChild(rail)
+            const built = buildVialRail(live, m, t)
+            railEl = built.rail
+            ctxPctEl = built.ctxPct
+            wellFtEl = built.wellFt
+            grid.appendChild(railEl)
           }
 
           // Right Compact Swiss Dashboard Column
@@ -1226,19 +1488,14 @@ export function attachSessionTelemetryController(ctx, React, store) {
           modeSvg.setAttribute('stroke', 'currentColor')
           modeSvg.setAttribute('stroke-width', '1.5')
           const modePath = doc.createElementNS(SVG_NS, 'path')
-          modePath.setAttribute('d', vialMode === 'vial'
-            ? 'M2 5h12M2 8h8M2 11h10'
-            : 'M5.5 2.5h5v9.5a2.5 2.5 0 0 1-5 0V2.5zM5.5 8h5')
+          modePath.setAttribute('d', vialMode === 'vial' ? MODE_PATH_TO_BAR : MODE_PATH_TO_VIAL)
           modePath.setAttribute('stroke-linecap', 'round')
           modePath.setAttribute('stroke-linejoin', 'round')
           modeSvg.appendChild(modePath)
           modeBtn.appendChild(modeSvg)
           modeBtn.addEventListener('click', (ev) => {
             ev.stopPropagation()
-            vialMode = vialMode === 'vial' ? 'bar' : 'vial'
-            saveVialMode(vialMode)
-            hasBootSplashed = false
-            renderPopoverBody()
+            toggleVialModeAnimated(modeBtn, modePath)
           })
           acts.appendChild(modeBtn)
 
@@ -1876,6 +2133,8 @@ export function attachSessionTelemetryController(ctx, React, store) {
 
         return () => {
           disposed = true
+          clearModeAnim()
+          clearModeBtnAnim()
           disposeVial()
           stopLimits()
           clearInterval(refreshTimer)

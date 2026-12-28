@@ -36,9 +36,34 @@ const RIM_PALETTES = Object.freeze({
   }),
 })
 
-export function drawPrismRimRectPath(ctx, x, y, w, h, r, squircle = false) {
+export function parseCornerShapeK(raw) {
+  const s = String(raw || '').trim().toLowerCase()
+  if (!s || s === 'round') return 1
+  if (s === 'squircle') return 2
+  if (s === 'bevel') return 0
+  if (s === 'scoop') return -1
+  if (s === 'square' || s === 'notch') return Infinity
+  const m = s.match(/superellipse\(\s*([+-]?(?:\d+\.?\d*|\.\d+|infinity))\s*\)/i)
+  if (m) {
+    if (m[1].toLowerCase() === 'infinity') return Infinity
+    const v = parseFloat(m[1])
+    if (Number.isFinite(v)) return v
+  }
+  return 1
+}
+
+export function drawPrismRimRectPath(ctx, x, y, w, h, r, shapeOrSquircle = 1) {
   const rad = Math.max(0, Math.min(r, w * 0.5, h * 0.5))
-  if (!squircle || rad < 2) {
+  const K = typeof shapeOrSquircle === 'boolean'
+    ? (shapeOrSquircle ? 2 : 1)
+    : (typeof shapeOrSquircle === 'number' ? shapeOrSquircle : parseCornerShapeK(shapeOrSquircle))
+
+  if (!Number.isFinite(K) || rad < 1) {
+    ctx.beginPath()
+    ctx.rect(x, y, w, h)
+    return
+  }
+  if (Math.abs(K - 1) < 0.01) {
     ctx.beginPath()
     ctx.moveTo(x + rad, y)
     ctx.arcTo(x + w, y, x + w, y + h, rad)
@@ -48,17 +73,21 @@ export function drawPrismRimRectPath(ctx, x, y, w, h, r, squircle = false) {
     ctx.closePath()
     return
   }
-  // Exact CSS `corner-shape: squircle` (superellipse K=2 => x^4 + y^4 = r^4,
-  // parametric |cos|^0.5, |sin|^0.5) so the rim hugs DSH 0.4.0 squircle corners
-  // pixel-for-pixel instead of cutting inside with circular arcTo().
-  const segs = 12
+  // Exact CSS Borders Level 4 `corner-shape: superellipse(K)`:
+  //   |x/r|^n + |y/r|^n = 1  where  n = 2^K
+  //   parametric: (|cos(t)|^(2/n), |sin(t)|^(2/n))
+  // Matches Chromium's native `superellipse(1.5)` (DSH 0.4.0 `--dsw-corner-shape`)
+  // and `squircle` (K=2) pixel-for-pixel at every corner.
+  const n = Math.pow(2, K)
+  const exp = n > 0 ? 2 / n : 1
+  const segs = 24
   const halfPi = Math.PI * 0.5
   const arcCorner = (cx, cy, sx, sy, startFromY) => {
     for (let i = 0; i <= segs; i += 1) {
       const t = (i / segs) * halfPi
       const a = startFromY ? halfPi - t : t
-      const px = cx + sx * rad * Math.sqrt(Math.max(0, Math.cos(a)))
-      const py = cy + sy * rad * Math.sqrt(Math.max(0, Math.sin(a)))
+      const px = cx + sx * rad * Math.pow(Math.max(0, Math.cos(a)), exp)
+      const py = cy + sy * rad * Math.pow(Math.max(0, Math.sin(a)), exp)
       ctx.lineTo(px, py)
     }
   }
@@ -96,6 +125,25 @@ export function createPrismRimController(store) {
   let lastDrawY = -9999
   let boxesCache = []
   let boxesCacheAt = 0
+  let boxResizeObs = null
+  const observedBoxes = new Set()
+  let lastRimEventSig = '0'
+
+  const emitRimLight = (detail) => {
+    const on = Boolean(detail && detail.active && detail.strength > 0.015)
+    const sig = on
+      ? `1|${Math.round(detail.localX / 24)}|${Math.round(detail.strength * 6)}|${detail.toneKey}|${detail.dark ? 1 : 0}`
+      : '0'
+    if (sig === lastRimEventSig) return
+    lastRimEventSig = sig
+    try {
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('dsh-prism-rim-light', {
+          detail: on ? detail : { active: false, localX: -9999, strength: 0, toneKey: 'default', dark: true },
+        }))
+      }
+    } catch { /* ignore */ }
+  }
 
   const reducedMotion = () => {
     try {
@@ -192,17 +240,48 @@ export function createPrismRimController(store) {
       hasDrawn = false
     }
     if (canvas) canvas.style.display = 'none'
+    emitRimLight(null)
+  }
+
+  const readBoxStyle = (el, fallbackRadius) => {
+    let r = fallbackRadius
+    let cornerK = 1
+    let borderW = 0
+    try {
+      if (typeof getComputedStyle === 'function') {
+        const cs = getComputedStyle(el)
+        const parsed = parseFloat(cs.borderTopLeftRadius)
+        if (Number.isFinite(parsed) && parsed >= 0) r = parsed
+        const bw = parseFloat(cs.borderTopWidth)
+        if (Number.isFinite(bw) && bw > 0) borderW = bw
+        let shape = String(cs.cornerShape || cs.getPropertyValue?.('corner-shape') || '').trim().toLowerCase()
+        if (!shape && typeof CSS !== 'undefined' && CSS.supports?.('corner-shape', 'superellipse(1.5)')) {
+          shape = String(getComputedStyle(document.documentElement)?.getPropertyValue?.('--dsw-corner-shape') || '').trim().toLowerCase()
+        }
+        cornerK = parseCornerShapeK(shape)
+      }
+    } catch { /* fallback to default radius */ }
+    return { r, cornerK, borderW }
   }
 
   const collectTargetBoxes = (now) => {
-    if (now - boxesCacheAt < 900 && boxesCache.length > 0) {
+    // Refresh live bounding rects every draw frame so composer multiline growth,
+    // sidebar glides, or overview push-aside NEVER cause stale rim drift; only cache
+    // element lookup & computed radius/corner-shape style for 1500ms.
+    if (now - boxesCacheAt < 1500 && boxesCache.length > 0) {
       let allConnected = true
       for (let i = 0; i < boxesCache.length; i++) {
-        const el = boxesCache[i].el
+        const b = boxesCache[i]
+        const el = b.el
         if (!el || !el.isConnected || el.offsetWidth === 0 || el.offsetHeight === 0) {
           allConnected = false
           break
         }
+        const rect = el.getBoundingClientRect()
+        b.x = rect.left
+        b.y = rect.top
+        b.w = rect.width
+        b.h = rect.height
       }
       if (allConnected) return boxesCache
     }
@@ -216,18 +295,8 @@ export function createPrismRimController(store) {
       const rect = el.getBoundingClientRect()
       if (rect.width < 160 || rect.height < 40) return
       if (rect.bottom < 0 || rect.top > (window.innerHeight || 900)) return
-      let r = fallbackRadius
-      let squircle = false
-      try {
-        if (typeof getComputedStyle === 'function') {
-          const cs = getComputedStyle(el)
-          const parsed = parseFloat(cs.borderTopLeftRadius)
-          if (Number.isFinite(parsed) && parsed >= 0) r = parsed
-          const shape = String(cs.cornerShape || cs.getPropertyValue?.('corner-shape') || '').trim().toLowerCase()
-          if (shape.includes('squircle')) squircle = true
-        }
-      } catch { /* fallback to default radius */ }
-      next.push({ el, x: rect.left, y: rect.top, w: rect.width, h: rect.height, r, squircle })
+      const { r, cornerK, borderW } = readBoxStyle(el, fallbackRadius)
+      next.push({ el, x: rect.left, y: rect.top, w: rect.width, h: rect.height, r, cornerK, borderW })
     }
 
     // Prefer DSH 0.3.0+ `[data-composer-card]` exclusively when present so unrelated legacy
@@ -239,6 +308,29 @@ export function createPrismRimController(store) {
     }
 
     boxesCache = next
+    if (typeof ResizeObserver === 'function') {
+      if (!boxResizeObs) {
+        try {
+          boxResizeObs = new ResizeObserver(() => {
+            if (!destroyed && hasDrawn && ptrX >= -1000 && !blurred && !document.hidden) scheduleDraw()
+          })
+        } catch { boxResizeObs = null }
+      }
+      if (boxResizeObs) {
+        const nextEls = new Set(next.map((b) => b.el))
+        for (const oldEl of observedBoxes) {
+          if (!nextEls.has(oldEl)) {
+            try { boxResizeObs.unobserve(oldEl) } catch { /* ignore */ }
+            observedBoxes.delete(oldEl)
+          }
+        }
+        for (const el of nextEls) {
+          if (!observedBoxes.has(el)) {
+            try { boxResizeObs.observe(el); observedBoxes.add(el) } catch { /* ignore */ }
+          }
+        }
+      }
+    }
     return boxesCache
   }
 
@@ -303,14 +395,20 @@ export function createPrismRimController(store) {
       const grad = ctx.createRadialGradient(ptrX, ptrY, 0, ptrX, ptrY, reach)
       for (let s = 0; s < stops.length; s++) grad.addColorStop(stops[s][0], stops[s][1])
       const lw = dark ? 1.25 : 1.1
-      const half = lw * 0.5
+      // DSH 0.4.0 `[data-composer-card]` has `border: 0` and draws its 1px contour via
+      // outside `box-shadow: 0 0 0 1px`; stroking centered on the exact box boundary
+      // (`inset = 0`) hugs its contour pixel-for-pixel, whereas bordered boxes inset by half border.
+      const inset = b.borderW > 0 ? Math.min(lw * 0.5, b.borderW * 0.5) : 0
       ctx.save()
       ctx.globalAlpha = strength
       ctx.strokeStyle = grad
       ctx.lineWidth = lw
-      drawPrismRimRectPath(ctx, b.x + half, b.y + half, b.w - lw, b.h - lw, Math.max(0, b.r - half), b.squircle)
+      drawPrismRimRectPath(ctx, b.x + inset, b.y + inset, b.w - inset * 2, b.h - inset * 2, Math.max(0, b.r - inset), b.cornerK)
       ctx.stroke()
       ctx.restore()
+      if (i === 0) {
+        emitRimLight({ active: true, localX: ptrX - b.x, strength, toneKey, dark })
+      }
     }
 
     // Static canvas while pointer stays still costs 0fps/0 CPU — keep the proximity rim
@@ -403,6 +501,11 @@ export function createPrismRimController(store) {
       window.removeEventListener('dsh-prism-battery-saver-change', onBatterySaver)
       document.removeEventListener('visibilitychange', onVis)
       if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas)
+      if (boxResizeObs) {
+        try { boxResizeObs.disconnect() } catch { /* ignore */ }
+        boxResizeObs = null
+      }
+      observedBoxes.clear()
       canvas = null
       ctx = null
       boxesCache = []

@@ -2,6 +2,24 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.8] - 2026-12-28 (上游像素宠物完整移植、输入框边缘贴合、模型/液柱不透明与动效、概览轨迹分屏与按需让路)
+
+- **严格 1:1 移植上游像素宠物与羁绊图鉴系统（`dual-mascot-rig.js`, `mascot-bond-*`, `mascot-codex-*`, `pixel-mascots.js`, `mascots.css`）**：
+  - 完整移植上游 4 只主力像素宠物（Clawd 蟹、紫猫、冰龙、DeepSeek 鲸鱼）、3 只迷你蟹（牛仔 / 墨镜 / 巫师）、11 种昼夜自适应栖息地摆件，以及拖拽投掷、弹跳叠罗汉、戳一戳、投喂、双人合奏、斜杠指令剧场、打字互动与实时棱镜边缘采光。
+  - 同步接入 Lv.1–Lv.5 羁绊等级经验系统与 18 项互动图鉴弹窗（Swiss Optical 风格），并在 Prism Studio「伙伴」分页中提供 6 套快捷阵容、自定义小队配置与 6 个互动演示按钮；检测到 `dsh-pet` 时自动避让。
+- **输入框棱镜光边精准贴合（`prism-rim.js`）**：
+  - 适配 DSH 0.4.0 的 `corner-shape: superellipse(1.5)` 与 `border: 0` 外阴影结构，新增 `parseCornerShapeK()` 24 段超椭圆角路径与每帧实时 `getBoundingClientRect()` / `ResizeObserver` 追踪，严格贴合输入框外轮廓，并向屋顶像素宠物广播实时方向光。
+- **模型选择器体验与智能体团队协作直切开关（`model-picker.js`, `model-picker.css`）**：
+  - 提升增强模型面板在深色（97%）、浅色（98%）与 Cyrene 主题下的不透明度与可读性，并保留 120fps 滑块拖拽的 `backdrop-filter: none` 性能策略。
+  - 修复原生插件详情页误判与二级菜单泄漏问题，将「智能体团队协作」改造为面板底部原生一行：左侧名称 + 圆形 `ⓘ` 悬停/聚焦说明气泡 + 右侧直切开关（通过静默切换与 `Escape` 自动回退，流式生成禁用态也能瞬时退出不露原生二级页）。
+- **上下文液柱浮层不透明度升级与抽屉展开/收起动效（`session-telemetry.js`, `telemetry.css`, `tokens.css`）**：
+  - 提高 `#dsh-prism-pulse-popover` 在深色 / 浅色 / Cyrene 主题下的实体遮底（97%–98%）与微磨砂层次，避免底部文字透字干扰。
+  - 点击右上角液柱模式切换按钮改为原地抽屉式 260ms 展开/收起动画：左侧液柱栏与浮层宽度/定位同步滑动、右侧主面板不重建不闪烁，支持快速连点中断反向过渡、展开/收起液面惯性晃动与按钮图标微弹动画。
+- **概览卡片与底部光效多项关键修复（`overview-card.js`, `overview-card.css`, `conv-aura.js`, `motion.css`）**：
+  - **概览「审查」在右侧新分屏直接打开原生「轨迹」页面**：注册原生右侧分屏标签 `prism-trajectory`（复用 DSH 官方 `TrajectoryView` 与安全 `safeRenderSlot`、`--dsh-composer-height: 0px` 全高适配），彻底避免传裸 `changes-review` 触发 DSH 槽位异常注销导致「已编辑 N 个文件」侧栏预览空白的问题。
+  - **概览按需碰撞让路 & 禁止自动乱弹**：宽屏不遮挡对话文字时不左移（`--op-ov-push-pad: 0px`），仅在即将遮挡时计算最小让路宽度；并在 `auto` 模式下修复打开/关闭侧栏改动标签时概览卡莫名自行弹出的问题。
+  - **底部环境光效零频闪零截断**：`conv-aura.js` 在 `ResizeObserver` 改变画布尺寸时同步补绘一帧消除侧栏开关频闪；概览让路时 `.op-conv-aura-host` 通过 `right: calc(-1 * var(--op-ov-push-pad, 0px))` 同步反向延展，彻底消除右侧硬裁切边。
+
 ## [1.2.7] - 2026-12-28 (Conversation Bottom Ambient Aura WebGL2 & DSH 0.4.0 Layering Fix)
 
 - **Conversation Bottom Ambient Aura (`conv-aura.js`, `motion.css`)**:

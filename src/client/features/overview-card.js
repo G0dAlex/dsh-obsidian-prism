@@ -20,6 +20,8 @@ import { nativeArtifactActions, nativeTabPath, nativeSessionScope } from './nati
 const OV_CARD_ID = 'dsh-prism-overview-card'
 const OV_HEADER_SLOT_NAME = 'conversation.session.header.utilities'
 const OV_HEADER_SLOT_ID = 'dsh-obsidian-prism:overview-toggle'
+const OV_TRAJECTORY_TAB_ID = 'dsh-obsidian-prism:trajectory'
+const OV_TRAJECTORY_TAB_KIND = 'prism-trajectory'
 const OV_SVG_NS = 'http://www.w3.org/2000/svg'
 
 function ovIsSideThread(summary) {
@@ -165,6 +167,45 @@ export function shouldPushOverviewLayout({
   return true
 }
 
+export function computeOverviewPushPadding({
+  scrollLeft = 0,
+  scrollRight = 0,
+  contentWidth = 0,
+  cardLeft = null,
+  viewportWidth = 1280,
+  rightPx = 16,
+  cardWidth = 260,
+  clearance = 20,
+} = {}) {
+  const sLeft = Number.isFinite(scrollLeft) ? scrollLeft : 0
+  const sRight = Number.isFinite(scrollRight) ? scrollRight : 0
+  const scrollWidth = sRight - sLeft
+  if (scrollWidth <= 0) return 0
+
+  const fallbackContentWidth = Math.max(640, Math.min(880, scrollWidth * 0.64))
+  const resolvedContentWidth = (typeof contentWidth === 'number' && Number.isFinite(contentWidth) && contentWidth > 0)
+    ? contentWidth
+    : fallbackContentWidth
+
+  const vw = (typeof viewportWidth === 'number' && Number.isFinite(viewportWidth) && viewportWidth > 0)
+    ? viewportWidth
+    : sRight
+  const resolvedCardLeft = (typeof cardLeft === 'number' && Number.isFinite(cardLeft))
+    ? cardLeft
+    : (vw - rightPx - cardWidth)
+
+  const safeClearance = (typeof clearance === 'number' && Number.isFinite(clearance)) ? clearance : 20
+  const naturalContentRight = (sLeft + sRight) / 2 + resolvedContentWidth / 2
+  const overlap = naturalContentRight + safeClearance - resolvedCardLeft
+  if (overlap <= 0) return 0
+
+  const maxPad = Math.min(292, Math.max(0, Math.round(sRight - resolvedCardLeft + safeClearance)))
+  if (maxPad <= 0) return 0
+  return Math.max(0, Math.min(maxPad, Math.ceil(overlap * 2)))
+}
+
+const OV_RESOURCE_ONLY_TAB_KINDS = new Set(['changes-review', 'plan', 'subagentchat'])
+
 export function invokeSidebarTabOpen({
   sidebarRight,
   betterSidebar,
@@ -175,12 +216,15 @@ export function invokeSidebarTabOpen({
   dshTabKinds = [type],
 } = {}) {
   // 1. Prefer official DSH sidebarRight (`openTabFromTarget` handles guide replacement, focus, and expand on DSH 0.4.0+)
+  // Never pass resource-only tab kinds (e.g. `changes-review`, which require a `dsh-resource://` address)
+  // to bare `openTab*` APIs — doing so throws inside DSH's ReviewTab and permanently abdicates the slot!
   if (sidebarRight) {
     let target
     if (typeof sidebarRight.commandTarget === 'function') {
       try { target = sidebarRight.commandTarget(null) } catch { target = undefined }
     }
     for (const kind of dshTabKinds) {
+      if (OV_RESOURCE_ONLY_TAB_KINDS.has(kind)) continue
       if (target !== undefined && typeof sidebarRight.openTabFromTarget === 'function') {
         try {
           sidebarRight.openTabFromTarget(kind, target)
@@ -612,6 +656,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     }
   }
 
+  let trajectoryTabRegistered = false
+
   const openSidebarTab = (type, fallbackLabel, dshTabKinds = [type]) => invokeSidebarTabOpen({
     sidebarRight: getService('sidebarRight'),
     betterSidebar: getService('betterSidebar'),
@@ -621,6 +667,36 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     fallbackLabel,
     dshTabKinds,
   })
+
+  const clickMainTrajectoryTab = () => {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return false
+    const candidates = document.querySelectorAll('[role="tab"], button')
+    for (let i = 0; i < candidates.length; i += 1) {
+      const el = candidates[i]
+      if (!el || typeof el.click !== 'function') continue
+      if (typeof el.closest === 'function' && el.closest(`#${OV_CARD_ID}`)) continue
+      if (el.disabled || (typeof el.getAttribute === 'function' && el.getAttribute('aria-disabled') === 'true')) continue
+      const label = String(
+        (typeof el.getAttribute === 'function' && el.getAttribute('aria-label')) || el.textContent || ''
+      ).trim()
+      if (label === '轨迹' || /^trajectory$/i.test(label)) {
+        try {
+          el.click()
+          return true
+        } catch { /* ignore */ }
+      }
+    }
+    return false
+  }
+
+  const openTrajectoryAction = () => {
+    if (trajectoryTabRegistered) {
+      const title = createTranslator(store.get().language).t('ovTrajectory')
+      return openSidebarTab(OV_TRAJECTORY_TAB_KIND, title, [OV_TRAJECTORY_TAB_KIND])
+    }
+    if (clickMainTrajectoryTab()) return true
+    return openSidebarTab('git', 'Git', ['git'])
+  }
 
   const openPluginsView = () => {
     try {
@@ -643,7 +719,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     return false
   }
 
-  const rowReview = mkActionRow('review', () => openSidebarTab('git', 'Git', ['changes-review', 'git']))
+  const rowReview = mkActionRow('review', openTrajectoryAction)
   const rowFiles = mkActionRow('files', () => openSidebarTab('editor', 'Files', ['files', 'editor']))
   const rowTerminal = mkActionRow('terminal', () => openSidebarTab('terminal', 'Terminal', ['terminal']))
   const rowBrowser = mkActionRow('browser', () => openSidebarTab('browser', 'Browser', ['browser']))
@@ -763,14 +839,98 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   })
   body.appendChild(secArtifacts.wrap)
 
-  const syncLayoutPush = (nextPushOpen, animate = false) => {
-    const root = document.documentElement
+  let lastPushPad = 0
+  let lastPushEligibility = null
+  let pushResizeRaf = 0
+
+  const measureOverviewPushPadding = () => {
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return 0
+    const scrollEl = document.querySelector(
+      '[data-conversation-content]:not([data-conversation-variant="embedded"]) [data-conversation-scroll]'
+    ) || document.querySelector('[data-conversation-scroll]')
+    if (!scrollEl || typeof scrollEl.getBoundingClientRect !== 'function') return 0
+    const sr = scrollEl.getBoundingClientRect()
+    if (!sr || sr.width <= 0) return 0
+
+    const fallbackContentWidth = Math.max(640, Math.min(880, sr.width * 0.64))
+    const convRoot = typeof scrollEl.closest === 'function' ? scrollEl.closest('[data-conversation-content]') : null
+    const composerCard = (convRoot && convRoot.querySelector('[data-composer-card]'))
+      || document.querySelector('[data-composer-card]')
+
+    let contentWidth = 0
+    if (composerCard && typeof composerCard.getBoundingClientRect === 'function') {
+      const cr = composerCard.getBoundingClientRect()
+      if (cr && cr.width > 120) contentWidth = cr.width
+    }
+    if (!contentWidth && scrollEl.firstElementChild && typeof scrollEl.firstElementChild.getBoundingClientRect === 'function') {
+      const fr = scrollEl.firstElementChild.getBoundingClientRect()
+      if (fr && fr.width > 120 && fr.width < sr.width - 4) contentWidth = fr.width
+    }
+    if (!contentWidth) {
+      contentWidth = fallbackContentWidth
+    } else if (lastPushOpen) {
+      // Avoid shrink-expand oscillation when already pushed
+      const naturalFloor = Math.min(fallbackContentWidth, Math.max(0, sr.width - 48))
+      if (contentWidth < naturalFloor) contentWidth = naturalFloor
+    }
+
+    const viewportWidth = typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : sr.right
+    // Compute resting cardLeft independent of offscreen slide-in CSS transform (`data-visible="0"`).
+    let rightPx = lastRightPx >= 0 ? lastRightPx : 16
+    let cardWidth = (card && card.offsetWidth > 40) ? card.offsetWidth : 260
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' && card) {
+      try {
+        const cs = window.getComputedStyle(card)
+        const parsedW = parseFloat(cs.width)
+        const parsedR = parseFloat(cs.right)
+        if (Number.isFinite(parsedW) && parsedW > 40) cardWidth = parsedW
+        if (lastRightPx < 0 && Number.isFinite(parsedR) && parsedR >= 0) rightPx = parsedR
+      } catch { /* ignore */ }
+    }
+    const cardLeft = viewportWidth - rightPx - cardWidth
+
+    return computeOverviewPushPadding({
+      scrollLeft: sr.left,
+      scrollRight: sr.right,
+      contentWidth,
+      cardLeft,
+      viewportWidth,
+      rightPx,
+      cardWidth,
+      clearance: 20,
+    })
+  }
+
+  const clearLayoutPush = () => {
+    if (pushAnimTimer) {
+      clearTimeout(pushAnimTimer)
+      pushAnimTimer = null
+    }
+    if (pushResizeRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(pushResizeRaf)
+      pushResizeRaf = 0
+    }
+    lastPushOpen = false
+    lastPushPad = 0
+    lastPushEligibility = null
+    const root = typeof document !== 'undefined' ? document.documentElement : null
+    if (root) {
+      root.removeAttribute('data-dsh-prism-ov-open')
+      root.removeAttribute('data-dsh-prism-ov-animating')
+      root.style?.removeProperty?.('--op-ov-push-pad')
+    }
+  }
+
+  const syncLayoutPush = (nextPushAllowed, animate = false) => {
+    const root = typeof document !== 'undefined' ? document.documentElement : null
     if (!root) return
-    const changed = nextPushOpen !== lastPushOpen
+    const pushPx = nextPushAllowed ? measureOverviewPushPadding() : 0
+    const nextPushOpen = Boolean(nextPushAllowed && pushPx > 0)
+    const openChanged = nextPushOpen !== lastPushOpen || pushPx !== lastPushPad
     lastPushOpen = nextPushOpen
-    if (nextPushOpen) root.setAttribute('data-dsh-prism-ov-open', '1')
-    else root.removeAttribute('data-dsh-prism-ov-open')
-    if (changed && animate) {
+    lastPushPad = pushPx
+
+    if (openChanged && animate) {
       root.setAttribute('data-dsh-prism-ov-animating', '1')
       if (pushAnimTimer) clearTimeout(pushAnimTimer)
       pushAnimTimer = setTimeout(() => {
@@ -779,6 +939,33 @@ export function createOverviewCardController(store, ctx, deps = {}) {
           document.documentElement.removeAttribute('data-dsh-prism-ov-animating')
         }
       }, 220)
+    }
+
+    if (nextPushOpen) {
+      root.style?.setProperty?.('--op-ov-push-pad', `${pushPx}px`)
+      root.setAttribute('data-dsh-prism-ov-open', '1')
+    } else {
+      root.style?.setProperty?.('--op-ov-push-pad', '0px')
+      root.removeAttribute('data-dsh-prism-ov-open')
+    }
+  }
+
+  const schedulePushResizeSync = () => {
+    if (disposed || !lastPushEligibility) return
+    if (pushResizeRaf) return
+    const run = () => {
+      pushResizeRaf = 0
+      if (disposed || !lastPushEligibility) return
+      const allowed = shouldPushOverviewLayout({
+        ...lastPushEligibility,
+        viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1280,
+      })
+      syncLayoutPush(allowed, false)
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      pushResizeRaf = requestAnimationFrame(run)
+    } else {
+      run()
     }
   }
 
@@ -934,8 +1121,179 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     }
   } catch { /* fail-open */ }
 
+  // Register a native right-sidebar split tab that hosts DSH's official TrajectoryView
+  const noopCompleteViewRequest = () => {}
+
+  const findTrajectoryViewEntry = (slots) => {
+    if (!slots) return null
+    let list = null
+    try {
+      if (typeof slots.entriesOfSlot === 'function') {
+        list = slots.entriesOfSlot('conversation.view')
+      }
+    } catch { list = null }
+    if (!Array.isArray(list)) {
+      try {
+        if (typeof slots.entries === 'function') {
+          list = slots.entries('conversation.view')
+        }
+      } catch { list = null }
+    }
+    if (!Array.isArray(list)) return null
+    for (let i = 0; i < list.length; i += 1) {
+      const entry = list[i]
+      if (entry && entry.options && entry.options.id === 'trajectory') {
+        return entry
+      }
+    }
+    return null
+  }
+
+  const findTrajectoryImagesComponent = (slots) => {
+    if (!slots) return null
+    let list = null
+    try {
+      if (typeof slots.entriesOfSlot === 'function') {
+        list = slots.entriesOfSlot('conversation.trajectory.images')
+      }
+    } catch { list = null }
+    if (!Array.isArray(list)) {
+      try {
+        if (typeof slots.entries === 'function') {
+          list = slots.entries('conversation.trajectory.images')
+        }
+      } catch { list = null }
+    }
+    if (!Array.isArray(list)) return null
+    const first = list[0]
+    return first && first.component ? first.component : null
+  }
+
+  const createPrismTrajectoryTabBody = (h) => function PrismTrajectoryTabBody(props) {
+    const {
+      prismTrajectoryComponent: TrajectoryComp,
+      prismSlots,
+      renderSlot: _ignoredRenderSlot,
+      ...rest
+    } = props || {}
+
+    if (!TrajectoryComp || typeof rest.useTrajectory !== 'function' || typeof rest.useDuration !== 'function') {
+      const emptyText = createTranslator(store.get().language).t('ovTrajectoryUnavailable')
+      return h(
+        'div',
+        { className: 'op-ov-traj-pane op-ov-traj-pane-empty' },
+        h('div', { className: 'op-ov-traj-empty' }, emptyText),
+      )
+    }
+
+    const safeRenderSlot = (slotKey, ownerProps) => {
+      if (slotKey === 'conversation.trajectory.images') {
+        const ImagesComp = findTrajectoryImagesComponent(prismSlots)
+        if (!ImagesComp) return null
+        return h(ImagesComp, {
+          ...(ownerProps || {}),
+          useSession: rest.useSession,
+          sessionId: rest.sessionId,
+          t: rest.t,
+        })
+      }
+      return null
+    }
+
+    return h(
+      'div',
+      { className: 'op-ov-traj-pane' },
+      h(TrajectoryComp, {
+        ...rest,
+        viewRequest: null,
+        completeViewRequest: noopCompleteViewRequest,
+        renderSlot: safeRenderSlot,
+      }),
+    )
+  }
+
+  let disposeTrajectoryTab = null
+  let disposeTrajectorySlot = null
+  let disposeTrajectoryInject = null
+
+  const runDisposer = (d) => {
+    if (!d) return
+    try {
+      if (typeof d === 'function') d()
+      else if (typeof d.dispose === 'function') d.dispose()
+    } catch { /* ignore */ }
+  }
+
+  const registerTrajectoryTab = (scope) => {
+    if (trajectoryTabRegistered || !React || !scope) return false
+    const slots = typeof scope.get === 'function' ? (scope.get('slots') || scope.slots) : scope.slots
+    const sidebarRightTabs = typeof scope.get === 'function'
+      ? (scope.get('sidebarRightTabs') || scope.sidebarRightTabs)
+      : scope.sidebarRightTabs
+    if (
+      !slots ||
+      typeof slots.register !== 'function' ||
+      typeof slots.inject !== 'function' ||
+      !sidebarRightTabs ||
+      typeof sidebarRightTabs.register !== 'function'
+    ) {
+      return false
+    }
+
+    const h = React.createElement
+    const PrismTrajectoryTabBody = createPrismTrajectoryTabBody(h)
+    let tabDisposer = null
+    let slotDisposer = null
+    try {
+      tabDisposer = sidebarRightTabs.register({
+        id: OV_TRAJECTORY_TAB_ID,
+        kind: OV_TRAJECTORY_TAB_KIND,
+        multiple: false,
+        title: () => createTranslator(store.get().language).t('ovTrajectory'),
+      })
+      slotDisposer = slots.inject('sidebar.right.pane.tab', () => slots.register({
+        name: 'sidebar.right.pane.tab',
+        key: OV_TRAJECTORY_TAB_ID,
+        locale: 'trajectory',
+        inject: (sessionId) => {
+          const entry = findTrajectoryViewEntry(slots)
+          let injected = {}
+          if (entry && typeof entry.options?.inject === 'function') {
+            try { injected = entry.options.inject(sessionId) || {} } catch { injected = {} }
+          }
+          return {
+            ...injected,
+            prismTrajectoryComponent: entry?.component || null,
+            prismSlots: slots,
+          }
+        },
+      }, PrismTrajectoryTabBody))
+    } catch {
+      runDisposer(slotDisposer)
+      runDisposer(tabDisposer)
+      return false
+    }
+
+    disposeTrajectoryTab = tabDisposer
+    disposeTrajectorySlot = slotDisposer
+    trajectoryTabRegistered = true
+    return true
+  }
+
+  try {
+    if (!registerTrajectoryTab(ctx) && ctx && typeof ctx.inject === 'function') {
+      disposeTrajectoryInject = ctx.inject(['slots', 'sidebarRightTabs'], (child) => {
+        try { registerTrajectoryTab(child) } catch { /* fail-open */ }
+      })
+    }
+  } catch { /* fail-open */ }
+
   const readRightSidebarOpen = () => {
     try {
+      // Check DSH's reactive sidebarRight state first so synchronous openTabs notifications
+      // (fired before React commits `[data-sidebar-right-open]`) never flash the Overview card.
+      const sr = getService('sidebarRight')
+      if (typeof sr?.isExpanded === 'function' && sr.isExpanded()) return true
       // DSH 0.3.0+ DockKit SidebarPanel sets boolean `data-sidebar-right-open` (value "" or "true") when expanded
       for (const el of document.querySelectorAll('[data-sidebar-right-open]')) {
         const val = el.getAttribute ? el.getAttribute('data-sidebar-right-open') : null
@@ -947,8 +1305,6 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       for (const el of document.querySelectorAll('[data-sidebar-right-toggle]')) {
         if (ovIsElementVisible(el)) return true
       }
-      const sr = getService('sidebarRight')
-      if (typeof sr?.isExpanded === 'function') return Boolean(sr.isExpanded())
     } catch { /* ignore */ }
     return false
   }
@@ -1033,7 +1389,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
         const scope = nativeSessionScope(getService, activeId)
         for (const tab of openTabs) {
           if (!tab?.tabId || (tab.sessionId !== undefined && tab.sessionId !== null && String(tab.sessionId) !== activeId)) continue
-          if (tab.kind === 'subagent' || tab.kind === 'terminal') continue
+          if (tab.kind === 'subagent' || tab.kind === 'terminal' || tab.kind === 'changes-review' || tab.kind === OV_TRAJECTORY_TAB_KIND) continue
           const path = nativeTabPath(tab, scope)
           const label = String(tab.title || path.split(/[\\/]/).pop() || tab.contentId || tab.kind || '').trim()
           if (!label) continue
@@ -1196,14 +1552,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     if (!cfg.enabled || cfg.overviewCardMode === 'off' || document.hidden) {
       picker.sync()
       if (pollTimer) clearInterval(pollTimer)
-      if (pushAnimTimer) {
-        clearTimeout(pushAnimTimer)
-        pushAnimTimer = null
-      }
-      if (document.documentElement) {
-        document.documentElement.removeAttribute('data-dsh-prism-ov-open')
-        document.documentElement.removeAttribute('data-dsh-prism-ov-animating')
-      }
+      clearLayoutPush()
       pollTimer = null
       syncJobWatcher(null, false)
       setCardVisible(false)
@@ -1267,16 +1616,13 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     }
 
     // Keep plain chats quiet (collapsed until opened from header toggle), without requiring Session Outline.
+    // Never auto-pop the card open in `auto` mode just because a right-sidebar tab or item count changed.
     const quiet = cfg.overviewCardMode === 'auto' &&
       !artifactCount && !subagentCount && !taskCount && !!document.querySelector('[data-user-message],[data-message-bubble],[data-message-role="user"],[data-role="user"],[data-chat-flow-kind="user"],[data-chat-turn]')
-    if (quiet && (!outlineOnly || sessionChanged)) {
+    if (quiet && (!outlineOnly || sessionChanged) && !userPinnedOpen) {
       collapsed = true
       card.setAttribute('data-collapsed', '1')
       headBtn.setAttribute('aria-expanded', 'false')
-    } else if (outlineOnly && !quiet) {
-      collapsed = false
-      card.setAttribute('data-collapsed', '0')
-      headBtn.setAttribute('aria-expanded', 'true')
     }
     outlineOnly = quiet
     const baseEligible = shouldShowOverviewCard({
@@ -1352,18 +1698,22 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     })
 
     if (collapsed) {
+      lastPushEligibility = null
       syncLayoutPush(false, lastPushOpen)
       setCardVisible(false)
     } else {
-      syncLayoutPush(shouldPushOverviewLayout({
+      lastPushEligibility = {
         enabled: cfg.enabled,
         pushEnabled: cfg.overviewLayoutPush !== false,
         cardOpen: true,
         nativePanelOpen,
         rightSidebarOpen: rightOpen,
+      }
+      setCardVisible(true, sessionChanged)
+      syncLayoutPush(shouldPushOverviewLayout({
+        ...lastPushEligibility,
         viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1280,
       }), !lastPushOpen)
-      setCardVisible(true, sessionChanged)
     }
     const sig = [
       cfg.turnOutline,
@@ -1565,6 +1915,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
 
   const onResize = () => {
     needTopSync = true
+    schedulePushResizeSync()
     render()
   }
   const onVis = () => render()
@@ -1596,14 +1947,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       if (typeof picker.dispose === 'function') picker.dispose()
       else picker.close()
       if (pollTimer) clearInterval(pollTimer)
-      if (pushAnimTimer) {
-        clearTimeout(pushAnimTimer)
-        pushAnimTimer = null
-      }
-      if (document.documentElement) {
-        document.documentElement.removeAttribute('data-dsh-prism-ov-open')
-        document.documentElement.removeAttribute('data-dsh-prism-ov-animating')
-      }
+      clearLayoutPush()
       if (revealRafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(revealRafId)
         revealRafId = 0
@@ -1616,6 +1960,19 @@ export function createOverviewCardController(store, ctx, deps = {}) {
         try { disposeHeaderInject() } catch { /* ignore */ }
         disposeHeaderInject = null
       }
+      if (disposeTrajectorySlot) {
+        runDisposer(disposeTrajectorySlot)
+        disposeTrajectorySlot = null
+      }
+      if (disposeTrajectoryTab) {
+        runDisposer(disposeTrajectoryTab)
+        disposeTrajectoryTab = null
+      }
+      if (disposeTrajectoryInject) {
+        runDisposer(disposeTrajectoryInject)
+        disposeTrajectoryInject = null
+      }
+      trajectoryTabRegistered = false
       headerListeners.clear()
       if (typeof releaseJobWatch === 'function') {
         try { releaseJobWatch() } catch { /* ignore */ }

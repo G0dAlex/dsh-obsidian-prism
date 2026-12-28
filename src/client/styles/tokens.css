@@ -156,7 +156,7 @@ html[data-dsh-prism="on"][data-dsh-prism-palette="obsidian"] body[data-ds-dark-t
   --op-active: rgba(102, 157, 246, 0.16);
   --op-menu: rgba(13, 14, 18, 0.92);
   --op-menu-head: rgba(19, 20, 25, 0.96);
-  --op-popover: rgba(23, 24, 30, 0.92);
+  --op-popover: rgba(23, 24, 30, 0.97);
   --op-toast-bg: #1A1E29;
   --op-toast-ink: #F2F2F5;
   --op-tooltip-bg: #1A1E29;
@@ -273,7 +273,7 @@ html[data-dsh-prism="on"][data-dsh-prism-palette="warm"] body[data-ds-dark-theme
   --op-active: rgba(217, 119, 87, 0.17);
   --op-menu: rgba(24, 22, 20, 0.94);
   --op-menu-head: rgba(27, 25, 23, 0.96);
-  --op-popover: rgba(25, 24, 22, 0.93);
+  --op-popover: rgba(25, 24, 22, 0.97);
   --op-toast-bg: #23201D;
   --op-toast-ink: #F2EFE9;
   --op-tooltip-bg: #23201D;

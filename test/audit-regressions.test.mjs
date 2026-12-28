@@ -38,7 +38,10 @@ import { createCodexFlowController, cfAnalyzeStepRuns } from '../src/client/feat
 import { createSideStageController } from '../src/client/features/side-stage.js'
 import { createNonGitDiffController } from '../src/client/features/non-git-diff.js'
 import { createOmniPreviewController, omniParseCsv, omniClassifyCodeContent } from '../src/client/features/omni-preview.js'
-import { resolveMascotBondState } from '../src/client/features/pixel-mascots.js'
+import { resolveMascotBondState, toUpstreamMascotSpec } from '../src/client/features/pixel-mascots.js'
+import { initDualMascotRig } from '../src/client/features/dual-mascot-rig.js'
+import { initMascotBondCore } from '../src/client/features/mascot-bond-core.js'
+import { initMascotCodexUi } from '../src/client/features/mascot-codex-ui.js'
 import { formatBtwPrompt } from '../src/client/features/context-annotations.js'
 import {
   HOME_DASH_ID,
@@ -73,8 +76,8 @@ import {
 } from '../src/client/features/wallpaper-procedural.js'
 import { WP_PLAQUE_ID } from '../src/client/features/home-plaque.js'
 import { trFindNativeTurnRails, trFoldHistoricalSteps } from '../src/client/features/turn-rail.js'
-import { drawPrismRimRectPath } from '../src/client/features/prism-rim.js'
-import { DEFAULT_CONFIG } from '../src/shared/config-schema.js'
+import { drawPrismRimRectPath, parseCornerShapeK } from '../src/client/features/prism-rim.js'
+import { DEFAULT_CONFIG, normalizeConfig } from '../src/shared/config-schema.js'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 
@@ -1242,7 +1245,7 @@ test('v1.1.2 Antigravity push-aside layout, 260px overview, far-right hover over
   const ovCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/overview-card.css'), 'utf8')
   assert.match(ovCss, /#dsh-prism-overview-card\s*\{[\s\S]*?width:\s*260px;/)
   assert.match(ovCss, /\[data-dsh-prism-ov-push="1"\][\s\S]*?\[class\*="widthHandle"\]\s*\{[\s\S]*?display:\s*none\s*!important;/)
-  assert.match(ovCss, /\[data-dsh-prism-ov-open="1"\][\s\S]*?padding-inline-end:\s*292px\s*!important;/)
+  assert.match(ovCss, /\[data-dsh-prism-ov-open="1"\][\s\S]*?padding-inline-end:\s*var\(--op-ov-push-pad,\s*292px\)\s*!important;/)
   assert.match(ovCss, /#dsh-prism-overlay-scrollbar\s*\{/)
   assert.match(ovCss, /#dsh-prism-overlay-scrollbar:hover\s+\.op-osc-thumb/)
 })
@@ -1933,8 +1936,17 @@ test('v1.2.5 upstream ports: Duotone/Animated Icons, Ch31 Conv Reorder, Procedur
     arcTo: () => pathOps.push('arcTo'),
     closePath: () => pathOps.push('close'),
   }
+  assert.equal(parseCornerShapeK('superellipse(1.5)'), 1.5)
+  assert.equal(parseCornerShapeK('squircle'), 2)
+  assert.equal(parseCornerShapeK('round'), 1)
+  assert.equal(parseCornerShapeK('bevel'), 0)
+  assert.equal(parseCornerShapeK('square'), Infinity)
   drawPrismRimRectPath(rimCtx, 10, 10, 400, 120, 20, true)
   assert.ok(pathOps.filter((op) => op === 'line').length > 20, 'Squircle path should trace superellipse corner points')
+  assert.equal(pathOps.includes('arcTo'), false)
+  pathOps.length = 0
+  drawPrismRimRectPath(rimCtx, 10, 10, 400, 120, 20, 1.5)
+  assert.ok(pathOps.filter((op) => op === 'line').length > 40, 'DSH superellipse(1.5) path should trace high-res superellipse corner points')
   assert.equal(pathOps.includes('arcTo'), false)
   pathOps.length = 0
   drawPrismRimRectPath(rimCtx, 10, 10, 400, 120, 20, false)
@@ -1985,12 +1997,30 @@ test('v1.2.5 Section II deepening: inline diff syntax/word-diff/fold, CodexFlow 
   assert.equal(omniClassifyCodeContent('csv', 'a,b\n1,2\n3,4\n5,6\n7,8'), 'csv')
   assert.equal(omniClassifyCodeContent('markdown', '# Title\n\nParagraph text here'), 'markdown')
 
-  // 5. Mascot Bond state machine
+  // 5. Upstream Dual-Mascot Rig (`dual-mascot-rig.js`), Bond Core & Codex UI strict port
   assert.equal(resolveMascotBondState({ hasError: true }).mood, 'error')
   assert.equal(resolveMascotBondState({ celebrating: true }).mood, 'celebrate')
   assert.equal(resolveMascotBondState({ toolActive: true, running: true }).mood, 'tool')
   assert.equal(resolveMascotBondState({ running: true }).mood, 'thinking')
   assert.equal(resolveMascotBondState({ rosterLen: 2, duetActive: true }).mood, 'bond')
+  assert.equal(toUpstreamMascotSpec('deepy'), 'r:w1')
+  assert.equal(toUpstreamMascotSpec('minis'), 'minis')
+  assert.equal(toUpstreamMascotSpec('quad-minis'), 'quad-minis')
+  assert.equal(toUpstreamMascotSpec('r:c1,w1+m'), 'r:c1,w1+m')
+  assert.equal(normalizeConfig({ mascot: 'quad-minis', mascotHabitat: 'starjar' }).mascot, 'quad-minis')
+  assert.equal(normalizeConfig({ mascot: 'r:c1,k1,w1+m', mascotHabitat: 'campfire' }).mascot, 'r:c1,k1,w1+m')
+  assert.equal(normalizeConfig({ mascotHabitat: 'campfire' }).mascotHabitat, 'campfire')
+  const rigMod = initDualMascotRig(globalThis)
+  assert.equal(typeof rigMod?.mountDualMascotStage, 'function', 'Upstream dual-mascot-rig must export mountDualMascotStage')
+  assert.ok(Array.isArray(rigMod?.HABITAT_MODES) && rigMod.HABITAT_MODES.length === 11, 'Upstream rig must ship all 11 habitat props')
+  assert.ok(rigMod?.PALETTES?.clawd && rigMod?.PALETTES?.cat && rigMod?.PALETTES?.dragon && rigMod?.PALETTES?.whale, 'Upstream rig must include all 4 species palettes')
+  const bondMod = initMascotBondCore(globalThis)
+  assert.ok(Array.isArray(bondMod?.CODEX_CATALOG) && bondMod.CODEX_CATALOG.length === 18, 'Upstream bond core must ship all 18 Codex entries')
+  const codexMod = initMascotCodexUi(globalThis)
+  assert.equal(typeof codexMod?.openCodex, 'function', 'Upstream Codex UI must export openCodex')
+  const mascotsCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/mascots.css'), 'utf8')
+  assert.equal(mascotsCss.includes(':has('), false, 'mascots.css must contain zero :has()')
+  assert.match(mascotsCss, /#dsh-prism-mascot-stage\.ag-cs-dual-stage/)
 
   // 6. /btw side-question prompt formatter
   assert.equal(formatBtwPrompt('', 'what is this?'), '/btw what is this?')

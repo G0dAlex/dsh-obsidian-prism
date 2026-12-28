@@ -1750,6 +1750,68 @@ export function createStudioPanel(store, services = {}) {
       ]))
     } else if (activeTab === 'companions') {
       const dshPetActive = Boolean(mascotSvc && typeof mascotSvc.isDshPetPresent === 'function' && mascotSvc.isDshPetPresent())
+      const parseLocalRoster = (raw) => {
+        const m = String(raw || 'off')
+        if (m === 'off') return { c: 0, k: 0, d: 0, w: 0, minis: false }
+        if (m === 'deepy') return { c: 0, k: 0, d: 0, w: 1, minis: false }
+        if (m === 'crab' || m === 'dual') return { c: 1, k: 1, d: 0, w: 0, minis: false }
+        if (m === 'minis') return { c: 1, k: 1, d: 0, w: 0, minis: true }
+        if (m === 'quad') return { c: 1, k: 1, d: 1, w: 1, minis: false }
+        if (m === 'quad-minis') return { c: 1, k: 1, d: 1, w: 1, minis: true }
+        const out = { c: 0, k: 0, d: 0, w: 0, minis: m.endsWith('+m') }
+        const body = m.replace(/^r:/, '').replace(/\+m$/, '')
+        if (body) {
+          for (const tok of body.split(',')) {
+            if ('ckdw'.includes(tok[0]) && Number(tok.slice(1)) > 0) out[tok[0]] = 1
+          }
+        }
+        return out
+      }
+      const encodeLocalRoster = (r) => {
+        const c = r.c > 0 ? 1 : 0
+        const k = r.k > 0 ? 1 : 0
+        const d = r.d > 0 ? 1 : 0
+        const w = r.w > 0 ? 1 : 0
+        const m = Boolean(r.minis)
+        if (!c && !k && !d && !w && !m) return 'off'
+        if (!c && !k && !d && w && !m) return 'deepy'
+        if (c && k && !d && !w) return m ? 'minis' : 'crab'
+        if (c && k && d && w) return m ? 'quad-minis' : 'quad'
+        const parts = [['c1', c], ['k1', k], ['d1', d], ['w1', w]].filter((p) => p[1]).map((p) => p[0])
+        return `r:${parts.join(',')}${m ? '+m' : ''}`
+      }
+      const curRoster = parseLocalRoster(cfg.mascot)
+      const bondInfo = mascotSvc?.getBondSummary?.() || { lv: 1, done: 0, total: 18 }
+      const customSlots = [
+        ['c', t('masRoleClawd'), '#d97757'],
+        ['k', t('masRoleCat'), '#947fd6'],
+        ['d', t('masRoleDragon'), '#d7dfef'],
+        ['w', t('masRoleWhale'), '#4e6fff'],
+        ['m', t('masRoleMinis'), '#fb923c'],
+      ]
+      const habChoices = [
+        ['auto', t('optHabAuto')],
+        ['lamp', t('optHabLamp')],
+        ['lantern', t('optHabLantern')],
+        ['candle', t('optHabCandle')],
+        ['campfire', t('optHabCampfire')],
+        ['crystal', t('optHabCrystal')],
+        ['starjar', t('optHabStarjar')],
+        ['cactus', t('optHabCactus')],
+        ['hourglass', t('optHabHourglass')],
+        ['coffee', t('optHabCoffee')],
+        ['books', t('optHabBooks')],
+        ['vinyl', t('optHabVinyl')],
+      ]
+      const demoButtons = [
+        ['poke', t('actMascotPoke')],
+        ['feedDonut', t('actMascotDonut')],
+        ['feedCoffee', t('actMascotCoffee')],
+        ['stack', t('actMascotStack')],
+        ['theater', t('actMascotTheater')],
+        ['toss', t('actMascotToss')],
+      ]
+      const mascotActive = cfg.mascot !== 'off' && !dshPetActive
       sections.push(dockEl('section', { className: 'group' }, [
         dockEl('div', { className: 'group-title', text: t('secCompanions') }),
         renderToggle(t('lblVialEnabled'), t('descVialEnabled'), cfg.vialEnabled, (v) => store.update({ vialEnabled: v })),
@@ -1762,11 +1824,70 @@ export function createStudioPanel(store, services = {}) {
         dockEl('div', { className: 'desc', text: dshPetActive ? t('dshPetDetected') : t('dshPetHint') }),
         renderSegmented(t('lblMascot'), t('descMascot'), cfg.mascot, [
           ['off', t('optMascotOff')],
-          ['deepy', t('optMascotDeepy')],
           ['crab', t('optMascotCrab')],
+          ['minis', t('optMascotMinis')],
+          ['deepy', t('optMascotDeepy')],
           ['quad', t('optMascotQuad')],
+          ['quad-minis', t('optMascotQuadMinis')],
         ], (v) => store.update({ mascot: v })),
-      ]))
+        dockEl('div', { className: 'row' }, [
+          dockEl('div', { className: 'lbl', text: t('lblMascotCustom') }),
+          dockEl('div', { className: 'desc', text: t('descMascotCustom') }),
+          dockEl('div', { className: 'seg' }, customSlots.map(([k, label, hex]) => {
+            const on = k === 'm' ? curRoster.minis : curRoster[k] > 0
+            return dockEl('button', {
+              type: 'button',
+              'data-active': on ? '1' : '0',
+              text: label,
+              style: on ? `box-shadow:inset 0 0 0 1px ${hex};` : '',
+              onClick: () => {
+                const next = { ...curRoster }
+                if (k === 'm') next.minis = !next.minis
+                else next[k] = next[k] > 0 ? 0 : 1
+                store.update({ mascot: encodeLocalRoster(next) })
+              },
+            })
+          })),
+        ]),
+        dockEl('div', { className: 'row' }, [
+          dockEl('div', { className: 'lbl', text: t('lblMascotHabitat') }),
+          dockEl('div', { className: 'desc', text: t('descMascotHabitat') }),
+          dockEl('div', { className: 'seg' }, habChoices.map(([id, label]) => (
+            dockEl('button', {
+              type: 'button',
+              'data-active': (cfg.mascotHabitat || 'auto') === id ? '1' : '0',
+              text: label,
+              onClick: () => {
+                store.update({ mascotHabitat: id })
+                mascotSvc?.setHabitatPreview?.(id)
+              },
+            })
+          ))),
+        ]),
+        mascotActive ? dockEl('div', { className: 'row' }, [
+          dockEl('div', { className: 'lbl', text: t('lblMascotActions') }),
+          dockEl('div', { className: 'desc', text: t('descMascotActions') }),
+          dockEl('div', { className: 'seg' }, demoButtons.map(([act, label]) => (
+            dockEl('button', {
+              type: 'button',
+              text: label,
+              onClick: () => mascotSvc?.triggerDemo?.(act),
+            })
+          ))),
+        ]) : null,
+        dockEl('div', { className: 'row-inline' }, [
+          dockEl('div', { className: 'lbl', text: `${t('lblMascotCodex')} · Lv.${bondInfo.lv} (${bondInfo.done}/${bondInfo.total})` }),
+          dockEl('button', {
+            type: 'button',
+            className: 'btn',
+            text: t('btnOpenCodex'),
+            onClick: () => {
+              const ok = mascotSvc?.openCodex?.()
+              if (!ok) setToast(t('lblMascotCodex'))
+            },
+          }),
+        ]),
+      ].filter(Boolean)))
     } else {
       const cgList = dockEl('div', { className: 'cg-list' }, cgReport.entries.length === 0
         ? [dockEl('div', { className: 'desc', text: t('cgEmptyEnv') })]

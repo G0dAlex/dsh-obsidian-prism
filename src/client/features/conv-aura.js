@@ -797,11 +797,11 @@ export function createConvAuraController(store, ctx, options = {}) {
   }
 
   const syncCanvasSize = () => {
-    if (!canvasEl || !hostEl) return
+    if (!canvasEl || !hostEl) return false
     const rect = hostEl.getBoundingClientRect?.()
     const cw = Math.max(0, Math.round(rect?.width || seatParent?.clientWidth || 0))
     const ch = Math.max(0, Math.round(rect?.height || Math.min(260, seatParent?.clientHeight || 0)))
-    if (cw < 24 || ch < 16) return
+    if (cw < 24 || ch < 16) return false
     const rawDpr = Math.max(1, Math.min(2, Number(win?.devicePixelRatio) || 1))
     const effDpr = glRenderer ? Math.max(0.5, Math.min(1, rawDpr * 0.65)) : Math.min(0.45, 320 / Math.max(320, cw))
     const bw = Math.max(64, Math.round(cw * effDpr))
@@ -812,7 +812,9 @@ export function createConvAuraController(store, ctx, options = {}) {
       drawDpr = effDpr
       canvasEl.width = bw
       canvasEl.height = bh
+      return true
     }
+    return false
   }
 
   const advancePhase = (now) => {
@@ -866,18 +868,7 @@ export function createConvAuraController(store, ctx, options = {}) {
     return phase
   }
 
-  const tick = () => {
-    timerId = 0
-    rafId = 0
-    if (destroyed || !hostEl || !hostEl.isConnected || !isEnabled()) {
-      stopLoop()
-      return
-    }
-    if (doc.hidden || winBlurred) {
-      stopLoop()
-      return
-    }
-    const now = nowMs()
+  const renderFrame = (now) => {
     const cfg = store.get()
     const ph = advancePhase(now)
     const dark = isDarkTheme()
@@ -893,6 +884,21 @@ export function createConvAuraController(store, ctx, options = {}) {
         caDrawHorizonFrame(ctx2d, drawW, drawH, now, dark, opt, specCode, amb)
       }
     }
+    return opt
+  }
+
+  const tick = () => {
+    timerId = 0
+    rafId = 0
+    if (destroyed || !hostEl || !hostEl.isConnected || !isEnabled()) {
+      stopLoop()
+      return
+    }
+    if (doc.hidden || winBlurred) {
+      stopLoop()
+      return
+    }
+    const opt = renderFrame(nowMs())
     sleeping = false
     hostEl.setAttribute(CA_SLEEP_ATTR, '0')
     const gap = Math.max(glRenderer ? 24 : 32, opt.frameMs || (glRenderer ? 56 : 110))
@@ -951,7 +957,14 @@ export function createConvAuraController(store, ctx, options = {}) {
       syncCanvasSize()
       if (typeof ResizeObserver === 'function') {
         try {
-          resizeObs = new ResizeObserver(() => syncCanvasSize())
+          resizeObs = new ResizeObserver(() => {
+            if (destroyed || !hostEl || !hostEl.isConnected) return
+            // Resizing `canvas.width/height` clears the WebGL2/2D backbuffer;
+            // repaint synchronously before browser composite to prevent strobing during sidebar transitions.
+            if (syncCanvasSize() && !doc.hidden && !winBlurred && isEnabled()) {
+              renderFrame(nowMs())
+            }
+          })
           resizeObs.observe(seatParent)
         } catch { resizeObs = null }
       }

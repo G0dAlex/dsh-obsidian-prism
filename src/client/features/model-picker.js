@@ -686,7 +686,304 @@ export function createSessionModelPickerBridge({
     } catch { /* ignore */ }
   }
 
+  const TEAM_TOOLTIP_ZH = '通过共享任务板协调多个智能体的分工与进度，复杂任务表现更佳，token 开销也相应更高。'
+  const TEAM_TOOLTIP_EN = 'Coordinate multiple agents with a shared task board for better complex task results, with higher token usage.'
+  const TEAM_TOGGLE_TIMEOUT_MS = 1400
+  const TEAM_BACK_DELAY_MS = 40
+
+  let pendingTeamToggle = null
+
+  const clearPendingTeamToggle = (targetMenu) => {
+    const current = pendingTeamToggle
+    pendingTeamToggle = null
+    if (current) {
+      if (current.timer) {
+        try { clearTimeout(current.timer) } catch { /* ignore */ }
+      }
+      if (current.backTimer) {
+        try { clearTimeout(current.backTimer) } catch { /* ignore */ }
+      }
+      if (current.menu && typeof current.menu.removeAttribute === 'function') {
+        try { current.menu.removeAttribute('data-op-mp-team-toggling') } catch { /* ignore */ }
+      }
+    }
+    if (targetMenu && typeof targetMenu.removeAttribute === 'function') {
+      try { targetMenu.removeAttribute('data-op-mp-team-toggling') } catch { /* ignore */ }
+    }
+  }
+
+  const isOutsidePanelRoot = (el) => {
+    if (!el) return false
+    if (panelRoot && typeof panelRoot.contains === 'function' && panelRoot.contains(el)) return false
+    if (typeof el.closest === 'function' && el.closest('[data-op-mp-root="1"]')) return false
+    return true
+  }
+
+  const findNativeTeamButton = (menu) => {
+    if (!menu || typeof menu.querySelectorAll !== 'function') return null
+    const btns = menu.querySelectorAll('button[role="menuitem"][data-model-menu-pane="agent-team"]')
+    for (let i = 0; i < btns.length; i += 1) {
+      const btn = btns[i]
+      if (isOutsidePanelRoot(btn)) return btn
+    }
+    return null
+  }
+
+  const parseTeamEnabledFromText = (text) => {
+    const normalized = String(text || '').trim().toLowerCase()
+    if (!normalized) return false
+    if (
+      normalized === '开启' ||
+      normalized === '已开启' ||
+      normalized === '开' ||
+      normalized === 'on' ||
+      normalized === 'enabled' ||
+      normalized === 'true'
+    ) {
+      return true
+    }
+    if (
+      normalized === '关闭' ||
+      normalized === '已关闭' ||
+      normalized === '关' ||
+      normalized === 'off' ||
+      normalized === 'disabled' ||
+      normalized === 'false'
+    ) {
+      return false
+    }
+    if (normalized.includes('开启') || /\bon\b/.test(normalized) || /\benabled\b/.test(normalized)) {
+      return true
+    }
+    return false
+  }
+
+  const readTeamState = (menu) => {
+    const btn = findNativeTeamButton(menu)
+    if (!btn) return null
+    const spans = typeof btn.querySelectorAll === 'function' ? btn.querySelectorAll('span') : []
+    const label = String(
+      firstSpanText(btn) || (spans[0] && spans[0].textContent) || ''
+    ).trim()
+    let statusText = ''
+    for (let i = 1; i < spans.length; i += 1) {
+      const txt = String((spans[i] && spans[i].textContent) || '').trim()
+      if (txt && txt !== label) {
+        statusText = txt
+        break
+      }
+    }
+    if (!statusText) {
+      const fullText = String(btn.textContent || '').trim()
+      statusText = label && fullText.startsWith(label)
+        ? fullText.slice(label.length).trim()
+        : fullText
+    }
+    const ariaChecked = typeof btn.getAttribute === 'function' ? btn.getAttribute('aria-checked') : null
+    const enabled = ariaChecked === 'true'
+      ? true
+      : ariaChecked === 'false'
+        ? false
+        : parseTeamEnabledFromText(statusText)
+    const disabled = Boolean(
+      btn.disabled || (typeof btn.getAttribute === 'function' && btn.getAttribute('aria-disabled') === 'true')
+    )
+    const storeLang = String(
+      (typeof store !== 'undefined' && store && typeof store.get === 'function' && store.get()?.language) || ''
+    ).toLowerCase()
+    const isZh = /[\u4e00-\u9fff]/.test(label) || storeLang.startsWith('zh')
+    return {
+      button: btn,
+      label: label || (isZh ? '智能体团队协作' : 'Agent Team'),
+      enabled,
+      disabled,
+      tooltip: isZh ? TEAM_TOOLTIP_ZH : TEAM_TOOLTIP_EN,
+    }
+  }
+
+  const findNativeDetailSwitch = (menu) => {
+    if (!menu || typeof menu.querySelectorAll !== 'function') return null
+    const switches = menu.querySelectorAll('button[role="switch"]')
+    for (let i = 0; i < switches.length; i += 1) {
+      const sw = switches[i]
+      if (!isOutsidePanelRoot(sw)) continue
+      if (sw.disabled || (typeof sw.getAttribute === 'function' && sw.getAttribute('aria-disabled') === 'true')) continue
+      return sw
+    }
+    return null
+  }
+
+  const findNativeDetailBackButton = (menu) => {
+    if (!menu || typeof menu.querySelectorAll !== 'function') return null
+    const buttons = menu.querySelectorAll('button')
+    for (let i = 0; i < buttons.length; i += 1) {
+      const btn = buttons[i]
+      if (!isOutsidePanelRoot(btn)) continue
+      if (typeof btn.getAttribute === 'function' && btn.getAttribute('role') === 'switch') continue
+      if (btn.disabled || (typeof btn.getAttribute === 'function' && btn.getAttribute('aria-disabled') === 'true')) continue
+      return btn
+    }
+    return null
+  }
+
+  const triggerInlineTeamToggle = (menu, switchBtn) => {
+    if (!menu || pendingTeamToggle) return
+    const state = readTeamState(menu)
+    if (!state || state.disabled || !state.button) return
+    const nextEnabled = !state.enabled
+    if (switchBtn && typeof switchBtn.setAttribute === 'function') {
+      switchBtn.setAttribute('aria-checked', nextEnabled ? 'true' : 'false')
+    }
+    if (typeof menu.setAttribute === 'function') {
+      menu.setAttribute('data-op-mp-team-toggling', '1')
+    }
+    const token = {
+      menu,
+      clickedSwitch: false,
+      clickedBack: false,
+      expectedEnabled: nextEnabled,
+      timer: 0,
+      backTimer: 0,
+    }
+    token.timer = setTimeout(() => {
+      if (pendingTeamToggle !== token) return
+      clearPendingTeamToggle(menu)
+      lastRenderSig = ''
+      if (activeMenu === menu && menu.isConnected) {
+        scheduleScan()
+      }
+    }, TEAM_TOGGLE_TIMEOUT_MS)
+    pendingTeamToggle = token
+    try {
+      state.button.click()
+    } catch {
+      clearPendingTeamToggle(menu)
+      lastRenderSig = ''
+      scheduleScan()
+      return
+    }
+    scheduleScan()
+  }
+
+  const exitNativeDetailPane = (menu) => {
+    if (!menu || !menu.isConnected) return false
+    const backBtn = findNativeDetailBackButton(menu)
+    if (backBtn) {
+      try { backBtn.click() } catch { /* ignore */ }
+      return true
+    }
+    // DSH 0.4.0 `RootTeamModePane` has no back button — `ModelSelect`'s `onRootKeyDown`
+    // returns from `pane.kind === 'detail'` to `'root'` exclusively on `Escape`.
+    const target = menu.querySelector?.('button[role="switch"]') || menu
+    try {
+      const KeyEv = win?.KeyboardEvent || (typeof KeyboardEvent === 'function' ? KeyboardEvent : null)
+      if (KeyEv) {
+        target.dispatchEvent(new KeyEv('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))
+        return true
+      }
+    } catch { /* ignore */ }
+    return false
+  }
+
+  const advancePendingTeamToggle = (menu) => {
+    const token = pendingTeamToggle
+    if (!token || token.menu !== menu) return false
+    if (typeof menu.setAttribute === 'function') {
+      menu.setAttribute('data-op-mp-team-toggling', '1')
+    }
+    const scheduleBackExit = (delayMs) => {
+      if (token.backTimer) {
+        try { clearTimeout(token.backTimer) } catch { /* ignore */ }
+      }
+      token.backTimer = setTimeout(() => {
+        if (pendingTeamToggle !== token) return
+        if (!menu.isConnected || activeMenu !== menu) {
+          clearPendingTeamToggle(menu)
+          return
+        }
+        if (!isPluginDetailPane(menu)) {
+          clearPendingTeamToggle(menu)
+          lastRenderSig = ''
+          scheduleScan()
+          return
+        }
+        if (!token.clickedBack) {
+          token.clickedBack = true
+          exitNativeDetailPane(menu)
+          token.backTimer = setTimeout(() => {
+            if (pendingTeamToggle !== token) return
+            if (isPluginDetailPane(menu) && menu.isConnected) {
+              exitNativeDetailPane(menu)
+            }
+            if (!menu.isConnected || !isPluginDetailPane(menu)) {
+              clearPendingTeamToggle(menu)
+              lastRenderSig = ''
+              if (activeMenu === menu && menu.isConnected) scheduleScan()
+            }
+          }, 80)
+        }
+      }, delayMs)
+    }
+
+    if (!token.clickedSwitch) {
+      const nativeSwitch = findNativeDetailSwitch(menu)
+      if (!nativeSwitch) {
+        // Native switch may be disabled while DSH is streaming/locked — back out immediately
+        // instead of stalling until timeout and leaking the secondary detail pane.
+        const anySwitch = menu.querySelector?.('button[role="switch"]')
+        if (anySwitch && isOutsidePanelRoot(anySwitch)) {
+          token.clickedSwitch = true
+          scheduleBackExit(20)
+        }
+        return true
+      }
+      token.clickedSwitch = true
+      try {
+        nativeSwitch.click()
+      } catch {
+        scheduleBackExit(20)
+        return true
+      }
+      scheduleBackExit(TEAM_BACK_DELAY_MS)
+    }
+    return true
+  }
+
+  const syncTeamRow = (menu, view) => {
+    if (!view || !view.teamRow) return
+    const isToggling = Boolean(pendingTeamToggle && pendingTeamToggle.menu === menu)
+    const state = readTeamState(menu)
+    if (!state) {
+      if (isToggling) {
+        view.teamRow.style.display = ''
+        view.teamSwitch.setAttribute('aria-checked', pendingTeamToggle.expectedEnabled ? 'true' : 'false')
+        return
+      }
+      view.teamRow.style.display = 'none'
+      return
+    }
+    view.teamRow.style.display = ''
+    if (view.teamLabel.textContent !== state.label) {
+      view.teamLabel.textContent = state.label
+    }
+    if (view.teamTip.textContent !== state.tooltip) {
+      view.teamTip.textContent = state.tooltip
+    }
+    if (view.teamInfoBtn.getAttribute('aria-label') !== state.tooltip) {
+      view.teamInfoBtn.setAttribute('aria-label', state.tooltip)
+    }
+    if (view.teamSwitch.getAttribute('aria-label') !== state.label) {
+      view.teamSwitch.setAttribute('aria-label', state.label)
+    }
+    const checked = isToggling ? Boolean(pendingTeamToggle.expectedEnabled) : Boolean(state.enabled)
+    view.teamSwitch.setAttribute('aria-checked', checked ? 'true' : 'false')
+    view.teamSwitch.disabled = Boolean(state.disabled)
+    view.teamSwitch.setAttribute('aria-disabled', state.disabled ? 'true' : 'false')
+    view.teamRow.setAttribute('data-disabled', state.disabled ? '1' : '0')
+  }
+
   const detachMenu = () => {
+    clearPendingTeamToggle(activeMenu)
     dragState = null
     lastRenderSig = ''
     activeProviderFilter = readModelProviderPreference(win?.localStorage)
@@ -726,6 +1023,7 @@ export function createSessionModelPickerBridge({
     if (activeMenu) {
       try {
         activeMenu.removeAttribute('data-op-mp-enhanced')
+        activeMenu.removeAttribute('data-op-mp-team-toggling')
         if (savedMenuStyle && activeMenu.style) {
           activeMenu.style.top = savedMenuStyle.top
           activeMenu.style.bottom = savedMenuStyle.bottom
@@ -1010,13 +1308,25 @@ export function createSessionModelPickerBridge({
     if (el.style) el.style.display = 'none'
   }
 
+  const hasNativeMenuControl = (menu, selector) => {
+    if (!menu || typeof menu.querySelectorAll !== 'function') return false
+    const nodes = menu.querySelectorAll(selector)
+    for (let i = 0; i < nodes.length; i += 1) {
+      const node = nodes[i]
+      if (!node) continue
+      if (panelRoot && typeof panelRoot.contains === 'function' && panelRoot.contains(node)) continue
+      if (typeof node.closest === 'function' && node.closest('[data-op-mp-root="1"]')) continue
+      return true
+    }
+    return false
+  }
+
   const isPluginDetailPane = (menu) => {
     if (!menu || typeof menu.getAttribute !== 'function') return false
     if (menu.getAttribute('role') !== 'group') return false
     if (menu.getAttribute('tabindex') !== '-1') return false
     if (typeof menu.querySelectorAll !== 'function') return false
-    if (menu.querySelectorAll('button[role="menuitemradio"]').length > 0) return false
-    if (menu.querySelectorAll('input[role="searchbox"]').length > 0) return false
+    if (hasNativeMenuControl(menu, 'input[role="searchbox"]')) return false
     return true
   }
 
@@ -1025,8 +1335,8 @@ export function createSessionModelPickerBridge({
     if (menu.getAttribute('role') !== 'group') return false
     if (isPluginDetailPane(menu)) return false
     if (typeof menu.querySelectorAll !== 'function') return false
-    if (menu.querySelectorAll('button[role="menuitemradio"]').length > 0) return true
-    if (menu.querySelectorAll('input[role="searchbox"]').length > 0) return true
+    if (hasNativeMenuControl(menu, 'button[role="menuitemradio"]')) return true
+    if (hasNativeMenuControl(menu, 'input[role="searchbox"]')) return true
     return false
   }
 
@@ -1048,8 +1358,11 @@ export function createSessionModelPickerBridge({
     for (let i = 0; i < menuItems.length; i += 1) {
       const row = menuItems[i]
       if (panelRoot && panelRoot.contains(row)) continue
+      const isAgentTeamRow = typeof row.getAttribute === 'function'
+        && row.getAttribute('data-model-menu-pane') === 'agent-team'
       const lbl = firstSpanText(row)
-      const shouldHide = isKnownLabel(lbl, MODEL_ROW_LABELS)
+      const shouldHide = isAgentTeamRow
+        || isKnownLabel(lbl, MODEL_ROW_LABELS)
         || (!useExternalSlider && isKnownLabel(lbl, EFFORT_ROW_LABELS))
       if (shouldHide) hideNativeEl(row)
     }
@@ -1263,6 +1576,88 @@ export function createSessionModelPickerBridge({
     effSection.appendChild(track)
     panelRoot.appendChild(effSection)
 
+    const teamRow = doc.createElement('div')
+    teamRow.className = 'op-mp-team-row'
+    teamRow.style.display = 'none'
+
+    const teamLeft = doc.createElement('div')
+    teamLeft.className = 'op-mp-team-left'
+
+    const teamLabel = doc.createElement('span')
+    teamLabel.className = 'op-mp-team-label'
+    teamLeft.appendChild(teamLabel)
+
+    const teamTipId = 'op-mp-team-tip-desc'
+    const teamInfoBtn = doc.createElement('button')
+    teamInfoBtn.type = 'button'
+    teamInfoBtn.className = 'op-mp-team-info'
+    teamInfoBtn.setAttribute('aria-describedby', teamTipId)
+
+    const infoSvg = doc.createElementNS(SVG_NS, 'svg')
+    infoSvg.setAttribute('viewBox', '0 0 16 16')
+    infoSvg.setAttribute('width', '14')
+    infoSvg.setAttribute('height', '14')
+    infoSvg.setAttribute('aria-hidden', 'true')
+
+    const infoRing = doc.createElementNS(SVG_NS, 'circle')
+    infoRing.setAttribute('cx', '8')
+    infoRing.setAttribute('cy', '8')
+    infoRing.setAttribute('r', '6.25')
+    infoRing.setAttribute('fill', 'none')
+    infoRing.setAttribute('stroke', 'currentColor')
+    infoRing.setAttribute('stroke-width', '1.35')
+    infoSvg.appendChild(infoRing)
+
+    const infoDot = doc.createElementNS(SVG_NS, 'circle')
+    infoDot.setAttribute('cx', '8')
+    infoDot.setAttribute('cy', '5.1')
+    infoDot.setAttribute('r', '0.85')
+    infoDot.setAttribute('fill', 'currentColor')
+    infoSvg.appendChild(infoDot)
+
+    const infoStem = doc.createElementNS(SVG_NS, 'path')
+    infoStem.setAttribute('d', 'M8 7.4V11.2')
+    infoStem.setAttribute('fill', 'none')
+    infoStem.setAttribute('stroke', 'currentColor')
+    infoStem.setAttribute('stroke-width', '1.45')
+    infoStem.setAttribute('stroke-linecap', 'round')
+    infoSvg.appendChild(infoStem)
+
+    teamInfoBtn.appendChild(infoSvg)
+    teamInfoBtn.addEventListener('click', (ev) => {
+      ev.preventDefault()
+      ev.stopPropagation()
+    })
+    teamLeft.appendChild(teamInfoBtn)
+
+    const teamTip = doc.createElement('div')
+    teamTip.id = teamTipId
+    teamTip.className = 'op-mp-team-tip'
+    teamTip.setAttribute('role', 'tooltip')
+    teamLeft.appendChild(teamTip)
+
+    const teamSwitch = doc.createElement('button')
+    teamSwitch.type = 'button'
+    teamSwitch.className = 'op-mp-team-switch'
+    teamSwitch.setAttribute('role', 'switch')
+    teamSwitch.setAttribute('aria-checked', 'false')
+
+    const teamSwitchThumb = doc.createElement('span')
+    teamSwitchThumb.className = 'op-mp-team-switch-thumb'
+    teamSwitchThumb.setAttribute('aria-hidden', 'true')
+    teamSwitch.appendChild(teamSwitchThumb)
+
+    teamSwitch.addEventListener('click', (ev) => {
+      ev.preventDefault()
+      ev.stopPropagation()
+      if (teamSwitch.disabled) return
+      if (activeMenu) triggerInlineTeamToggle(activeMenu, teamSwitch)
+    })
+
+    teamRow.appendChild(teamLeft)
+    teamRow.appendChild(teamSwitch)
+    panelRoot.appendChild(teamRow)
+
     const trailingSep = doc.createElement('div')
     trailingSep.className = 'op-mp-divider op-mp-trailing-divider'
     trailingSep.setAttribute('role', 'separator')
@@ -1315,6 +1710,11 @@ export function createSessionModelPickerBridge({
       starNodes,
       ticksLayer,
       tickEls: [],
+      teamRow,
+      teamLabel,
+      teamInfoBtn,
+      teamTip,
+      teamSwitch,
       trailingSep,
       providerSig: '',
       providerPillEls: [],
@@ -2215,6 +2615,7 @@ export function createSessionModelPickerBridge({
       pendingEffortId
     )
     if (!force && panelRoot && panelRoot.parentNode === menu && lastRenderSig === nextSig) {
+      syncTeamRow(menu, panelView)
       return
     }
     lastRenderSig = nextSig
@@ -2342,6 +2743,7 @@ export function createSessionModelPickerBridge({
       hasVisibleSibling = true
       break
     }
+    syncTeamRow(menu, view)
     view.trailingSep.style.display = hasVisibleSibling ? '' : 'none'
 
     if (listChanged) {
@@ -2451,14 +2853,22 @@ export function createSessionModelPickerBridge({
       dirAccess.load()
     } else {
       // If user clicked a plugin option row that drilled into a `pane.kind === 'detail'` pane,
-      // yield immediately so the plugin's detail pane renders cleanly without obstruction!
+      // intercept silently during inline agent-team toggle, or yield cleanly for other detail panes.
       if (isPluginDetailPane(menu)) {
+        if (pendingTeamToggle && pendingTeamToggle.menu === menu) {
+          advancePendingTeamToggle(menu)
+          return
+        }
         detachMenu()
         return
       }
       activeTrigger = openSeat
-      // Re-hide any native `模型` / `推理等级` rows DSH may re-mount on model switch!
+      // Re-hide any native `模型` / `推理等级` / `智能体团队协作` rows DSH may re-mount on model switch!
       hideNativeMenuRows(menu, useExternalSlider)
+      if (pendingTeamToggle && pendingTeamToggle.menu === menu && pendingTeamToggle.clickedSwitch) {
+        clearPendingTeamToggle(menu)
+        lastRenderSig = ''
+      }
     }
 
     if (!dragState && !(panelView && panelView.snapping)) {
@@ -2523,8 +2933,25 @@ export function createSessionModelPickerBridge({
             const m = mutations[i]
             if (panelRoot && m.target && panelRoot.contains(m.target)) continue
             if (m.type === 'attributes') {
-              scheduleScan()
-              return
+              const attr = m.attributeName
+              if (attr === 'aria-expanded' || attr === 'aria-controls') {
+                scheduleScan()
+                return
+              }
+              if (attr === 'role' || attr === 'tabindex') {
+                const target = m.target
+                const isModelMenuTarget = Boolean(
+                  target && (
+                    target === activeMenu ||
+                    (typeof target.hasAttribute === 'function' && target.hasAttribute('data-model-menu'))
+                  )
+                )
+                if (isModelMenuTarget) {
+                  scheduleScan()
+                  return
+                }
+              }
+              continue
             }
             if (m.type === 'childList') {
               if (activeMenu && (m.target === activeMenu || !activeMenu.isConnected)) {
@@ -2551,7 +2978,7 @@ export function createSessionModelPickerBridge({
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['aria-expanded', 'aria-controls'],
+        attributeFilter: ['aria-expanded', 'aria-controls', 'role', 'tabindex'],
       })
       observing = true
     } catch { observer = null; observing = false }

@@ -24,6 +24,10 @@
   position: relative !important;
 }
 
+[data-op-conv-aura-seat="1"][data-op-conv-aura-mode="composer-seat"] {
+  overflow-x: visible;
+}
+
 [data-op-conv-aura-seat="1"] > :not(.op-conv-aura-host) {
   position: relative;
   z-index: 1;
@@ -39,6 +43,14 @@
   contain: layout style paint;
   -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.92) 38%, rgba(0, 0, 0, 0.42) 72%, transparent 98%);
   mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.92) 38%, rgba(0, 0, 0, 0.42) 72%, transparent 98%);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ov-push="1"][data-dsh-prism-ov-open="1"] [data-op-conv-aura-mode="composer-seat"] > .op-conv-aura-host {
+  right: calc(-1 * var(--op-ov-push-pad, 0px));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-ov-push="1"][data-dsh-prism-ov-animating="1"] [data-op-conv-aura-mode="composer-seat"] > .op-conv-aura-host {
+  transition: right 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 [data-op-conv-aura-mode="pane"] > .op-conv-aura-host {
