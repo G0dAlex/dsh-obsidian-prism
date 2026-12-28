@@ -1688,6 +1688,7 @@ export function createStudioPanel(store, services = {}) {
         ], (v) => store.update({ motionLevel: v })),
         renderToggle(t('lblAnimatedIcons'), t('descAnimatedIcons'), cfg.animatedIcons !== false, (v) => store.update({ animatedIcons: v })),
         renderToggle(t('lblStreamFade'), t('descStreamFade'), cfg.streamFade, (v) => store.update({ streamFade: v })),
+        renderToggle(t('lblConvAura'), t('descConvAura'), cfg.convAura !== false, (v) => store.update({ convAura: v })),
         renderSegmented(t('lblRippleMode'), t('descRippleMode'), cfg.rippleMode, [
           ['off', t('optRippleOff')],
           ['subtle', t('optRippleSubtle')],
@@ -1716,6 +1717,7 @@ export function createStudioPanel(store, services = {}) {
         renderToggle(t('lblOverviewLayoutPush'), t('descOverviewLayoutPush'), cfg.overviewLayoutPush !== false, (v) => store.update({ overviewLayoutPush: v })),
         renderToggle(t('lblOverlayScrollbar'), t('descOverlayScrollbar'), cfg.overlayScrollbar !== false, (v) => store.update({ overlayScrollbar: v })),
         renderToggle(t('lblAgHeader'), t('descAgHeader'), cfg.antigravityHeader !== false, (v) => store.update({ antigravityHeader: v })),
+        renderToggle(t('lblNavRail'), t('descNavRail'), cfg.navRail !== false, (v) => store.update({ navRail: v })),
         renderToggle(t('lblConvReorder'), t('descConvReorder'), cfg.convReorder !== false, (v) => store.update({ convReorder: v })),
         renderToggle(t('lblContextTools'), t('descContextTools'), cfg.contextTools !== false, (v) => store.update({ contextTools: v })),
         renderToggle(t('lblInlineDiff'), t('descInlineDiff'), cfg.inlineDiff !== false, (v) => store.update({ inlineDiff: v })),
@@ -1723,6 +1725,7 @@ export function createStudioPanel(store, services = {}) {
         renderToggle(t('lblSideStage'), t('descSideStage'), cfg.sideStage !== false, (v) => store.update({ sideStage: v })),
         renderToggle(t('lblCodexFlow'), t('descCodexFlow'), cfg.codexFlow !== false, (v) => store.update({ codexFlow: v })),
         renderToggle(t('lblSidePanelVtabs'), t('descSidePanelVtabs'), cfg.sidePanelVtabs === true, (v) => store.update({ sidePanelVtabs: v })),
+        renderToggle(t('lblPromptEnhancer'), t('descPromptEnhancer'), cfg.promptEnhancer !== false, (v) => store.update({ promptEnhancer: v })),
         renderToggle(t('lblPromptHints'), t('descPromptHints'), cfg.promptHints === true, (v) => store.update({ promptHints: v })),
         renderToggle(t('turnOutline'), t('outlineDesc'), cfg.turnOutline, (v) => store.update({ turnOutline: v })),
         renderToggle(t('readingReturn'), t('readingReturnDesc'), cfg.readingReturn, (v) => store.update({ readingReturn: v })),
@@ -1743,6 +1746,7 @@ export function createStudioPanel(store, services = {}) {
         renderToggle(t('lblHideTelemetryCache'), t('descHideTelemetry'), cfg.hideTelemetryCache, (v) => store.update({ hideTelemetryCache: v })),
         renderToggle(t('lblMiddleAutoscroll'), t('descMiddleAutoscroll'), cfg.middleAutoscroll, (v) => store.update({ middleAutoscroll: v })),
         renderToggle(t('lblStrictInputFocus'), t('descStrictInputFocus'), cfg.strictInputFocus, (v) => store.update({ strictInputFocus: v })),
+        renderToggle(t('lblSingleTildeGuard'), t('descSingleTildeGuard'), cfg.singleTildeGuard !== false, (v) => store.update({ singleTildeGuard: v })),
       ]))
     } else if (activeTab === 'companions') {
       const dshPetActive = Boolean(mascotSvc && typeof mascotSvc.isDshPetPresent === 'function' && mascotSvc.isDshPetPresent())

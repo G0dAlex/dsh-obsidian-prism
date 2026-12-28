@@ -2,6 +2,24 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.6] - 2026-12-28 (Upstream runtime & visual parity + #8 composerDrafts fix)
+
+- **Animated Top-Right Theme Toggle & Hot-Reload Hardening (`header-bar.js`, `overview-card.css`, `build.mjs`, `main.js`)**:
+  - Ported upstream `src/runtime/theme-toggle.js` 360ms circular `document.startViewTransition` wave ripple (`::view-transition-new(root)`) + dual-path Sun/Moon spring morph & hover tilt, right-click `system` reset.
+  - Fixed Chromium's `startViewTransition` `rAF` deadlock by keeping DSH `ThemeRuntime.setTheme()` synchronous inside the transition callback, and added deterministic `BUILD_HASH` ownership checks for seamless `dsh-unlag` hot-reloads.
+- **Left Turn Minimap Capsule Rail & Top-Left `☰` Floating Prompt Outline (`turn-rail.js`, `turn-rail.css`)**:
+  - Ported upstream `host-workbench-enhancer.js` & `style.css` onto DSH 0.4.0's native `TurnNavigator`: transforms horizontal dashes into `3.5×6.5px` vertical glowing rounded capsules (`4.5×10.5px` active pill) + top-left `☰` frosted Prompt Outline popover with one-click Fold Historical Steps, IME-safe filtering, and Sonar jump pulse.
+- **Upstream Overview Card Polish (`overview-card.js`, `overview-card.css`)**:
+  - Added Globe browser icon, smart doc vs code artifact icons (`pickArtifactIconKey`), top-right `⋮` Customize Menu (`localStorage`-persisted section visibility), default collapsed Subagents/Tasks (auto-expand on running), upstream `155ms / 125ms` accordion unfold/fold choreography, tapered optical hairline dividers, specular hover top rim, and dual-stop cyan-violet running canopy.
+- **Upstream Runtime Parity Ports**:
+  - **Conversation Ambient Aura (`conv-aura.js`, `motion.css`)**: Exact 7-phase volumetric bottom horizon glow (`idle`, `start`, `running`, `awaiting-decision` amber, `error-halted` crimson, `long-task-complete` emerald, `complete`) with auto-sleep on blur/hidden/battery-saver/off.
+  - **Markdown Single-Tilde Strikethrough Guard (`markdown-st-guard.js`, `workbench.css`)**: Pure DOM 5-rule guard restoring accidental `<del>` spans (`~100ms ~ 200ms`, `20~50`, `~/a ~ ~/b`).
+  - **Sidebar FLIP Column Glide (`sidebar-motion.js`, `motion.css`)**: Web Animations API FLIP translation when toggling DSH's left sidebar to eliminate per-frame text reflow.
+  - **Prototype-Level Strict Input Focus Guard (`strict-input-focus.js`, `ux-enhancements.js`)**: Upgraded `strictInputFocus` to full upstream `HTMLElement/HTMLTextAreaElement/HTMLInputElement.prototype.focus` interception with IME/slash-menu/blur-resume awareness and lossless descriptor restoration.
+  - **Ch23 Prompt Enhancer Folded-Ear (`prompt-enhancer.js`, `prompt-enhancer.css`)**: Dual-dock `✦` folded-ear / top-pill trigger with right-click 4-style presets (`concise`, `architecture`, `debug`, `elaborate`), recent-context file extraction, `Alt+Shift+E`, 3-tier editor writeback, and 1-click `↩ Undo` pill.
+- **Bug Fixes (fixes #8, reported by `@brokewaves`)**:
+  - Fixed DSH 0.4.0-rc.1 sent prompts resurrecting into the composer after session switch or restart in `session-guards.js`: uses native `dsh.conversation.<sid>` (`readNativeDshDraftState`) as source of truth in `tryRestoreDraft`, `flushDraft`, multi-stage `confirmSubmit` (`[150, 400, 800, 1500, 3000]` ms), and `pruneClearedNativeDrafts` in `syncAll`.
+
 ## [1.2.5] - 2026-12-28 (Upstream feature ports, 6 deepened modules, and all 8 #7 fixes)
 
 - **New Upstream Ports (`RMvdesi/obsidian-prism`)**:

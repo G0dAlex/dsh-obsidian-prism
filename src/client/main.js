@@ -8,9 +8,12 @@ import { createStudioPanel } from './studio-panel.js'
 import { effectivePrismKey } from './dock-tools.js'
 import { attachSettingsRows } from './settings-rows.js'
 import { createMatrixRippleController } from './features/matrix-ripple.js'
+import { createConvAuraController } from './features/conv-aura.js'
+import { createMarkdownSingleTildeController } from './features/markdown-st-guard.js'
 import { createPrismRimController } from './features/prism-rim.js'
 import { createSmoothCaretController } from './features/smooth-caret.js'
 import { createSpringChoreography } from './features/motion-engine.js'
+import { createSidebarMotionController } from './features/sidebar-motion.js'
 import { createWallpaperController } from './features/wallpaper.js'
 import { createHomePlaqueController } from './features/home-plaque.js'
 import { createVisualAccentsController } from './features/visual-accents.js'
@@ -23,6 +26,7 @@ import { createOmniPreviewController } from './features/omni-preview.js'
 import { createSideStageController } from './features/side-stage.js'
 import { createCodexFlowController } from './features/codex-flow.js'
 import { createSidePanelVtabsController } from './features/side-panel-vtabs.js'
+import { createPromptEnhancerController } from './features/prompt-enhancer.js'
 import { createPromptHintsController } from './features/prompt-hints.js'
 import { createOverviewCardController } from './features/overview-card.js'
 import { createOverlayScrollbarController } from './features/overlay-scrollbar.js'
@@ -34,6 +38,7 @@ import { createUxEnhancementsController } from './features/ux-enhancements.js'
 import { createConflictGuardController } from './features/conflict-guard.js'
 import { createContextAnnotationsController } from './features/context-annotations.js'
 import { createTurnOutline } from './features/turn-outline.js'
+import { createTurnRailController } from './features/turn-rail.js'
 import { createReadingNav } from './features/reading-nav.js'
 import { createHostHotReloadBridge, attachPageReloadLifecycle } from './hot-reload.js'
 
@@ -54,7 +59,7 @@ function matchCombo(ev, combo) {
     && String(ev.key || '').toLowerCase() === key
 }
 
-export function createClientPlugin(React, bundledCss, version) {
+export function createClientPlugin(React, bundledCss, version, buildHash = (typeof BUILD_HASH === 'string' ? BUILD_HASH : '')) {
   let mounted = false
   const ownerToken = {}
 
@@ -79,7 +84,7 @@ export function createClientPlugin(React, bundledCss, version) {
             const prevOwner = window.__dshObsidianPrismOwner
             if (prevOwner && prevOwner.token !== ownerToken) {
               const prevStyleAlive = Boolean(document.getElementById(STYLE_ELEMENT_ID))
-              if (prevOwner.version === version && prevOwner.active && prevStyleAlive) return
+              if (prevOwner.version === version && prevOwner.buildHash === buildHash && prevOwner.active && prevStyleAlive) return
               try {
                 if (typeof prevOwner.dispose === 'function') prevOwner.dispose()
               } catch { /* ignore */ }
@@ -107,10 +112,13 @@ export function createClientPlugin(React, bundledCss, version) {
           const homePlaque = createHomePlaqueController(store, wallpaper)
           const visualAccents = createVisualAccentsController(store)
           const convReorder = createConvReorderController(store)
+          const convAura = createConvAuraController(store, ctx)
+          const markdownStGuard = createMarkdownSingleTildeController(store)
           const ripple = createMatrixRippleController(store)
           const prismRim = createPrismRimController(store)
           const smoothCaret = createSmoothCaretController(store)
           const motion = createSpringChoreography(store)
+          const sidebarMotion = createSidebarMotionController(store)
           const mascots = createPixelMascotsController(store, ctx)
           const workbench = createWorkbenchEnhancer(store)
           const stopModelPicker = attachModelPickerController(ctx, React, store)
@@ -119,6 +127,7 @@ export function createClientPlugin(React, bundledCss, version) {
           const sideStage = createSideStageController(store)
           const codexFlow = createCodexFlowController(store)
           const sidePanelVtabs = createSidePanelVtabsController(store)
+          const promptEnhancer = createPromptEnhancerController(store)
           const promptHints = createPromptHintsController(store)
           const stopTelemetry = attachSessionTelemetryController(ctx, React, store)
           const sessionGuards = createSessionGuardsController(store, ctx)
@@ -127,6 +136,7 @@ export function createClientPlugin(React, bundledCss, version) {
           const contextAnnotations = createContextAnnotationsController(store, ctx)
           const reading = createReadingNav(store, ctx)
           const turnOutline = createTurnOutline(store, reading)
+          const turnRail = createTurnRailController(store)
           let hostHotReload = createHostHotReloadBridge()
           const studio = createStudioPanel(store, { wallpaper, mascots, uxEnhancements, conflictGuard, hotReload: hostHotReload, version })
           const overviewCard = createOverviewCardController(store, ctx, { studio, React, turnOutline, reading })
@@ -193,6 +203,7 @@ export function createClientPlugin(React, bundledCss, version) {
             try { overviewCard.dispose() } catch { /* ignore */ }
             try { studio.dispose() } catch { /* ignore */ }
             try { contextAnnotations.dispose() } catch { /* ignore */ }
+            try { turnRail.dispose() } catch { /* ignore */ }
             try { turnOutline.dispose() } catch { /* ignore */ }
             try { reading.dispose() } catch { /* ignore */ }
             try { conflictGuard.dispose() } catch { /* ignore */ }
@@ -205,13 +216,17 @@ export function createClientPlugin(React, bundledCss, version) {
             try { sideStage.dispose() } catch { /* ignore */ }
             try { codexFlow.dispose() } catch { /* ignore */ }
             try { sidePanelVtabs.dispose() } catch { /* ignore */ }
+            try { promptEnhancer.dispose() } catch { /* ignore */ }
             try { promptHints.dispose() } catch { /* ignore */ }
             try { workbench.dispose() } catch { /* ignore */ }
             try { mascots.dispose() } catch { /* ignore */ }
+            try { sidebarMotion.dispose() } catch { /* ignore */ }
             try { motion.dispose() } catch { /* ignore */ }
             try { smoothCaret.dispose() } catch { /* ignore */ }
             try { prismRim.dispose() } catch { /* ignore */ }
             try { ripple.dispose() } catch { /* ignore */ }
+            try { markdownStGuard.dispose() } catch { /* ignore */ }
+            try { convAura.dispose() } catch { /* ignore */ }
             try { convReorder.dispose() } catch { /* ignore */ }
             try { visualAccents.dispose() } catch { /* ignore */ }
             try { homePlaque.dispose() } catch { /* ignore */ }
@@ -242,7 +257,7 @@ export function createClientPlugin(React, bundledCss, version) {
 
           try {
             if (typeof window !== 'undefined') {
-              window.__dshObsidianPrismOwner = { token: ownerToken, version, active: true, dispose }
+              window.__dshObsidianPrismOwner = { token: ownerToken, version, buildHash, active: true, dispose }
             }
           } catch { /* ignore */ }
 

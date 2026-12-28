@@ -8,6 +8,8 @@
  * Pure DOM creation (zero raw HTML injection), zero `:has()`, lossless teardown.
  */
 
+import { createStrictInputFocusGuard } from './strict-input-focus.js'
+
 const UX_CUSTOM_CSS_KEY = 'dsh.obsidianPrism.customCss.v1'
 const UX_CUSTOM_STYLE_ID = 'dsh-prism-custom-css'
 const UX_RETICLE_ID = 'dsh-prism-mid-scroll-reticle'
@@ -332,61 +334,17 @@ export function createUxEnhancementsController(store) {
   document.addEventListener('mousedown', onMidDown, true)
 
   // =========================================================================
-  // 3. Strict Input Focus Anti-Steal Guard
+  // 3. Strict Input Focus Anti-Steal Guard (full upstream prototype-level port)
   // =========================================================================
-  let focusAuthUntil = 0
-  let postSendBlockUntil = 0
-
-  const onFocusPointerDown = (ev) => {
+  const strictFocusGuard = createStrictInputFocusGuard({
+    doc: document,
+    win: typeof window !== 'undefined' ? window : globalThis,
+    enabled: Boolean(store.get().enabled && store.get().strictInputFocus),
+  })
+  const syncStrictFocus = () => {
     const cfg = store.get()
-    if (!cfg.enabled || !cfg.strictInputFocus) return
-    const now = nowMs()
-    const t = ev.target
-    if (uxIsComposerInput(t) || (typeof t?.closest === 'function' && t.closest('[data-composer-input], [data-composer-card] [contenteditable="true"], [data-composer-card] textarea, [class*="_seat"] [contenteditable="true"]'))) {
-      focusAuthUntil = now + 900
-      postSendBlockUntil = 0
-      return
-    }
-    const btn = typeof t?.closest === 'function' ? t.closest('button') : null
-    if (btn && (btn.type === 'submit' || /\b(?:send|submit)\b|发送/i.test(String(btn.getAttribute('aria-label') || '')))) {
-      focusAuthUntil = 0
-      postSendBlockUntil = now + 1200
-    } else {
-      focusAuthUntil = 0
-    }
+    strictFocusGuard.setEnabled(Boolean(cfg.enabled && cfg.strictInputFocus))
   }
-
-  const onFocusKeyDown = (ev) => {
-    const cfg = store.get()
-    if (!cfg.enabled || !cfg.strictInputFocus) return
-    const now = nowMs()
-    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ['l', 'k', 'i', '/'].includes(String(ev.key || '').toLowerCase())) {
-      focusAuthUntil = now + 600
-      postSendBlockUntil = 0
-    } else if (ev.key === 'Tab') {
-      focusAuthUntil = now + 350
-    } else if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229 && uxIsComposerInput(ev.target)) {
-      focusAuthUntil = 0
-      postSendBlockUntil = now + 1200
-    }
-  }
-
-  const onFocusIn = (ev) => {
-    const cfg = store.get()
-    if (!cfg.enabled || !cfg.strictInputFocus) return
-    const target = ev.target
-    if (!uxIsComposerInput(target)) return
-    const now = nowMs()
-    if (now <= postSendBlockUntil || now > focusAuthUntil) {
-      try {
-        if (typeof target.blur === 'function') target.blur()
-      } catch { /* ignore */ }
-    }
-  }
-
-  document.addEventListener('pointerdown', onFocusPointerDown, true)
-  document.addEventListener('keydown', onFocusKeyDown, true)
-  document.addEventListener('focusin', onFocusIn, true)
 
   // =========================================================================
   // 4. Laptop Low-Battery Transient Power Saver
@@ -446,25 +404,26 @@ export function createUxEnhancementsController(store) {
   const unsubStore = store.subscribe(() => {
     syncCustomCss()
     syncBatteryState()
+    syncStrictFocus()
     const cfg = store.get()
     if (!cfg.enabled || !cfg.middleAutoscroll) stopAutoscroll()
   })
 
   syncCustomCss()
   syncBatteryState()
+  syncStrictFocus()
 
   return {
     getCustomCss: () => customCss,
     setCustomCss,
     clearCustomCss,
     isBatterySaving: () => batterySaving,
+    getStrictFocusStats: () => strictFocusGuard.getStats(),
     dispose() {
       disposed = true
       stopAutoscroll()
       document.removeEventListener('mousedown', onMidDown, true)
-      document.removeEventListener('pointerdown', onFocusPointerDown, true)
-      document.removeEventListener('keydown', onFocusKeyDown, true)
-      document.removeEventListener('focusin', onFocusIn, true)
+      strictFocusGuard.destroy()
       if (batteryMgr && typeof batteryMgr.removeEventListener === 'function') {
         batteryMgr.removeEventListener('chargingchange', onBatteryChange)
         batteryMgr.removeEventListener('levelchange', onBatteryChange)

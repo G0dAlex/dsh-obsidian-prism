@@ -293,6 +293,19 @@ export function isEditSummaryLabel(label) {
   return /^(?:已编辑\s*\d+\s*个文件|\d+\s*个文件已修改|edited\s+\d+\s+files?|\d+\s+files?\s+changed)$/i.test(label.trim())
 }
 
+const OV_CODE_EXT_RE = /\.(?:html?|jsx?|mjs|cjs|tsx?|css|scss|less|json|ya?ml|toml|py|rb|go|rs|java|c|cpp|h|hpp|sh|ps1|sql|xml|svg)$/i
+
+export function pickArtifactIconKey(art) {
+  const probe = `${String(art?.path || '')} ${String(art?.label || '')}`.trim()
+  if (OV_CODE_EXT_RE.test(String(art?.path || '').trim()) || OV_CODE_EXT_RE.test(String(art?.label || '').trim())) {
+    return 'artifactCode'
+  }
+  if (/\b(?:gallery|preview|playground|demo|sandbox|widget|canvas|component|script)\b/i.test(probe)) {
+    return 'artifactCode'
+  }
+  return 'artifactDoc'
+}
+
 function ovCreateSvgIcon(paths, className = 'op-ov-ico', size = 14) {
   const mk = (tag) => (typeof document.createElementNS === 'function'
     ? document.createElementNS(OV_SVG_NS, tag)
@@ -320,9 +333,26 @@ const OV_ICONS = Object.freeze({
   review: ['M9.5 2H4a1.2 1.2 0 0 0-1.2 1.2v9.6A1.2 1.2 0 0 0 4 14h8a1.2 1.2 0 0 0 1.2-1.2V5.7L9.5 2z', 'M9.5 2v3.7h3.7', 'M5.5 9.4l1.6 1.6 3.4-3.4'],
   files: ['M4 2.2h5.2L12.8 5.8V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3.2a1 1 0 0 1 1-1z', 'M9.2 2.2v3.6h3.6', 'M5.5 8.5h5', 'M5.5 11h3.4'],
   terminal: ['M2.2 3.2h11.6a1 1 0 0 1 1 1v7.6a1 1 0 0 1-1 1H2.2a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1z', 'M4.8 6.4L7 8.4l-2.2 2', 'M8.5 10.4h2.8'],
-  browser: ['M2.2 3.2h11.6a1 1 0 0 1 1 1v7.6a1 1 0 0 1-1 1H2.2a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1z', 'M1.2 6h13.6', 'M4 4.6h.01', 'M6.2 4.6h.01'],
+  browser: [
+    'M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8z',
+    'M1.8 8h12.4',
+    'M8 1.8c1.9 1.7 2.8 3.8 2.8 6.2S9.9 12.5 8 14.2C6.1 12.5 5.2 10.4 5.2 8S6.1 3.5 8 1.8z',
+  ],
   plugins: ['M6.3 2.5a1.5 1.5 0 0 1 3 0v1.1h2.4a1 1 0 0 1 1 1v2.4h1.1a1.5 1.5 0 0 1 0 3h-1.1v2.4a1 1 0 0 1-1 1H4.3a1 1 0 0 1-1-1V4.6a1 1 0 0 1 1-1h2V2.5z'],
   artifact: ['M5.4 5.2L2.6 8l2.8 2.8', 'M10.6 5.2L13.4 8l-2.8 2.8', 'M8.8 3.6L7.2 12.4'],
+  artifactCode: ['M5.4 5.2L2.6 8l2.8 2.8', 'M10.6 5.2L13.4 8l-2.8 2.8', 'M8.8 3.6L7.2 12.4'],
+  artifactDoc: [
+    'M4 2.2h5.2L12.8 5.8V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3.2a1 1 0 0 1 1-1z',
+    'M9.2 2.2v3.6h3.6',
+    'M5.4 8.4h5.2',
+    'M5.4 11h3.6',
+  ],
+  moreVertical: [
+    'M8 3.1a.65.65 0 1 0 0 1.3.65.65 0 0 0 0-1.3z',
+    'M8 7.35a.65.65 0 1 0 0 1.3.65.65 0 0 0 0-1.3z',
+    'M8 11.6a.65.65 0 1 0 0 1.3.65.65 0 0 0 0-1.3z',
+  ],
+  check: ['M3.4 8.2l3 3 6.2-6.4'],
   taskFailed: ['M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8z', 'M5.8 5.8l4.4 4.4', 'M10.2 5.8l-4.4 4.4'],
   taskDone: ['M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8z', 'M5.4 8.2l1.8 1.8 3.6-3.8'],
   chevronDown: ['M4.2 6.2L8 10l3.8-3.8'],
@@ -356,9 +386,12 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   let disposed = false
   let collapsed = false
   let userPinnedOpen = false
-  let subExpanded = true
-  let taskExpanded = true
+  let subExpanded = false
+  let taskExpanded = false
   let artExpanded = true
+  let subUserToggled = false
+  let taskUserToggled = false
+  let menuOpen = false
   let watchedSessionId = null
   let lastSessionId = null
   let lastOverviewMode = null
@@ -372,6 +405,25 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   let hasAnimatedEntry = false
   let lastRenderSig = ''
   let shownNodes = []
+  const secAnimTimers = new Set()
+  const OV_HIDDEN_STORAGE_KEY = 'dsh.obsidianPrism.ovHidden.v1'
+  const readHiddenSections = () => {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(OV_HIDDEN_STORAGE_KEY) : null
+      const parsed = raw ? JSON.parse(raw) : null
+      return new Set(Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [])
+    } catch {
+      return new Set()
+    }
+  }
+  const hiddenSections = readHiddenSections()
+  const saveHiddenSections = () => {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(OV_HIDDEN_STORAGE_KEY, JSON.stringify([...hiddenSections]))
+      }
+    } catch { /* ignore */ }
+  }
   const headerListeners = new Set()
   let headerSnap = { showButton: false, open: false, running: false, totalCount: 0, label: 'Overview' }
 
@@ -422,12 +474,106 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   headRight.className = 'op-ov-head-right'
   const pillCount = document.createElement('span')
   pillCount.className = 'op-ov-pill-count'
-  const headChev = ovCreateSvgIcon(OV_ICONS.panelRightClose, 'op-ov-chevron')
+  const menuBtn = document.createElement('span')
+  menuBtn.className = 'op-ov-menu-btn'
+  menuBtn.setAttribute('role', 'button')
+  menuBtn.setAttribute('tabindex', '0')
+  menuBtn.setAttribute('aria-haspopup', 'menu')
+  menuBtn.setAttribute('aria-expanded', 'false')
+  menuBtn.setAttribute('data-testid', 'overview-panel-customize-trigger')
+  menuBtn.appendChild(ovCreateSvgIcon(OV_ICONS.moreVertical, 'op-ov-menu-ico', 14))
   headRight.appendChild(pillCount)
-  headRight.appendChild(headChev)
+  headRight.appendChild(menuBtn)
   headBtn.appendChild(titleWrap)
   headBtn.appendChild(headRight)
   inner.appendChild(headBtn)
+
+  const menuEl = document.createElement('div')
+  menuEl.className = 'op-ov-menu'
+  menuEl.setAttribute('role', 'menu')
+  menuEl.hidden = true
+  inner.appendChild(menuEl)
+
+  const closeCustomizeMenu = () => {
+    menuOpen = false
+    menuEl.hidden = true
+    menuBtn.setAttribute('aria-expanded', 'false')
+  }
+
+  const renderCustomizeMenu = () => {
+    const { t } = createTranslator(store.get().language)
+    while (menuEl.firstChild) menuEl.removeChild(menuEl.firstChild)
+    const entries = [
+      ['review', t('ovReview')],
+      ['files', t('ovFiles')],
+      ['terminal', t('ovTerminal')],
+      ['browser', t('ovBrowser')],
+      ['plugins', t('ovPlugins')],
+      ['subagents', t('ovSubagents')],
+      ['tasks', t('ovTasks')],
+      ['artifacts', t('ovArtifacts')],
+    ]
+    for (const [id, label] of entries) {
+      const checked = !hiddenSections.has(id)
+      const item = document.createElement('button')
+      item.type = 'button'
+      item.className = 'op-ov-menu-item'
+      item.setAttribute('role', 'menuitemcheckbox')
+      item.setAttribute('aria-checked', checked ? 'true' : 'false')
+      const chk = document.createElement('span')
+      chk.className = 'op-ov-menu-check'
+      if (checked) chk.appendChild(ovCreateSvgIcon(OV_ICONS.check, 'op-ov-menu-check-ico', 12))
+      const txt = document.createElement('span')
+      txt.textContent = label
+      item.append(chk, txt)
+      item.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        if (hiddenSections.has(id)) hiddenSections.delete(id)
+        else hiddenSections.add(id)
+        saveHiddenSections()
+        lastRenderSig = ''
+        renderCustomizeMenu()
+        render()
+      })
+      menuEl.appendChild(item)
+    }
+    const sep = document.createElement('div')
+    sep.className = 'op-ov-menu-sep'
+    menuEl.appendChild(sep)
+    const collapseItem = document.createElement('button')
+    collapseItem.type = 'button'
+    collapseItem.className = 'op-ov-menu-item'
+    collapseItem.setAttribute('role', 'menuitem')
+    const sp = document.createElement('span')
+    sp.className = 'op-ov-menu-check'
+    const ctxt = document.createElement('span')
+    ctxt.textContent = t('ovCollapseCard')
+    collapseItem.append(sp, ctxt)
+    collapseItem.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      closeCustomizeMenu()
+      if (!collapsed) toggleCollapsed()
+    })
+    menuEl.appendChild(collapseItem)
+  }
+
+  const toggleCustomizeMenu = (ev) => {
+    if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
+    if (ev && typeof ev.preventDefault === 'function') ev.preventDefault()
+    if (menuOpen) {
+      closeCustomizeMenu()
+    } else {
+      menuOpen = true
+      renderCustomizeMenu()
+      menuEl.hidden = false
+      menuBtn.setAttribute('aria-expanded', 'true')
+    }
+  }
+  menuBtn.addEventListener('click', toggleCustomizeMenu)
+  menuBtn.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') toggleCustomizeMenu(ev)
+    else if (ev.key === 'Escape' && menuOpen) { ev.stopPropagation(); closeCustomizeMenu() }
+  })
 
   const body = document.createElement('div')
   body.className = 'op-ov-body'
@@ -545,24 +691,67 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     })
     wrap.appendChild(btn)
     wrap.appendChild(list)
-    return { wrap, btn, lbl, count, list }
+    return { wrap, btn, lbl, count, list, animTimer: 0 }
+  }
+
+  // Upstream `host-workbench-enhancer.js` L1445-1484 smooth unfold/fold choreography
+  const setAccordionState = (sec, expanded, animate = true) => {
+    if (sec.animTimer) {
+      clearTimeout(sec.animTimer)
+      secAnimTimers.delete(sec.animTimer)
+      sec.animTimer = 0
+    }
+    sec.btn.setAttribute('aria-expanded', expanded ? 'true' : 'false')
+    const canAnim = animate && store.get().motionLevel !== 'off'
+    if (expanded) {
+      sec.list.hidden = false
+      if (canAnim) {
+        sec.list.setAttribute('data-op-ov-sec-anim', 'open')
+        const tid = setTimeout(() => {
+          secAnimTimers.delete(tid)
+          sec.animTimer = 0
+          if (!disposed) sec.list.removeAttribute('data-op-ov-sec-anim')
+        }, 165)
+        sec.animTimer = tid
+        secAnimTimers.add(tid)
+      } else {
+        sec.list.removeAttribute('data-op-ov-sec-anim')
+      }
+      return
+    }
+    if (canAnim && !sec.list.hidden) {
+      sec.list.setAttribute('data-op-ov-sec-anim', 'closing')
+      const tid = setTimeout(() => {
+        secAnimTimers.delete(tid)
+        sec.animTimer = 0
+        if (!disposed) {
+          sec.list.removeAttribute('data-op-ov-sec-anim')
+          sec.list.hidden = true
+        }
+      }, 130)
+      sec.animTimer = tid
+      secAnimTimers.add(tid)
+    } else {
+      sec.list.removeAttribute('data-op-ov-sec-anim')
+      sec.list.hidden = true
+    }
   }
 
   const divSubagents = mkDivider()
   body.appendChild(divSubagents)
   const secSubagents = mkAccordion(subExpanded, () => {
+    subUserToggled = true
     subExpanded = !subExpanded
-    secSubagents.btn.setAttribute('aria-expanded', subExpanded ? 'true' : 'false')
-    secSubagents.list.hidden = !subExpanded
+    setAccordionState(secSubagents, subExpanded, true)
   })
   body.appendChild(secSubagents.wrap)
 
   const divTasks = mkDivider()
   body.appendChild(divTasks)
   const secTasks = mkAccordion(taskExpanded, () => {
+    taskUserToggled = true
     taskExpanded = !taskExpanded
-    secTasks.btn.setAttribute('aria-expanded', taskExpanded ? 'true' : 'false')
-    secTasks.list.hidden = !taskExpanded
+    setAccordionState(secTasks, taskExpanded, true)
   })
   body.appendChild(secTasks.wrap)
 
@@ -570,8 +759,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   body.appendChild(divArtifacts)
   const secArtifacts = mkAccordion(artExpanded, () => {
     artExpanded = !artExpanded
-    secArtifacts.btn.setAttribute('aria-expanded', artExpanded ? 'true' : 'false')
-    secArtifacts.list.hidden = !artExpanded
+    setAccordionState(secArtifacts, artExpanded, true)
   })
   body.appendChild(secArtifacts.wrap)
 
@@ -1055,9 +1243,27 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       lastSessionId = activeSessionId
       lastOverviewMode = cfg.overviewCardMode
       userPinnedOpen = false
+      subUserToggled = false
+      taskUserToggled = false
+      subExpanded = false
+      taskExpanded = false
+      artExpanded = true
+      setAccordionState(secSubagents, false, false)
+      setAccordionState(secTasks, false, false)
+      setAccordionState(secArtifacts, true, false)
+      closeCustomizeMenu()
       collapsed = shouldStartOverviewCollapsed(cfg.overviewCardMode)
       card.setAttribute('data-collapsed', collapsed ? '1' : '0')
       headBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
+    }
+
+    if (subData.runningCount > 0 && !subUserToggled && !subExpanded) {
+      subExpanded = true
+      setAccordionState(secSubagents, true, false)
+    }
+    if (jobData.runningCount > 0 && !taskUserToggled && !taskExpanded) {
+      taskExpanded = true
+      setAccordionState(secTasks, true, false)
     }
 
     // Keep plain chats quiet (collapsed until opened from header toggle), without requiring Session Outline.
@@ -1182,6 +1388,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
 
     // Labels (matches Antigravity Overview card: Review / Files / Terminal / Browser / Plugins)
     titleSpan.textContent = t('ovTitle')
+    menuBtn.setAttribute('aria-label', t('ovCustomize'))
+    menuBtn.title = t('ovCustomize')
     pillCount.textContent = String(totalCount)
     pillCount.setAttribute('data-nonzero', totalCount > 0 ? '1' : '0')
     rowReview.lbl.textContent = t('ovReview')
@@ -1190,21 +1398,28 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     rowBrowser.lbl.textContent = t('ovBrowser')
     rowPlugins.lbl.textContent = t('ovPlugins')
     rowOutline.lbl.textContent = t('turnOutline')
+    rowReview.btn.hidden = hiddenSections.has('review')
+    rowFiles.btn.hidden = hiddenSections.has('files')
+    rowTerminal.btn.hidden = hiddenSections.has('terminal')
+    rowBrowser.btn.hidden = hiddenSections.has('browser')
+    rowPlugins.btn.hidden = hiddenSections.has('plugins')
     rowOutline.btn.hidden = true
+    const anyQuickVisible = !rowReview.btn.hidden || !rowFiles.btn.hidden || !rowTerminal.btn.hidden || !rowBrowser.btn.hidden || !rowPlugins.btn.hidden
+    actionsGroup.hidden = !anyQuickVisible
 
     secSubagents.lbl.textContent = t('ovSubagents')
     secSubagents.count.textContent = String(subagentCount)
     secSubagents.btn.setAttribute('data-sec-running', subData.runningCount > 0 ? '1' : '0')
-    divSubagents.hidden = secSubagents.wrap.hidden = subagentCount === 0
+    divSubagents.hidden = secSubagents.wrap.hidden = subagentCount === 0 || hiddenSections.has('subagents')
 
     secTasks.lbl.textContent = t('ovTasks')
     secTasks.count.textContent = String(taskCount)
     secTasks.btn.setAttribute('data-sec-running', jobData.runningCount > 0 ? '1' : '0')
-    divTasks.hidden = secTasks.wrap.hidden = taskCount === 0
+    divTasks.hidden = secTasks.wrap.hidden = taskCount === 0 || hiddenSections.has('tasks')
 
     secArtifacts.lbl.textContent = t('ovArtifacts')
     secArtifacts.count.textContent = String(artifactCount)
-    divArtifacts.hidden = secArtifacts.wrap.hidden = artifactCount === 0
+    divArtifacts.hidden = secArtifacts.wrap.hidden = artifactCount === 0 || hiddenSections.has('artifacts')
 
     // Render subagent rows
     clearChildren(secSubagents.list)
@@ -1299,7 +1514,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
         rowBtn.type = 'button'
         rowBtn.className = 'op-ov-item'
         rowBtn.title = art.path || art.label
-        const ico = ovCreateSvgIcon(OV_ICONS.artifact)
+        const ico = ovCreateSvgIcon(OV_ICONS[pickArtifactIconKey(art)])
         const txt = document.createElement('span')
         txt.className = 'op-ov-item-text'
         txt.textContent = art.label
@@ -1353,8 +1568,19 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     render()
   }
   const onVis = () => render()
+  const onDocPointerDown = (ev) => {
+    if (!menuOpen) return
+    const target = ev?.target
+    if (target && (menuEl.contains?.(target) || menuBtn.contains?.(target))) return
+    closeCustomizeMenu()
+  }
+  const onDocKeyDown = (ev) => {
+    if (menuOpen && ev?.key === 'Escape') closeCustomizeMenu()
+  }
   window.addEventListener('resize', onResize, { passive: true })
   document.addEventListener('visibilitychange', onVis)
+  document.addEventListener('pointerdown', onDocPointerDown, true)
+  document.addEventListener('keydown', onDocKeyDown)
 
   render()
 
@@ -1364,6 +1590,9 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     getHeaderState: () => headerSnap,
     dispose() {
       disposed = true
+      closeCustomizeMenu()
+      for (const tid of secAnimTimers) clearTimeout(tid)
+      secAnimTimers.clear()
       if (typeof picker.dispose === 'function') picker.dispose()
       else picker.close()
       if (pollTimer) clearInterval(pollTimer)
@@ -1394,6 +1623,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       }
       window.removeEventListener('resize', onResize)
       document.removeEventListener('visibilitychange', onVis)
+      document.removeEventListener('pointerdown', onDocPointerDown, true)
+      document.removeEventListener('keydown', onDocKeyDown)
       card.removeEventListener('pointermove', onPointerMove)
       card.removeEventListener('pointerleave', onPointerLeave)
       for (const u of unsubs) {

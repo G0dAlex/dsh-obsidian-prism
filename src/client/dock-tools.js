@@ -4,8 +4,8 @@ import { createTranslator } from '../shared/i18n.js'
 const DOCK_INDEX = {
   appearance: 'lblPalette lblLightPreset lblAccentTone lblThemeGallery lblBorealisGallery lblNativeSkin lblPermissionIconTone lblGlassSurfaces lblBubbleStyle lblCornerStyle lblChatFont lblCodeFont lblCodeLigatures lblCjkReading lblLanguage',
   wallpaper: 'secWallpaper lblWallpaperEnabled lblWallpaperBuiltin lblWallpaperHomePlaque lblWallpaperMica lblWallpaperOpacity lblWallpaperBlur lblWallpaperScrim lblWallpaperConvOverlay',
-  motion: 'lblMotionLevel lblAnimatedIcons lblStreamFade lblRippleMode lblPrismRim lblSmoothCaret lblSpringMotion lblBatterySaver',
-  workbench: 'lblUnifiedModelPicker lblHomeDashboardMode lblOverviewCardMode lblOverviewLayoutPush lblOverlayScrollbar lblAgHeader lblConvReorder lblContextTools lblInlineDiff lblOmniPreview lblSideStage lblCodexFlow lblSidePanelVtabs lblPromptHints turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus',
+  motion: 'lblMotionLevel lblAnimatedIcons lblStreamFade lblConvAura lblRippleMode lblPrismRim lblSmoothCaret lblSpringMotion lblBatterySaver',
+  workbench: 'lblUnifiedModelPicker lblHomeDashboardMode lblOverviewCardMode lblOverviewLayoutPush lblOverlayScrollbar lblAgHeader lblNavRail lblConvReorder lblContextTools lblInlineDiff lblOmniPreview lblSideStage lblCodexFlow lblSidePanelVtabs lblPromptEnhancer lblPromptHints turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus lblSingleTildeGuard',
   companions: 'lblVialEnabled lblCapsuleSkin lblVialCeiling lblMascot',
   system: 'dockPlace lblConflictMode lblCustomCss shortcutPanelLabel shortcutToggleLabel secConfig secAbout',
 }
@@ -19,6 +19,9 @@ const DOCK_TERMS = {
   lblPermissionIconTone: '权限 双色 图标 盾牌 闪电 permission duotone shield bolt',
   lblAnimatedIcons: '动态图标 微动效 悬停 齿轮 复制 animated icons hover spring',
   lblConvReorder: '会话 拖拽 排序 侧栏 置顶 reorder drag sidebar conversation',
+  lblNavRail: '左侧 导航 胶囊 点阵 提问大纲 收起步骤 turn rail minimap outline dots',
+  lblConvAura: '氛围 光晕 底部 流光 体积光 aura horizon glow ambient semantic',
+  lblSingleTildeGuard: '波浪线 删除线 markdown tilde del strikethrough gfm guard',
   lblWallpaperBuiltin: '内置 程序化 壁纸 黑曜焦散 晴昼百叶 液态云母 procedural world caustics blinds mica',
   lblWallpaperHomePlaque: '画廊 铭牌 首页 透视 gallery plaque hero peek',
   lblInlineDiff: '非 git 行内 diff 代码高亮 差异 non-git inline diff syntax',
@@ -27,6 +30,7 @@ const DOCK_TERMS = {
   lblCodexFlow: 'codexflow 步骤 轨道 聚合 画廊 flow rail gallery',
   lblSidePanelVtabs: '右栏 纵向 垂直 标签 vtabs vertical tabs sash',
   lblPromptHints: '提示 结构 模板 清单 prompt hints checklist scaffold',
+  lblPromptEnhancer: '折耳 润色 一键 优化 撤回 prompt enhancer ear sparkle polish debug architecture',
   shortcutPanelLabel: '改键 热键 快捷键 按键 面板 rebind keybind hotkey shortcut panel',
   shortcutToggleLabel: '改键 主题切换 rebind hotkey shortcut theme',
   lblContextGuardThreshold: '阈值 75 85 90 压缩 compact threshold',

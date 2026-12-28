@@ -4,6 +4,7 @@
  * Compiles modular `src/` files + CSS stylesheets into root `index.js` and `client.js`
  * conforming to DeepSeek Harness `window.__ModuleLoader__.load(...)`.
  */
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -43,6 +44,8 @@ function buildClient() {
     'src/client/styles/model-picker.css',
     'src/client/styles/visual-accents.css',
     'src/client/styles/conv-reorder.css',
+    'src/client/styles/turn-rail.css',
+    'src/client/styles/prompt-enhancer.css',
     'src/client/styles/overview-card.css',
     'src/client/styles/home-dashboard.css',
     'src/client/styles/telemetry.css',
@@ -56,7 +59,10 @@ function buildClient() {
     'src/shared/i18n.js',
     'src/client/state.js',
     'src/client/features/motion-engine.js',
+    'src/client/features/sidebar-motion.js',
+    'src/client/features/conv-aura.js',
     'src/client/features/matrix-ripple.js',
+    'src/client/features/markdown-st-guard.js',
     'src/client/features/prism-rim.js',
     'src/client/features/smooth-caret.js',
     'src/client/features/wallpaper-procedural.js',
@@ -78,6 +84,7 @@ function buildClient() {
     'src/client/features/codex-flow.js',
     'src/client/features/theme-gallery.js',
     'src/client/features/side-panel-vtabs.js',
+    'src/client/features/prompt-enhancer.js',
     'src/client/features/prompt-hints.js',
     'src/client/features/overview-card.js',
     'src/client/features/overlay-scrollbar.js',
@@ -86,10 +93,12 @@ function buildClient() {
     'src/client/features/home-dashboard.js',
     'src/client/features/composer-target.js',
     'src/client/features/session-guards.js',
+    'src/client/features/strict-input-focus.js',
     'src/client/features/ux-enhancements.js',
     'src/client/features/conflict-guard.js',
     'src/client/features/context-annotations.js',
     'src/client/features/turn-outline.js',
+    'src/client/features/turn-rail.js',
     'src/client/features/reading-nav.js',
     'src/client/dock-tools.js',
     'src/client/studio-panel.js',
@@ -101,6 +110,8 @@ function buildClient() {
   const stitchedModules = jsFiles
     .map((f) => `    // === ${f} ===\n${stripEsmDirectives(readUtf8(f))}`)
     .join('\n\n')
+
+  const buildHash = crypto.createHash('sha256').update(combinedCss).update('\0').update(stitchedModules).digest('hex').slice(0, 12)
 
   const output = `/**
  * ${pkg.name} v${pkg.version} — Built Browser Entry (do not edit directly; run \`npm run build\`)
@@ -115,6 +126,7 @@ window.__ModuleLoader__.load({
 
     const MODULE_ID = ${JSON.stringify(pkg.name)}
     const VERSION = ${JSON.stringify(pkg.version)}
+    const BUILD_HASH = ${JSON.stringify(buildHash)}
 
     let React = null
     try {

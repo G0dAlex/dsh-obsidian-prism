@@ -16,9 +16,57 @@ import { findPrismComposer, prismComposerHasCaret } from './composer-target.js'
 import { contextReminderPercent, extractSessionMetrics, insertCompactIntoComposer } from './session-telemetry.js'
 
 const SG_DRAFTS_KEY = 'dsh.obsidianPrism.drafts.v1'
+const SG_NATIVE_CONV_PREFIX = 'dsh.conversation.'
 const SG_GUARD_ID = 'dsh-prism-context-guard'
 const SG_MAX_SESSIONS = 32
 const SG_MAX_DRAFT_CHARS = 32768
+const SG_SUBMIT_PROBE_DELAYS = Object.freeze([150, 400, 800, 1500, 3000])
+
+/**
+ * Inspect DSH 0.3/0.4's authoritative persisted conversation record
+ * (`dsh.conversation.<sessionId>`). Returns `{ present: false, empty: false, text: '' }`
+ * on hosts that do not maintain this key (e.g. DSH 0.2.x or isolated unit fixtures),
+ * preserving fallback draft recovery there.
+ */
+export function readNativeDshDraftState(storage, sessionId) {
+  const key = String(sessionId || '').trim()
+  if (!key || !storage || typeof storage.getItem !== 'function') {
+    return { present: false, empty: false, text: '' }
+  }
+  try {
+    const raw = storage.getItem(`${SG_NATIVE_CONV_PREFIX}${key}`)
+    if (raw === null || raw === undefined) return { present: false, empty: false, text: '' }
+    const stored = JSON.parse(raw)
+    if (!stored || typeof stored !== 'object' || !Object.prototype.hasOwnProperty.call(stored, 'draft')) {
+      return { present: false, empty: false, text: '' }
+    }
+    const rawDraft = stored.draft
+    let text = ''
+    if (typeof rawDraft === 'string') text = rawDraft
+    else if (rawDraft && typeof rawDraft === 'object' && typeof rawDraft.text === 'string') text = rawDraft.text
+    return { present: true, empty: text.trim().length === 0, text }
+  } catch {
+    return { present: false, empty: false, text: '' }
+  }
+}
+
+export function pruneClearedNativeDrafts(storage) {
+  if (!storage || typeof storage.getItem !== 'function') return 0
+  const map = sgReadDraftStore(storage)
+  const keys = Object.keys(map)
+  if (keys.length === 0) return 0
+  let removed = 0
+  for (let i = 0; i < keys.length; i += 1) {
+    const sid = keys[i]
+    const native = readNativeDshDraftState(storage, sid)
+    if (native.present && native.empty) {
+      delete map[sid]
+      removed += 1
+    }
+  }
+  if (removed > 0) sgWriteDraftStore(storage, map)
+  return removed
+}
 
 function sgReadDraftStore(storage) {
   try {
@@ -160,6 +208,7 @@ export function createSessionGuardsController(store, ctx) {
   let saveTimer = null
   let pendingDraft = null
   let submitTimer = null
+  let submitWatchSid = null
   let restoreTimer = null
   let pollTimer = null
   let lastSessionId = null
@@ -365,19 +414,34 @@ export function createSessionGuardsController(store, ctx) {
     const cfg = store.get()
     if (!cfg.enabled || !cfg.composerDrafts || !sid || !storage) return
     if (restoredForSession.has(sid)) return
+    // Issue #8: DSH 0.4 persists `dsh.conversation.<sid>` synchronously on Host accept.
+    // If DSH's own persisted draft is explicitly empty, treat the prompt as sent/cleared
+    // and purge any stale plugin backup instead of resurrecting it into the composer.
+    const nativeNow = readNativeDshDraftState(storage, sid)
+    if (nativeNow.present && nativeNow.empty) {
+      clearComposerDraft(storage, sid)
+      restoredForSession.add(sid)
+      return
+    }
     const saved = loadComposerDraft(storage, sid)
     if (!saved.trim()) {
       restoredForSession.add(sid)
       return
     }
     if (restoreTimer) clearTimeout(restoreTimer)
-    // Yield 280ms so DSH 0.3.0's native `draft.ts` Lexical restoration settles first;
-    // only restore if the composer is still empty afterwards, without stealing focus from modals/inputs.
+    // Yield 280ms so DSH 0.3/0.4's native `draft.ts` Lexical restoration settles first;
+    // only restore if the composer is still empty AND DSH native draft is not explicitly empty.
     restoreTimer = setTimeout(() => {
       restoreTimer = null
       const current = store.get()
       if (disposed || !current.enabled || !current.composerDrafts ||
           readActiveSessionId() !== sid || restoredForSession.has(sid)) return
+      const nativeLater = readNativeDshDraftState(storage, sid)
+      if (nativeLater.present && nativeLater.empty) {
+        clearComposerDraft(storage, sid)
+        restoredForSession.add(sid)
+        return
+      }
       const editor = findPrismComposer(document, sid)
       if (!editor) return
       restoredForSession.add(sid)
@@ -393,18 +457,39 @@ export function createSessionGuardsController(store, ctx) {
     }, 280)
   }
 
+  const cancelSubmitWatch = (onlySid = null) => {
+    if (onlySid && submitWatchSid !== onlySid) return
+    clearTimeout(submitTimer)
+    submitTimer = null
+    submitWatchSid = null
+  }
+
   const flushDraft = () => {
     clearTimeout(saveTimer)
     saveTimer = null
     const draft = pendingDraft
     pendingDraft = null
     if (!draft) return
+    // Issue #8: never write stale debounced text back after DSH Host accepted & cleared the draft.
+    const native = readNativeDshDraftState(storage, draft.sid)
+    if (native.present && native.empty) {
+      clearComposerDraft(storage, draft.sid)
+      return
+    }
+    if (draft.sid === readActiveSessionId()) {
+      const liveEd = findPrismComposer(document, draft.sid)
+      if (liveEd && !sgReadEditorText(liveEd).trim()) {
+        clearComposerDraft(storage, draft.sid)
+        return
+      }
+    }
     if (draft.text.trim()) saveComposerDraft(storage, draft.sid, draft.text)
     else clearComposerDraft(storage, draft.sid)
   }
 
   const scheduleDraftSave = (editor, sid) => {
     if (disposed || !storage || !sid) return
+    cancelSubmitWatch(sid)
     if (pendingDraft && pendingDraft.sid !== sid) flushDraft()
     clearTimeout(saveTimer)
     // Never read the next session's editor from a previous session's timer.
@@ -415,18 +500,51 @@ export function createSessionGuardsController(store, ctx) {
 
   const confirmSubmit = (editor, sid) => {
     if (!sid || !editor) return
-    clearTimeout(submitTimer)
+    // Cancel any debounced save from pre-submit keystrokes so it cannot resurrect after send.
+    if (pendingDraft?.sid === sid) {
+      pendingDraft = null
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    cancelSubmitWatch()
+    submitWatchSid = sid
+    // Issue #8: DSH 0.4 waits for Host acceptance (typically 400-1000ms) before clearing
+    // the composer & `dsh.conversation.<sid>`. Probe across bounded steps up to 3s, checking
+    // both DSH native persisted draft (even if user switched sessions!) and live editor DOM.
+    const probe = (stepIdx) => {
+      if (disposed || submitWatchSid !== sid || !store.get().composerDrafts || !store.get().enabled) {
+        cancelSubmitWatch(sid)
+        return
+      }
+      const native = readNativeDshDraftState(storage, sid)
+      const clearedByNative = native.present && native.empty
+      const sameSession = readActiveSessionId() === sid
+      const clearedByDom = sameSession && findPrismComposer(document, sid) === editor && !sgReadEditorText(editor).trim()
+      if (clearedByNative || clearedByDom) {
+        if (pendingDraft?.sid === sid) {
+          pendingDraft = null
+          clearTimeout(saveTimer)
+          saveTimer = null
+        }
+        clearComposerDraft(storage, sid)
+        cancelSubmitWatch(sid)
+        return
+      }
+      const nextIdx = stepIdx + 1
+      if (nextIdx >= SG_SUBMIT_PROBE_DELAYS.length) {
+        cancelSubmitWatch(sid)
+        return
+      }
+      const delta = SG_SUBMIT_PROBE_DELAYS[nextIdx] - SG_SUBMIT_PROBE_DELAYS[stepIdx]
+      submitTimer = setTimeout(() => {
+        submitTimer = null
+        probe(nextIdx)
+      }, Math.max(50, delta))
+    }
     submitTimer = setTimeout(() => {
       submitTimer = null
-      if (disposed || readActiveSessionId() !== sid || !store.get().composerDrafts ||
-          !store.get().enabled || findPrismComposer(document, sid) !== editor) return
-      if (sgReadEditorText(editor).trim()) return
-      if (pendingDraft?.sid === sid) {
-        pendingDraft = null
-        clearTimeout(saveTimer)
-      }
-      clearComposerDraft(storage, sid)
-    }, 150)
+      probe(0)
+    }, SG_SUBMIT_PROBE_DELAYS[0])
   }
 
   const onInput = (ev) => {
@@ -475,6 +593,9 @@ export function createSessionGuardsController(store, ctx) {
     if (!store.get().enabled || !store.get().composerDrafts) {
       clearTimeout(saveTimer)
       pendingDraft = null
+      cancelSubmitWatch()
+    } else if (storage) {
+      pruneClearedNativeDrafts(storage)
     }
     if (sid !== lastSessionId) {
       if (pendingDraft && pendingDraft.sid !== sid) flushDraft()
@@ -529,7 +650,7 @@ export function createSessionGuardsController(store, ctx) {
       disposed = true
       window.removeEventListener('pagehide', flushDraft)
       flushDraft()
-      clearTimeout(submitTimer)
+      cancelSubmitWatch()
       if (restoreTimer) clearTimeout(restoreTimer)
       if (pollTimer) clearInterval(pollTimer)
       document.removeEventListener('input', onInput, true)

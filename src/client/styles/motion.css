@@ -11,6 +11,41 @@
   display: none;
 }
 
+/* Upstream Conversation Bottom Ambient Aura (`conv-aura.js` + `style.css` L332) */
+.op-conv-aura-host {
+  position: absolute;
+  inset: auto 0 0;
+  height: 32%;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: layout style paint;
+}
+
+.op-conv-aura-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: auto;
+  pointer-events: none;
+}
+
+html[data-dsh-prism="off"] .op-conv-aura-host,
+html[data-dsh-prism-motion="off"] .op-conv-aura-host,
+html[data-dsh-prism-battery-saver="1"] .op-conv-aura-host {
+  display: none !important;
+}
+
+/* Upstream Sidebar FLIP Column Glide (`sidebar-motion.js`) */
+[data-op-sidebar-motion="1"] > div {
+  transition: none !important;
+}
+
+[data-op-sidebar-motion="1"] > :first-child {
+  overflow: visible !important;
+  visibility: visible !important;
+}
+
 #dsh-prism-rim-overlay {
   position: fixed;
   inset: 0;

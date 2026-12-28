@@ -663,4 +663,14 @@ body:not([data-ds-dark-theme]) .op-mascot-bubble {
   color: #0F172A;
 }
 
+/* Upstream Markdown Single-Tilde Strikethrough Guard (`markdown-single-tilde-guard.js`) */
+html[data-dsh-prism="on"] del[data-op-st="1"] {
+  text-decoration: none !important;
+}
+
+html[data-dsh-prism="on"] del[data-op-st="1"]::before,
+html[data-dsh-prism="on"] del[data-op-st="1"]::after {
+  content: "~";
+}
+
 /* Cleanly keep expanded step process bodies steady during virtualized scrolling */

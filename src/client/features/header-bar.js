@@ -18,17 +18,38 @@ const AG_SLOT_THEME = 'dsh-obsidian-prism:ag-theme'
 const AG_SLOT_PRISM = 'dsh-obsidian-prism:ag-prism'
 
 const AG_ICONS = Object.freeze({
-  moon: ['M12.4 9.6A5 5 0 0 1 6.4 3.6a5.1 5.1 0 1 0 6 6z'],
-  sun: [
-    'M8 5.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2z',
-    'M8 2v1.2', 'M8 12.8V14', 'M2 8h1.2', 'M12.8 8H14',
-    'M3.8 3.8l.85.85', 'M11.35 11.35l.85.85', 'M12.2 3.8l-.85.85', 'M4.65 11.35l-.85.85',
-  ],
+  moon: 'M20.2 12A6.2 6.2 0 0 1 12.4 4.2a7.8 7.8 0 1 0 7.8 7.8z',
+  sunCore: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  sunRays: 'M12 4v1.8m0 12.4V20M4 12h1.8m12.4 0H20M6.3 6.3l1.3 1.3m8.8 8.8 1.3 1.3m0-11.4-1.3 1.3M7.6 16.4l-1.3 1.3',
   prism: [
     'M8 2.6L13.4 12.4H2.6L8 2.6z',
     'M8 2.6v9.8',
   ],
 })
+
+const AG_THEME_SW_CLASS = 'op-th-sw'
+
+/**
+ * Pure upstream ViewTransition circular ripple geometry from `src/runtime/theme-toggle.js`.
+ */
+export function computeThemeRippleClip(x, y, vw = 1280, vh = 800) {
+  const iw = Math.max(1, Number(vw) || 1280)
+  const ih = Math.max(1, Number(vh) || 800)
+  const cx = Number.isFinite(x) ? Math.max(0, Math.min(iw, x)) : iw - 110
+  const cy = Number.isFinite(y) ? Math.max(0, Math.min(ih, y)) : 48
+  const xp = ((cx / iw) * 100).toFixed(2)
+  const yp = ((cy / ih) * 100).toFixed(2)
+  const maxDist = Math.hypot(Math.max(cx, iw - cx), Math.max(cy, ih - cy))
+  const diagRef = Math.hypot(iw, ih) / Math.SQRT2
+  const rp = ((maxDist / Math.max(1, diagRef)) * 100).toFixed(2)
+  return {
+    xp,
+    yp,
+    rp,
+    from: `circle(0% at ${xp}% ${yp}%)`,
+    to: `circle(${rp}% at ${xp}% ${yp}%)`,
+  }
+}
 
 function agHeaderPrismRole(node) {
   if (!node || typeof node.getAttribute !== 'function') return null
@@ -107,10 +128,25 @@ export function createHeaderBarController(store, ctx, deps = {}) {
   let observer = null
   let themeObserver = null
   let syncRaf = 0
+  let vtGen = 0
+  let vtGuardTimer = 0
   const listeners = new Set()
 
   const readIsDark = () => {
     try { return Boolean(document.body?.hasAttribute?.('data-ds-dark-theme')) } catch { return true }
+  }
+
+  const prefersReducedMotion = () => {
+    try {
+      return Boolean(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
+    } catch {
+      return false
+    }
+  }
+
+  const clearThemeTransition = () => {
+    if (vtGuardTimer) { clearTimeout(vtGuardTimer); vtGuardTimer = 0 }
+    try { document.documentElement?.classList?.remove?.(AG_THEME_SW_CLASS) } catch { /* ignore */ }
   }
 
   const readSnap = () => {
@@ -148,18 +184,122 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     }
   }
 
-  const toggleHostTheme = () => {
-    const nextTheme = readIsDark() ? 'light' : 'dark'
+  const applyThemeInsideVt = (themeSvc, nextTheme, expectDark, btnEl) => {
     try {
-      const themeSvc = getService('theme')
-      if (themeSvc && typeof themeSvc.setTheme === 'function') {
-        themeSvc.setTheme(nextTheme)
-        return
+      themeSvc.setTheme(nextTheme)
+    } catch {
+      return
+    }
+    const syncNow = () => {
+      const darkNow = readIsDark()
+      if (btnEl && typeof btnEl.setAttribute === 'function') {
+        try { btnEl.setAttribute('data-dark', darkNow ? '1' : '0') } catch { /* ignore */ }
       }
-    } catch { /* fall through */ }
+      publish()
+    }
+    // DSH ThemeRuntime.setTheme() -> ThemePresenter.apply() flips body[data-ds-dark-theme]
+    // synchronously. Returning synchronously avoids Chromium's startViewTransition rAF deadlock
+    // (Chromium pauses requestAnimationFrame until the update callback resolves).
+    if (expectDark === null || readIsDark() === expectDark) {
+      syncNow()
+      return
+    }
+    return new Promise((resolve) => {
+      let settled = false
+      let waitObs = null
+      let waitTimer = 0
+      const finish = () => {
+        if (settled) return
+        settled = true
+        if (waitTimer) { clearTimeout(waitTimer); waitTimer = 0 }
+        if (waitObs) { try { waitObs.disconnect() } catch { /* ignore */ } waitObs = null }
+        syncNow()
+        resolve()
+      }
+      if (typeof MutationObserver === 'function' && document.body) {
+        waitObs = new MutationObserver(() => {
+          if (readIsDark() === expectDark) finish()
+        })
+        try { waitObs.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] }) } catch { /* ignore */ }
+      }
+      waitTimer = setTimeout(finish, 120)
+    })
+  }
+
+  const toggleHostTheme = (ev, explicitMode = 'toggle') => {
+    const curDark = readIsDark()
+    const nextTheme = explicitMode === 'system' ? 'system' : (curDark ? 'light' : 'dark')
+    const expectDark = nextTheme === 'system'
+      ? (typeof window !== 'undefined' && window.matchMedia ? Boolean(window.matchMedia('(prefers-color-scheme: dark)').matches) : null)
+      : nextTheme === 'dark'
+
+    const themeSvc = getService('theme')
+    if (!themeSvc || typeof themeSvc.setTheme !== 'function') {
+      try { deps.studio?.open?.() } catch { /* ignore */ }
+      return
+    }
+
+    const cfg = store.get()
+    const useVt = typeof document.startViewTransition === 'function'
+      && cfg.motionLevel !== 'off'
+      && !prefersReducedMotion()
+      && typeof document.documentElement?.animate === 'function'
+
+    if (!useVt) {
+      try { themeSvc.setTheme(nextTheme) } catch { /* ignore */ }
+      return
+    }
+
+    const gen = ++vtGen
+    const btnEl = ev?.currentTarget
+    const rect = btnEl && typeof btnEl.getBoundingClientRect === 'function' ? btnEl.getBoundingClientRect() : null
+    const iw = (typeof window !== 'undefined' && window.innerWidth) || 1280
+    const ih = (typeof window !== 'undefined' && window.innerHeight) || 800
+    const ox = rect && rect.width > 0 ? rect.left + rect.width / 2 : (Number.isFinite(ev?.clientX) ? ev.clientX : iw - 110)
+    const oy = rect && rect.height > 0 ? rect.top + rect.height / 2 : (Number.isFinite(ev?.clientY) ? ev.clientY : 48)
+    const clip = computeThemeRippleClip(ox, oy, iw, ih)
+
+    clearThemeTransition()
+    const root = document.documentElement
+    root?.classList?.add?.(AG_THEME_SW_CLASS)
+
+    const done = () => {
+      if (gen !== vtGen) return
+      clearThemeTransition()
+    }
+
+    let vt = null
     try {
-      deps.studio?.open?.()
-    } catch { /* ignore */ }
+      vt = document.startViewTransition(() => applyThemeInsideVt(themeSvc, nextTheme, expectDark, btnEl))
+    } catch {
+      try { themeSvc.setTheme(nextTheme) } catch { /* ignore */ }
+      done()
+      return
+    }
+
+    if (vt?.ready && typeof vt.ready.then === 'function') {
+      vt.ready.then(() => {
+        if (disposed || gen !== vtGen) return
+        try {
+          root.animate(
+            { clipPath: [clip.from, clip.to] },
+            {
+              duration: 360,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              pseudoElement: '::view-transition-new(root)',
+            },
+          )
+        } catch { /* ignore */ }
+      }).catch(() => {})
+      if (vt.finished && typeof vt.finished.finally === 'function') {
+        vt.finished.finally(done)
+        vtGuardTimer = setTimeout(done, 900)
+      } else {
+        vtGuardTimer = setTimeout(done, 420)
+      }
+    } else {
+      done()
+    }
   }
 
   const syncDom = () => {
@@ -253,17 +393,42 @@ export function createHeaderBarController(store, ctx, deps = {}) {
         'button',
         {
           type: 'button',
-          className: 'op-ag-header-btn',
+          className: 'op-ag-header-btn op-ag-theme-toggle',
           'data-op-ag-btn': '1',
           'data-op-ag-theme': '1',
+          'data-dark': s.dark ? '1' : '0',
           'aria-label': s.themeLabel,
           title: s.themeLabel,
           onClick: (ev) => {
             if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
-            toggleHostTheme()
+            toggleHostTheme(ev, 'toggle')
+          },
+          onContextMenu: (ev) => {
+            if (ev && typeof ev.preventDefault === 'function') ev.preventDefault()
+            if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
+            toggleHostTheme(ev, 'system')
           },
         },
-        renderSvg(h, s.dark ? AG_ICONS.moon : AG_ICONS.sun),
+        h(
+          'svg',
+          {
+            className: 'op-ag-theme-svg',
+            viewBox: '0 0 24 24',
+            fill: 'none',
+            stroke: 'currentColor',
+            strokeWidth: '1.8',
+            strokeLinecap: 'round',
+            strokeLinejoin: 'round',
+            'aria-hidden': 'true',
+          },
+          h('path', { className: 'op-th-moon', d: AG_ICONS.moon }),
+          h(
+            'g',
+            { className: 'op-th-sun' },
+            h('path', { className: 'op-th-sun-core', d: AG_ICONS.sunCore }),
+            h('path', { className: 'op-th-sun-rays', d: AG_ICONS.sunRays }),
+          ),
+        ),
       )
     }
 
@@ -327,6 +492,8 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     refresh: () => syncDom(),
     dispose() {
       disposed = true
+      ++vtGen
+      clearThemeTransition()
       if (syncRaf && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(syncRaf)
         syncRaf = 0

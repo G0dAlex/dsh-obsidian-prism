@@ -12,12 +12,24 @@ import { BOREALIS_STUDIO_PRESETS, borealisPresetPatch, activeBorealisPreset, THE
 import { attachSessionTelemetryController, extractSessionMetrics, insertCompactIntoComposer } from '../src/client/features/session-telemetry.js'
 import { normalizeNonGitDiffResponse, ngdInferLang, ngdTokenizeCodeLine, ngdComputeInlineWordDiff, ngdBuildHunkView } from '../src/client/features/non-git-diff.js'
 import { analyzePluginConflicts } from '../src/client/features/conflict-guard.js'
-import { createOverviewCardController, ovIsElementVisible, shouldPushOverviewLayout, invokeSidebarTabOpen } from '../src/client/features/overview-card.js'
+import { createOverviewCardController, ovIsElementVisible, shouldPushOverviewLayout, invokeSidebarTabOpen, pickArtifactIconKey } from '../src/client/features/overview-card.js'
 import { computeOverlayScrollbarMetrics } from '../src/client/features/overlay-scrollbar.js'
 import { resolveRippleAmbientScale } from '../src/client/features/matrix-ripple.js'
+import { computeConvAuraOptics, caSampleHorizonTone, caResolveSpectrumCode, CA_SEMANTIC_MODES } from '../src/client/features/conv-aura.js'
+import { isLikelySingleTildeDel, scanSingleTildeRoot } from '../src/client/features/markdown-st-guard.js'
+import { smCollectNodes } from '../src/client/features/sidebar-motion.js'
+import { sifIsComposerInputElement, sifIsExplicitFocusShortcut, createStrictInputFocusGuard } from '../src/client/features/strict-input-focus.js'
+import { peNormalizePreset, peEnhancePromptDraft, peExtractRecentContext, peWriteEditorText } from '../src/client/features/prompt-enhancer.js'
 import { computeWallpaperCssVars, planOrphanWallpaperCleanup, createWallpaperController } from '../src/client/features/wallpaper.js'
-import { tagAntigravityHeaderUtilities, clearAntigravityHeaderTags } from '../src/client/features/header-bar.js'
-import { evaluateContextGuard, computeComposerBannerPosition } from '../src/client/features/session-guards.js'
+import { tagAntigravityHeaderUtilities, clearAntigravityHeaderTags, computeThemeRippleClip } from '../src/client/features/header-bar.js'
+import {
+  evaluateContextGuard,
+  computeComposerBannerPosition,
+  saveComposerDraft,
+  loadComposerDraft,
+  readNativeDshDraftState,
+  pruneClearedNativeDrafts,
+} from '../src/client/features/session-guards.js'
 import { computeBottomRightAvoidance } from '../src/client/features/reading-nav.js'
 import { evaluateBatterySaving } from '../src/client/features/ux-enhancements.js'
 import { createSidePanelVtabsController, vtabsClampWidth } from '../src/client/features/side-panel-vtabs.js'
@@ -60,6 +72,7 @@ import {
   wpRenderBuiltinWorld,
 } from '../src/client/features/wallpaper-procedural.js'
 import { WP_PLAQUE_ID } from '../src/client/features/home-plaque.js'
+import { trFindNativeTurnRails, trFoldHistoricalSteps } from '../src/client/features/turn-rail.js'
 import { drawPrismRimRectPath } from '../src/client/features/prism-rim.js'
 import { DEFAULT_CONFIG } from '../src/shared/config-schema.js'
 
@@ -2070,4 +2083,207 @@ test('Issue #7 regressions (all 8 items): draft poll, vial non-reentrant wake & 
   assert.ok(prismSettingsSearch(idx, 'Omni').some((x) => x.key === 'lblOmniPreview'))
   assert.ok(prismSettingsSearch(idx, 'CodexFlow').some((x) => x.key === 'lblCodexFlow'))
   assert.ok(prismSettingsSearch(idx, '非 Git').some((x) => x.key === 'lblInlineDiff'))
+
+  // 9. Animated Theme Toggle ViewTransition ripple geometry, sync callback (no rAF deadlock), & BUILD_HASH guard
+  const clip = computeThemeRippleClip(1200, 32, 1280, 800)
+  assert.match(clip.from, /^circle\(0% at 93\.75% 4\.00%\)$/)
+  assert.match(clip.to, /^circle\(\d+\.\d+% at 93\.75% 4\.00%\)$/)
+  assert.ok(Number(clip.rp) > 100, 'Corner ripple radius percentage must exceed 100% to cover opposite corner')
+  assert.match(ovCss, /::view-transition-new\(root\)/)
+  assert.match(ovCss, /\.op-ag-theme-toggle\[data-dark="1"\]:hover \.op-th-moon/)
+  const hbSrc = fs.readFileSync(path.join(ROOT, 'src/client/features/header-bar.js'), 'utf8')
+  const vtFnMatch = hbSrc.match(/const applyThemeInsideVt[\s\S]*?const toggleHostTheme/)
+  assert.ok(vtFnMatch, 'Expected applyThemeInsideVt helper in header-bar.js')
+  assert.equal(vtFnMatch[0].includes('requestAnimationFrame('), false, 'startViewTransition callback must never wait for rAF (Chromium pauses rAF during VT DOM updates)')
+  assert.match(mainSrc, /prevOwner\.buildHash === buildHash/)
+
+  // 10. Left Turn Minimap Capsule Rail & Floating Outline Popover
+  assert.equal(DEFAULT_CONFIG.navRail, true)
+  const trCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/turn-rail.css'), 'utf8')
+  assert.match(trCss, /\[data-op-turn-rail="1"\] button\[data-index\]::before/)
+  assert.match(trCss, /\.op-nav-outline-trigger/)
+  assert.match(trCss, /\.op-nav-outline-popover/)
+  assert.equal(trCss.includes(':has('), false)
+  const fakeNav = {
+    closest: () => null,
+    querySelector: (sel) => (sel === 'button[data-index]' ? {} : null),
+  }
+  const fakeEmbeddedNav = {
+    closest: (sel) => (sel.includes('embedded') ? {} : null),
+    querySelector: () => ({}),
+  }
+  assert.deepEqual(trFindNativeTurnRails({ querySelectorAll: () => [fakeNav, fakeEmbeddedNav] }), [fakeNav])
+  let clicked = 0
+  const mkTrig = (expanded) => ({
+    getAttribute: (k) => (k === 'aria-expanded' ? (expanded ? 'true' : 'false') : null),
+    click: () => { clicked += 1 },
+  })
+  const b1 = mkTrig(true)
+  const b2 = mkTrig(true)
+  const lastTurn = { contains: (n) => n === b2 }
+  const foldedCount = trFoldHistoricalSteps({
+    querySelectorAll: (sel) => (sel.includes('data-chat-turn') ? [{ contains: () => false }, lastTurn] : [b1, b2]),
+  })
+  assert.equal(foldedCount, 1)
+  assert.equal(clicked, 1)
+
+  // 11. Upstream Overview Card polish: doc vs code artifact icons, accordion unfold/fold, & customize menu
+  assert.equal(pickArtifactIconKey({ label: 'Learning Proposal', path: 'learning_proposal.md' }), 'artifactDoc')
+  assert.equal(pickArtifactIconKey({ label: 'Slider Themes Gallery', path: '' }), 'artifactCode')
+  assert.equal(pickArtifactIconKey({ label: 'index.html', path: 'src/index.html' }), 'artifactCode')
+  assert.match(ovCss, /@keyframes op-ov-sec-unfold/)
+  assert.match(ovCss, /\.op-ov-sec-list\[data-op-ov-sec-anim="open"\]/)
+  assert.match(ovCss, /\.op-ov-menu-btn/)
+  assert.match(ovCss, /\.op-ov-divider\s*\{[\s\S]*linear-gradient\(/)
+
+  // 12. Upstream Conversation Ambient Aura (`conv-aura.js`) & Markdown Single-Tilde Guard (`markdown-st-guard.js`)
+  assert.equal(DEFAULT_CONFIG.convAura, true)
+  assert.equal(DEFAULT_CONFIG.singleTildeGuard, true)
+  const optStart = computeConvAuraOptics('start', 1000, 1575, true, true, {}, 'balanced')
+  assert.ok(optStart.strength > 0.7 && optStart.surge > 0, 'Start phase must ignite upward surge & strength')
+  const optDec = computeConvAuraOptics('awaiting-decision', 1000, 1400, true, false, {}, 'balanced')
+  assert.equal(optDec.semantic, 'awaiting-decision')
+  const optErr = computeConvAuraOptics('error-halted', 1000, 1200, true, false, {}, 'balanced')
+  assert.equal(optErr.semantic, 'error-halted')
+  const optLong = computeConvAuraOptics('long-task-complete', 1000, 1300, true, false, {}, 'balanced')
+  assert.equal(optLong.semantic, 'long-task-complete')
+  const ambTone = caSampleHorizonTone(0, CA_SEMANTIC_MODES['awaiting-decision'], true, 0, [0, 0, 0])
+  assert.ok(ambTone[0] > 200 && ambTone[1] > 160 && ambTone[2] < 130, 'Awaiting-decision semantic tone must be amber-gold')
+  const errTone = caSampleHorizonTone(0, CA_SEMANTIC_MODES['error-halted'], true, 0, [0, 0, 0])
+  assert.ok(errTone[0] > 160 && errTone[1] < 100, 'Error-halted semantic tone must be crimson')
+  const jadeTone = caSampleHorizonTone(0, CA_SEMANTIC_MODES['long-task-complete'], true, 0, [0, 0, 0])
+  assert.ok(jadeTone[1] > 170 && jadeTone[2] > 130, 'Long-task-complete semantic tone must be emerald-jade')
+  assert.equal(caResolveSpectrumCode({ palette: 'warm', accentTone: 'follow' }), 1)
+  assert.equal(caResolveSpectrumCode({ palette: 'obsidian', accentTone: 'iris' }), 3)
+
+  const mkDel = (text, prev = '', next = '', parentTag = 'P') => {
+    const attrs = new Map()
+    const el = {
+      nodeType: 1,
+      tagName: 'DEL',
+      textContent: text,
+      previousSibling: prev ? { nodeValue: prev } : null,
+      nextSibling: next ? { nodeValue: next } : null,
+      parentElement: { nodeType: 1, tagName: parentTag, getAttribute: () => null, hasAttribute: () => false },
+      getAttribute: (k) => attrs.get(k) ?? null,
+      hasAttribute: (k) => attrs.has(k),
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      removeAttribute: (k) => attrs.delete(k),
+    }
+    return el
+  }
+  assert.equal(isLikelySingleTildeDel(mkDel('100ms')), true, 'Approx numeric+unit (~100ms~) must be guarded')
+  assert.equal(isLikelySingleTildeDel(mkDel('/a and /b', '', '/c')), true, 'Paired home paths (~/a ... ~/b) must be guarded')
+  assert.equal(isLikelySingleTildeDel(mkDel('50 and 1', '20', '2')), true, 'Bridged numeric range (20~50 and 1~2) must be guarded')
+  assert.equal(isLikelySingleTildeDel(mkDel('deprecated feature')), false, 'Genuine prose strikethrough must stay untouched')
+  assert.equal(isLikelySingleTildeDel(mkDel('100ms', '', '', 'CODE')), false, 'Code blocks must stay excluded')
+  const dHit = mkDel('30s')
+  assert.equal(scanSingleTildeRoot({ querySelectorAll: () => [dHit] }), 1)
+  assert.equal(dHit.getAttribute('data-op-st'), '1')
+
+  // 13. Upstream Sidebar FLIP Glide (`sidebar-motion.js`) & Prototype Strict Input Focus (`strict-input-focus.js`)
+  const mkAnimNode = (left) => ({
+    getBoundingClientRect: () => ({ left, width: 320 }),
+    animate: () => ({ finished: Promise.resolve(), cancel() {} }),
+  })
+  const sbInner = mkAnimNode(0)
+  const chatCol = mkAnimNode(240)
+  const compCard = mkAnimNode(260)
+  const fakeFrame = {
+    hasAttribute: () => false,
+    getBoundingClientRect: () => ({ width: 1280 }),
+    querySelector: (sel) => {
+      if (sel.includes('_sidebarCol')) return { firstElementChild: sbInner }
+      if (sel.includes('data-conversation-scroll')) return { firstElementChild: chatCol }
+      if (sel.includes('data-composer-card')) return compCard
+      return null
+    },
+  }
+  const smState = smCollectNodes(fakeFrame, { querySelector: () => null })
+  assert.ok(smState && smState.nodes.length >= 2, 'smCollectNodes must collect sidebar & conversation columns')
+  assert.equal(smCollectNodes({ hasAttribute: (k) => k === 'data-sidebar-drawer', querySelector: () => null }, { querySelector: () => null }), null)
+
+  assert.equal(sifIsExplicitFocusShortcut({ ctrlKey: true, altKey: false, key: 'l' }), true)
+  assert.equal(sifIsExplicitFocusShortcut({ ctrlKey: false, metaKey: false, key: 'l' }), false)
+  let origFocusCalls = 0
+  function FakeHtmlEl() {}
+  FakeHtmlEl.prototype.focus = function () { origFocusCalls += 1 }
+  const origProtoFocus = FakeHtmlEl.prototype.focus
+  const fakeComposer = { nodeType: 1, tagName: 'SECTION', getAttribute: (k) => (k === 'data-composer-card' ? '' : null), parentElement: null }
+  const fakeInput = Object.create(FakeHtmlEl.prototype)
+  Object.assign(fakeInput, { nodeType: 1, tagName: 'TEXTAREA', disabled: false, isConnected: true, parentElement: fakeComposer, getAttribute: () => null })
+  assert.equal(sifIsComposerInputElement(fakeInput), true)
+  let clock = 1000
+  const docEvs = new Map()
+  const fakeDoc = {
+    activeElement: null,
+    visibilityState: 'visible',
+    hasFocus: () => true,
+    addEventListener: (ev, fn) => docEvs.set(ev, fn),
+    removeEventListener: (ev) => docEvs.delete(ev),
+  }
+  const fakeWin = { HTMLElement: FakeHtmlEl, addEventListener() {}, removeEventListener() {} }
+  const guard = createStrictInputFocusGuard({ doc: fakeDoc, win: fakeWin, now: () => clock, enabled: true })
+  assert.equal(guard.getStats().patchedPrototypes, 1)
+  fakeInput.focus() // unauthorized programmatic steal -> blocked!
+  assert.equal(origFocusCalls, 0)
+  assert.equal(guard.getStats().blockedCount, 1)
+  docEvs.get('pointerdown')?.({ target: fakeInput, type: 'pointerdown', pointerType: 'mouse' })
+  fakeInput.focus() // explicitly clicked -> allowed!
+  assert.equal(origFocusCalls, 1)
+  guard.destroy()
+  assert.equal(FakeHtmlEl.prototype.focus, origProtoFocus, 'destroy() must restore HTMLElement.prototype.focus losslessly')
+
+  // 14. Upstream Ch23 Prompt Enhancer (`prompt-enhancer.js` & `prompt-enhancer.css`)
+  assert.equal(DEFAULT_CONFIG.promptEnhancer, true)
+  assert.equal(peNormalizePreset('DEBUG'), 'debug')
+  assert.equal(peNormalizePreset('unknown'), 'concise')
+  const peZh = peEnhancePromptDraft('修复侧栏闪烁问题', 'debug', { files: ['src/client/main.js'] }, 'zh-CN')
+  assert.match(peZh, /【问题目标】/)
+  assert.match(peZh, /src\/client\/main\.js/)
+  const peEn = peEnhancePromptDraft('Refactor auth middleware', 'architecture', null, 'en')
+  assert.match(peEn, /## Objective/)
+  assert.match(peEn, /## Plan & Constraints/)
+  const ctxRes = peExtractRecentContext({
+    querySelector: () => ({
+      querySelectorAll: (sel) => (sel.includes('data-changed-files')
+        ? [{ getAttribute: () => 'src/app.ts', textContent: 'edited src/utils.js and node.js' }]
+        : [{ textContent: 'Fix sidebar flicker' }]),
+    }),
+  })
+  assert.deepEqual(ctxRes.files, ['src/app.ts', 'src/utils.js'])
+  const fakeTa = { tagName: 'TEXTAREA', value: 'old', focus() {}, dispatchEvent() {} }
+  assert.equal(peWriteEditorText({}, {}, fakeTa, 'new draft'), true)
+  assert.equal(fakeTa.value, 'new draft')
+  const peCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/prompt-enhancer.css'), 'utf8')
+  assert.match(peCss, /\.op-pe-ear/)
+  assert.match(peCss, /\.op-pe-undo/)
+  assert.equal(peCss.includes(':has('), false)
+
+  // 15. Issue #8 regression: DSH 0.4.0 native `dsh.conversation.<sid>` source of truth & delayed submit clear
+  const memMap = new Map()
+  const fakeStorage = {
+    getItem: (k) => (memMap.has(k) ? memMap.get(k) : null),
+    setItem: (k, v) => { memMap.set(k, String(v)) },
+  }
+  assert.deepEqual(readNativeDshDraftState(fakeStorage, 's-missing'), { present: false, empty: false, text: '' })
+  fakeStorage.setItem('dsh.conversation.s1', JSON.stringify({ draft: { text: '', references: [] }, view: null }))
+  assert.deepEqual(readNativeDshDraftState(fakeStorage, 's1'), { present: true, empty: true, text: '' })
+  fakeStorage.setItem('dsh.conversation.s2', JSON.stringify({ draft: '   ', view: null }))
+  assert.deepEqual(readNativeDshDraftState(fakeStorage, 's2'), { present: true, empty: true, text: '   ' })
+  fakeStorage.setItem('dsh.conversation.s3', JSON.stringify({ draft: { text: 'unsent note', references: [] } }))
+  assert.deepEqual(readNativeDshDraftState(fakeStorage, 's3'), { present: true, empty: false, text: 'unsent note' })
+
+  saveComposerDraft(fakeStorage, 's1', 'already sent prompt')
+  saveComposerDraft(fakeStorage, 's2', 'another sent prompt')
+  saveComposerDraft(fakeStorage, 's3', 'unsent note')
+  saveComposerDraft(fakeStorage, 's-legacy', 'legacy 0.2.x draft without native key')
+  assert.equal(pruneClearedNativeDrafts(fakeStorage), 2)
+  assert.equal(loadComposerDraft(fakeStorage, 's1'), '')
+  assert.equal(loadComposerDraft(fakeStorage, 's2'), '')
+  assert.equal(loadComposerDraft(fakeStorage, 's3'), 'unsent note')
+  assert.equal(loadComposerDraft(fakeStorage, 's-legacy'), 'legacy 0.2.x draft without native key')
+  assert.match(sgSrc, /SG_SUBMIT_PROBE_DELAYS\s*=\s*Object\.freeze\(\[150,\s*400,\s*800,\s*1500,\s*3000\]\)/)
+  assert.match(sgSrc, /readNativeDshDraftState\(storage,\s*draft\.sid\)/)
+  assert.match(sgSrc, /pruneClearedNativeDrafts\(storage\)/)
 })
