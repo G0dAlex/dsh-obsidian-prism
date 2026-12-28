@@ -40,7 +40,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 
 | Theme Preset | Config Key | Sidebar | Canvas | Best For |
 | :--- | :--- | :--- | :--- | :--- |
-| **Obsidian Dark** | `palette: "obsidian"` | `#09090B` | `#0B0B0E` | High-contrast cool slate built for long coding sessions |
+| **Obsidian Dark** | `palette: "obsidian"` | `#141418` | `#0B0B0E` | High-contrast cool slate built for long coding sessions |
 | **Warm Charcoal** | `palette: "warm"` | `#10100F` | `#141413` | Softer charcoal tones with reduced blue-light glare |
 | **Daylight Crystal** | `lightPreset: "crystal"` | `#E8EEF6` | `#F4F7FB` | Crisp slate-blue sidebar with a bright workspace canvas |
 | **Warm Alabaster** | `lightPreset: "alabaster"` | `#EBE6DC` | `#F6F4EE` | Paper-tinted daylight canvas that stays calm and readable |
@@ -93,7 +93,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 
 - **Standard DSH Cordis Web Bundle**: Deterministic zero-dep `scripts/build.mjs` compiles `src/` + 9 stylesheets into `index.js` (host) and `client.js` (`window.__ModuleLoader__.load(...)`) with zero top-level globals for DSH `0.3.x / 0.4.0` `MainScriptRealm` & `dsh-unlag` hot-reload safety.
 - **Audited DSH `0.4.0-rc.1` Parity**: See [**Host Compatibility Matrix (`docs/host-compat/matrix.md`)**](./docs/host-compat/matrix.md) covering `engines.dsh` prerelease semver checks, `webServer.register`, `webserver/index-inject`, `[data-model-menu]`, `[data-session-panel]` 2px gutter preservation, `[data-chat-flow-kind="user"]`, `--dsw-font-family` / `--ds-font-family-code` sync, `sidebarRight.openTab('browser')`, and `theme.setTheme('light'|'dark')`.
-- **Security & Zero-Leak Gates**: Strict allowlist + `lstatSync` no-symlink + traversal-checked wallpaper streaming with stream cleanup on close; zero `innerHTML`, zero undefined `--op-*` variables, zero `:has()`, explicit `corner-shape: round !important;` circular guards, and 212 zero-dependency tests including repeated mount/dispose leak verification.
+- **Security & Zero-Leak Gates**: Strict allowlist + `lstatSync` no-symlink + traversal-checked wallpaper streaming with stream cleanup on close; zero `innerHTML`, zero undefined `--op-*` variables, zero `:has()`, explicit `corner-shape: round !important;` circular guards, and 213 zero-dependency tests including repeated mount/dispose leak verification.
 
 </details>
 
@@ -150,7 +150,7 @@ Press `Ctrl+R` in DSH to hot-reload client changes; use **Prism Dock → System 
 
 ```bash
 npm run build      # Compile zero-dep index.js and client.js from src/
-npm test           # Run all 212 zero-dependency unit & zero-leak tests
+npm test           # Run all 213 zero-dependency unit & zero-leak tests
 npm run verify     # Full build + test gate
 npm pack           # Create distributable .tgz plugin tarball
 ```
@@ -165,7 +165,7 @@ dsh-obsidian-prism/
 ├── docs/                                        # ROADMAP.md, host-compat/matrix.md
 ├── scripts/build.mjs                            # Deterministic zero-dep bundler
 ├── src/                                         # host/, shared/, client/ (styles/ & features/)
-└── test/                                        # 212 zero-dep contract, security & zero-leak tests
+└── test/                                        # 213 zero-dep contract, security & zero-leak tests
 ```
 
 </details>

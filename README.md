@@ -40,7 +40,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 | 主题预设 | 配置键值 | 侧栏底色 | 主画布 | 适合场景 |
 | :--- | :--- | :--- | :--- | :--- |
-| **深空黑曜 (Obsidian Dark)** | `palette: "obsidian"` | `#09090B` | `#0B0B0E` | 冷调深灰高对比，长时间写代码更锐利 |
+| **深空黑曜 (Obsidian Dark)** | `palette: "obsidian"` | `#141418` | `#0B0B0E` | 冷调深灰高对比，长时间写代码更锐利 |
 | **暖炭玄岩 (Warm Charcoal)** | `palette: "warm"` | `#10100F` | `#141413` | 低蓝光暖炭底色，夜间阅读更护眼 |
 | **白昼冷晶 (Daylight Crystal)** | `lightPreset: "crystal"` | `#E8EEF6` | `#F4F7FB` | 清冷浅灰蓝侧栏，白天办公通透清爽 |
 | **暖白画册 (Warm Alabaster)** | `lightPreset: "alabaster"` | `#EBE6DC` | `#F6F4EE` | 柔和暖白纸感，久看也不刺眼 |
@@ -93,7 +93,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 - **标准 DSH Cordis Web Bundle 架构**：通过零依赖确定性构建脚本 `scripts/build.mjs` 将 `src/` 模块与 9 份样式表编译为 `index.js`（宿主端）与 `client.js`（浏览器端 `window.__ModuleLoader__.load(...)`），零顶层全局词法声明，原生兼容 DSH `0.3.x / 0.4.0` `MainScriptRealm` 经典脚本域与 `dsh-unlag` 热重载。
 - **DSH `0.4.0-rc.1` 逐项契约验证**：详见 [**宿主兼容矩阵 (`docs/host-compat/matrix.md`)**](./docs/host-compat/matrix.md)——覆盖 `engines.dsh` prerelease semver 门禁、`webServer.register({ kind: 'prefix', auth: 'anonymous' })`、`webserver/index-inject` 防首屏暗闪、`[data-model-menu]`、`[data-session-panel]` 2px 滚动条槽保护、`[data-chat-flow-kind="user"]`、`--dsw-font-family` / `--ds-font-family-code` 字体同步、`sidebarRight.openTab('browser')` 与 `theme.setTheme('light'|'dark')`。
-- **防泄漏与纵深安全**：宿主壁纸媒体路由采用严格白名单扩展名 + `lstatSync` 拒软链 + 目录前缀越界拦截 + 流关闭自动回收；全站 0 处 `innerHTML` 赋值、0 处未定义 `--op-*` CSS 变量、0 处 `:has()` 选择器、圆角显式声明 `corner-shape: round !important;` 防超椭圆变形；212 项零依赖测试含完整 VM 重复挂载卸载零泄漏压测。
+- **防泄漏与纵深安全**：宿主壁纸媒体路由采用严格白名单扩展名 + `lstatSync` 拒软链 + 目录前缀越界拦截 + 流关闭自动回收；全站 0 处 `innerHTML` 赋值、0 处未定义 `--op-*` CSS 变量、0 处 `:has()` 选择器、圆角显式声明 `corner-shape: round !important;` 防超椭圆变形；213 项零依赖测试含完整 VM 重复挂载卸载零泄漏压测。
 
 </details>
 
@@ -154,7 +154,7 @@ dsh plugin --profile desktop add "$(pwd)"
 #### 常用命令
 ```bash
 npm run build      # 编译 src/ 与 CSS 生成零依赖 index.js 与 client.js
-npm test           # 运行全部 212 项零依赖单元测试与零泄漏压测
+npm test           # 运行全部 213 项零依赖单元测试与零泄漏压测
 npm run verify     # 一键构建 + 全量测试验收
 npm pack           # 打包可分发的 .tgz 插件安装包
 ```
@@ -177,7 +177,7 @@ dsh-obsidian-prism/
 │       ├── settings-rows.js / hot-reload.js     # DSH 原生设置项与热重载桥
 │       ├── styles/                              # tokens(Classic+Borealis) / surfaces / motion / workbench / model-picker / overview-card / telemetry / context-annotations / settings-ui
 │       └── features/                            # header-bar / overview-card / model-picker(+effortMemoryMap) / slider-themes / vial-core / session-telemetry / theme-gallery(Classic+Borealis) / wallpaper / prism-rim / smooth-caret / matrix-ripple / motion-engine / workbench-enhancer / context-annotations / omni-preview / non-git-diff / side-stage / codex-flow / conflict-guard / session-guards / ux-enhancements
-└── test/                                        # 212 项零依赖契约、安全、兼容与零泄漏回归测试
+└── test/                                        # 213 项零依赖契约、安全、兼容与零泄漏回归测试
 ```
 
 </details>
