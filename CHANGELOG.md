@@ -2,6 +2,12 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.1] - 2026-12-28 (Fix Home Dashboard activation on real DSH 0.4.0 HeroShell DOM)
+
+- **Real DSH 0.4.0 HeroShell DOM Alignment (`src/client/features/home-dashboard.js`, `src/client/styles/home-dashboard.css`)**:
+  - Updated Antigravity Hero layout CSS to target DSH `0.4.0`'s actual `[data-phase="hero"] [data-conversation-scroll] > [data-composer-seat] > [class*="_composerHero"]` hierarchy (`margin-top: auto` on `[class*="_heroWorkspaceRow"]` so the headline stays top-center and workspace + composer pin cleanly to bottom-center).
+  - Fixed `findVisibleHero()` to anchor the lower bound to `[class*="_heroWorkspaceRow"]` / `[data-composer-card]` instead of `HeroShell`'s empty `0px` `[class*="_body"]` placeholder (which previously yielded a 12px gap and hid `#dsh-prism-home-dashboard`), and scheduled a follow-up frame when `data-dsh-prism-hero-active` first activates.
+
 ## [1.2.0] - 2026-12-28 (Antigravity 1:1 Home Usage Dashboard on Blank Hero Screen)
 
 - **Antigravity 1:1 Home Usage Dashboard (`src/client/features/home-dashboard.js`, `src/client/styles/home-dashboard.css`)**:

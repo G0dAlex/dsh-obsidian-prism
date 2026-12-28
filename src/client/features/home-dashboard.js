@@ -651,10 +651,16 @@ export function createHomeDashboardController(store, ctx) {
   const findVisibleHero = () => {
     if (typeof document === 'undefined') return null
     const scrollEl = document.querySelector('[data-phase="hero"] [data-conversation-scroll]')
+      || document.querySelector('[data-conversation-content][data-content-phase="hero"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll]')
     if (!scrollEl || !hdIsVisibleNode(scrollEl)) return null
-    const rootEl = scrollEl.querySelector(':scope > [class*="_root"]') || scrollEl.firstElementChild || null
+    const rootEl = scrollEl.querySelector('[data-composer-seat]') || scrollEl.firstElementChild || null
     const headlineEl = scrollEl.querySelector('[class*="_headline"]')
-    const bodyEl = scrollEl.querySelector('[class*="_body"]')
+    // In DSH 0.4.0, HeroShell renders an empty 0px `[class*="_body"]` right under
+    // `.headline`; anchor the lower bound to the real workspace row or composer card.
+    const bodyEl = scrollEl.querySelector('[class*="_heroWorkspaceRow"]')
+      || scrollEl.querySelector('[data-composer-card]')
+      || scrollEl.querySelector('[data-composer-seat] [contenteditable]')
+      || null
     return { scrollEl, rootEl, headlineEl, bodyEl }
   }
 
@@ -1157,6 +1163,7 @@ export function createHomeDashboardController(store, ctx) {
       return
     }
 
+    const wasHeroActive = document.documentElement?.getAttribute(HD_HERO_ATTR) === '1'
     setHeroAttr(true)
     if (resizeObs && observedScrollEl !== hero.scrollEl) {
       if (observedScrollEl) {
@@ -1170,6 +1177,9 @@ export function createHomeDashboardController(store, ctx) {
 
     renderAll()
     positionCard(hero, mode)
+    if (!wasHeroActive && typeof requestAnimationFrame === 'function') {
+      scheduleUpdate()
+    }
   }
 
   const scheduleUpdate = () => {

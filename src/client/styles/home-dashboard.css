@@ -7,18 +7,41 @@
  * clean blur yield for glass=0 / external glass engines / Cyrene / Light mode.
  * ========================================================================== */
 
-/* Antigravity 1:1 Hero Geometry: Headline top-center, Composer pinned bottom-center */
-html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-conversation-scroll] > [class*="_root"] {
-  align-items: stretch;
-  padding-top: clamp(20px, 4.5vh, 46px);
-  padding-bottom: 24px;
-  box-sizing: border-box;
+/* Antigravity 1:1 Hero Geometry (real DSH 0.4.0 Hero DOM):
+ *   [data-phase="hero"] [data-conversation-scroll]
+ *     > [data-composer-seat]
+ *       > [class*="_composerHero"]
+ *         > [class*="_root"] (HeroShell headline — pinned top-center)
+ *         > [class*="_heroWorkspaceRow"] + [data-composer-card] (pinned bottom-center) */
+html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-conversation-scroll] {
+  justify-content: flex-start !important;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-conversation-scroll] > [class*="_root"] > [class*="_stack"] {
-  height: 100%;
-  min-height: 100%;
-  justify-content: space-between;
+html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-conversation-scroll] > [data-composer-seat] {
+  flex: 1 1 auto !important;
+  min-height: 100% !important;
+  box-sizing: border-box;
+  padding-top: clamp(22px, 5vh, 52px);
+  padding-bottom: 18px;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-composer-seat] > [class*="_composerHero"] {
+  flex: 1 1 auto !important;
+  min-height: 100% !important;
+  padding-bottom: 8px !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-composer-seat] > [class*="_composerHero"] > [class*="_root"] {
+  height: auto !important;
+  flex: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-composer-seat] > [class*="_composerHero"] > [class*="_heroWorkspaceRow"] {
+  margin-top: auto !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism-hero-active="1"] [data-phase="hero"] [data-composer-seat] > [class*="_composerHero"] > [class*="_root"] + [data-composer-card] {
+  margin-top: auto !important;
 }
 
 /* Floating Home Usage Dashboard Card */

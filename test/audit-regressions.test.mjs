@@ -1509,8 +1509,8 @@ test('v1.2.0 Home Usage Dashboard: CSS contracts (zero :has(), Hero layout, Cyre
   const hdCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/home-dashboard.css'), 'utf8')
   const withoutComments = hdCss.replace(/\/\*[\s\S]*?\*\//g, '')
   assert.equal(/:has\s*\(/.test(withoutComments), false, 'home-dashboard.css must not use :has()')
-  assert.match(hdCss, /html\[data-dsh-prism="on"\]\[data-dsh-prism-home-dash="antigravity"\]\[data-dsh-prism-hero-active="1"\]\s+\[data-phase="hero"\]\s+\[data-conversation-scroll\]\s*>\s*\[class\*="_root"\]/)
-  assert.match(hdCss, /justify-content:\s*space-between;/)
+  assert.match(hdCss, /html\[data-dsh-prism="on"\]\[data-dsh-prism-home-dash="antigravity"\]\[data-dsh-prism-hero-active="1"\]\s+\[data-phase="hero"\]\s+\[data-conversation-scroll\]\s*>\s*\[data-composer-seat\]/)
+  assert.match(hdCss, /\[class\*="_heroWorkspaceRow"\]\s*\{\s*margin-top:\s*auto\s*!important;/)
   assert.match(hdCss, /html\[data-dsh-prism-glass="0"\]\s+#dsh-prism-home-dashboard/)
   assert.match(hdCss, /html\[data-dsh-prism-ext-glass="1"\]\s+#dsh-prism-home-dashboard/)
   assert.match(hdCss, /\[data-cyrene="on"\]\s+#dsh-prism-home-dashboard/)
@@ -1585,13 +1585,17 @@ test('v1.2.0 Home Usage Dashboard: CSS contracts (zero :has(), Hero layout, Cyre
 
   const headlineEl = makeEl('div')
   headlineEl.getBoundingClientRect = () => ({ left: 460, top: 76, width: 600, height: 54, bottom: 130 })
-  const heroBodyEl = makeEl('div')
-  heroBodyEl.getBoundingClientRect = () => ({ left: 360, top: 610, width: 800, height: 190, bottom: 800 })
+  // Mirror real DSH 0.4.0 HeroShell where `_body` is an empty 0px div right below `_headline`
+  const emptyHeroBodyEl = makeEl('div')
+  emptyHeroBodyEl.getBoundingClientRect = () => ({ left: 460, top: 142, width: 600, height: 0, bottom: 142 })
+  const workspaceRowEl = makeEl('div')
+  workspaceRowEl.getBoundingClientRect = () => ({ left: 360, top: 610, width: 800, height: 32, bottom: 642 })
   const scrollEl = makeEl('div')
   scrollEl.parentNode = bodyEl
   scrollEl.querySelector = (sel) => {
     if (sel.includes('_headline')) return headlineEl
-    if (sel.includes('_body')) return heroBodyEl
+    if (sel.includes('_heroWorkspaceRow')) return workspaceRowEl
+    if (sel.includes('_body')) return emptyHeroBodyEl
     return null
   }
 
