@@ -1466,6 +1466,11 @@ export function createStudioPanel(store, services = {}) {
         ], (v) => store.update({ language: v })),
       ]))
     } else if (activeTab === 'wallpaper') {
+      if (wallpaperSvc && typeof wallpaperSvc.isLibraryHydrated === 'function' && !wallpaperSvc.isLibraryHydrated() && typeof wallpaperSvc.ensureLibraryIndex === 'function') {
+        void wallpaperSvc.ensureLibraryIndex().then((ok) => {
+          if (ok && open && activeTab === 'wallpaper') render()
+        })
+      }
       const wpMeta = wallpaperSvc && typeof wallpaperSvc.getMeta === 'function' ? wallpaperSvc.getMeta() : null
       const wpLibrary = wallpaperSvc && typeof wallpaperSvc.getLibrary === 'function' ? wallpaperSvc.getLibrary() : []
       selectedWallpaperIds = new Set([...selectedWallpaperIds].filter((id) => wpLibrary.some((item) => item.id === id)))
@@ -1478,6 +1483,7 @@ export function createStudioPanel(store, services = {}) {
         onChange: async (ev) => {
           const file = ev.target.files && ev.target.files[0]
           if (!file || !wallpaperSvc) return
+          if (typeof wallpaperSvc.ensureLibraryIndex === 'function') await wallpaperSvc.ensureLibraryIndex()
           const duplicate = typeof wallpaperSvc.getLibrary === 'function'
             && duplicateWallpaperIds(wallpaperSvc.getLibrary(), file.name).length > 0
           const ok = await wallpaperSvc.setFile(file)

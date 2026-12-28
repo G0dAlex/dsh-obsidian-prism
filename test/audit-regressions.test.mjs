@@ -13,7 +13,7 @@ import { analyzePluginConflicts } from '../src/client/features/conflict-guard.js
 import { createOverviewCardController, ovIsElementVisible, shouldPushOverviewLayout, invokeSidebarTabOpen } from '../src/client/features/overview-card.js'
 import { computeOverlayScrollbarMetrics } from '../src/client/features/overlay-scrollbar.js'
 import { resolveRippleAmbientScale } from '../src/client/features/matrix-ripple.js'
-import { computeWallpaperCssVars } from '../src/client/features/wallpaper.js'
+import { computeWallpaperCssVars, planOrphanWallpaperCleanup, createWallpaperController } from '../src/client/features/wallpaper.js'
 import { tagAntigravityHeaderUtilities, clearAntigravityHeaderTags } from '../src/client/features/header-bar.js'
 import { evaluateContextGuard, computeComposerBannerPosition } from '../src/client/features/session-guards.js'
 import { computeBottomRightAvoidance } from '../src/client/features/reading-nav.js'
@@ -1195,4 +1195,172 @@ test('v1.1.2 Antigravity push-aside layout, 260px overview, far-right hover over
   assert.match(ovCss, /\[data-dsh-prism-ov-open="1"\][\s\S]*?padding-inline-end:\s*292px\s*!important;/)
   assert.match(ovCss, /#dsh-prism-overlay-scrollbar\s*\{/)
   assert.match(ovCss, /#dsh-prism-overlay-scrollbar:hover\s+\.op-osc-thumb/)
+})
+
+test('v1.1.3 issue #6 regression: wallpaper orphan cleanup stays atomic and never deletes in-library blobs after disabled restart', async () => {
+  // 1. Fail-closed pure planner
+  assert.deepEqual(planOrphanWallpaperCleanup(['item:a', 'item:b'], null), { ready: false, orphans: [] })
+  assert.deepEqual(planOrphanWallpaperCleanup(['item:a', 'item:b'], {}), { ready: false, orphans: [] })
+  assert.deepEqual(
+    planOrphanWallpaperCleanup(['item:a', 'item:b', 'item:stale', 'active'], { items: [{ id: 'a' }, { id: 'b' }] }),
+    { ready: true, orphans: ['item:stale'] },
+  )
+
+  // 2. Isolated in-memory IndexedDB reproduction matching Issue #6
+  const dbMap = new Map()
+  const makeMockIdb = () => ({
+    open() {
+      const req = { result: null, onupgradeneeded: null, onsuccess: null, onerror: null }
+      queueMicrotask(() => {
+        const db = {
+          objectStoreNames: { contains: () => true },
+          createObjectStore() {},
+          close() {},
+          transaction(_name, _mode) {
+            const tx = { oncomplete: null, onabort: null, onerror: null }
+            let pending = 0
+            const finish = () => {
+              if (pending === 0) queueMicrotask(() => tx.oncomplete?.())
+            }
+            const mkReq = (exec) => {
+              const r = { result: undefined, onsuccess: null, onerror: null }
+              pending += 1
+              queueMicrotask(() => {
+                r.result = exec()
+                r.onsuccess?.()
+                pending -= 1
+                finish()
+              })
+              return r
+            }
+            tx.objectStore = () => ({
+              get: (k) => mkReq(() => dbMap.get(k)),
+              put: (v, k) => mkReq(() => { dbMap.set(k, v); return k }),
+              delete: (k) => mkReq(() => { dbMap.delete(k); return undefined }),
+              getAllKeys: () => mkReq(() => [...dbMap.keys()]),
+            })
+            return tx
+          },
+        }
+        req.result = db
+        req.onsuccess?.()
+      })
+      return req
+    },
+  })
+
+  const makeMockEl = (tag) => {
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      id: '',
+      className: '',
+      style: { setProperty() {}, removeProperty() {} },
+      attrs: new Map(),
+      children: [],
+      parentNode: null,
+      get isConnected() { return this.parentNode !== null },
+      get firstChild() { return this.children[0] || null },
+      setAttribute(k, v) { this.attrs.set(k, String(v)) },
+      getAttribute(k) { return this.attrs.get(k) ?? null },
+      removeAttribute(k) { this.attrs.delete(k) },
+      hasAttribute(k) { return this.attrs.has(k) },
+      appendChild(c) { c.parentNode = this; this.children.push(c); return c },
+      insertBefore(c, ref) {
+        c.parentNode = this
+        const idx = ref ? this.children.indexOf(ref) : -1
+        if (idx >= 0) this.children.splice(idx, 0, c)
+        else this.children.push(c)
+        return c
+      },
+      removeChild(c) {
+        const idx = this.children.indexOf(c)
+        if (idx >= 0) this.children.splice(idx, 1)
+        c.parentNode = null
+        return c
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    return el
+  }
+
+  const prevDoc = globalThis.document
+  const prevWin = globalThis.window
+  const prevIdb = globalThis.indexedDB
+  const prevUrl = globalThis.URL
+  const rootEl = makeMockEl('html')
+  const bodyEl = makeMockEl('body')
+  bodyEl.parentNode = rootEl
+  globalThis.document = {
+    documentElement: rootEl,
+    body: bodyEl,
+    hidden: false,
+    createElement: makeMockEl,
+    getElementById: (id) => bodyEl.children.find((c) => c.id === id) || null,
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  globalThis.window = {
+    addEventListener() {},
+    removeEventListener() {},
+    matchMedia: () => ({ matches: false }),
+  }
+  globalThis.indexedDB = makeMockIdb()
+  globalThis.URL = {
+    createObjectURL: () => 'blob:mock-wp',
+    revokeObjectURL() {},
+  }
+
+  try {
+    // Step A: import 2 wallpapers, then disable wallpaper and dispose controller
+    const store1 = makeMockStore({ enabled: true, wallpaperEnabled: true, wallpaperMica: false })
+    const wp1 = createWallpaperController(store1)
+    assert.equal(await wp1.setFile({ name: 'one.png', type: 'image/png' }), true)
+    assert.equal(await wp1.setFile({ name: 'two.png', type: 'image/png' }), true)
+    const savedLib = dbMap.get('library_v2')
+    assert.equal(savedLib.items.length, 2)
+    const id1 = savedLib.items[0].id
+    const id2 = savedLib.items[1].id
+    assert.ok(dbMap.has(`item:${id1}`))
+    assert.ok(dbMap.has(`item:${id2}`))
+    store1.update({ wallpaperEnabled: false })
+    wp1.dispose()
+
+    // Inject one real orphan alongside the two live items
+    dbMap.set('item:stale-orphan', { blob: { name: 'old.png' }, kind: 'image', name: 'old.png' })
+
+    // Step B: recreate controller with wallpaperEnabled=false (unhydrated) and run cleanupLibraryOrphans()
+    const store2 = makeMockStore({ enabled: true, wallpaperEnabled: false, wallpaperMica: false })
+    const wp2 = createWallpaperController(store2)
+    const removed = await wp2.cleanupLibraryOrphans()
+    assert.equal(removed, 1)
+    assert.equal(dbMap.has('item:stale-orphan'), false)
+    assert.equal(dbMap.has(`item:${id1}`), true)
+    assert.equal(dbMap.has(`item:${id2}`), true)
+    assert.equal(wp2.getLibrary().length, 2)
+    wp2.dispose()
+
+    // Step C: recreate controller with wallpaperEnabled=false (unhydrated) and import a 3rd wallpaper without wiping the previous 2
+    const store3 = makeMockStore({ enabled: true, wallpaperEnabled: false, wallpaperMica: false })
+    const wp3 = createWallpaperController(store3)
+    assert.equal(await wp3.setFile({ name: 'three.png', type: 'image/png' }), true)
+    assert.equal(dbMap.get('library_v2').items.length, 3)
+    assert.equal(dbMap.has(`item:${id1}`), true)
+    assert.equal(dbMap.has(`item:${id2}`), true)
+    wp3.dispose()
+
+    // Step D: fail-closed when library_v2 index is missing — never wipe remaining item:* blobs
+    dbMap.delete('library_v2')
+    const store4 = makeMockStore({ enabled: true, wallpaperEnabled: false, wallpaperMica: false })
+    const wp4 = createWallpaperController(store4)
+    assert.equal(await wp4.cleanupLibraryOrphans(), 0)
+    assert.equal(dbMap.has(`item:${id1}`), true)
+    assert.equal(dbMap.has(`item:${id2}`), true)
+    wp4.dispose()
+  } finally {
+    globalThis.document = prevDoc
+    globalThis.window = prevWin
+    globalThis.indexedDB = prevIdb
+    globalThis.URL = prevUrl
+  }
 })

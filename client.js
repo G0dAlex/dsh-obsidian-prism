@@ -1,5 +1,5 @@
 /**
- * dsh-obsidian-prism v1.1.2 — Built Browser Entry (do not edit directly; run `npm run build`)
+ * dsh-obsidian-prism v1.1.3 — Built Browser Entry (do not edit directly; run `npm run build`)
  * Community DeepSeek Harness (DSH) port inspired by Obsidian Prism (RMvdesi/obsidian-prism).
  * License: GPL-3.0-only — see LICENSE, NOTICE, and THIRD_PARTY_NOTICES.md.
  */
@@ -10,7 +10,7 @@ window.__ModuleLoader__.load({
     'use strict'
 
     const MODULE_ID = "dsh-obsidian-prism"
-    const VERSION = "1.1.2"
+    const VERSION = "1.1.3"
 
     let React = null
     try {
@@ -2732,6 +2732,13 @@ function orphanWallpaperIds(keys, items) {
     .filter((key) => typeof key === 'string' && key.startsWith('item:') && !keep.has(key))
 }
 
+function planOrphanWallpaperCleanup(keys, libraryRecord) {
+  if (!libraryRecord || typeof libraryRecord !== 'object' || !Array.isArray(libraryRecord.items)) {
+    return { ready: false, orphans: [] }
+  }
+  return { ready: true, orphans: orphanWallpaperIds(keys, libraryRecord.items) }
+}
+
 function formatWallpaperCleanupNotice(count, translate) {
   const n = Math.max(0, Number(count) || 0)
   const label = typeof translate === 'function' ? translate('wpCleanupDone') : 'Cleaned {n} orphaned wallpaper items'
@@ -2868,6 +2875,45 @@ function idbGetAllKeys() {
   return wpTransaction('readonly', (store) => store.getAllKeys())
 }
 
+async function idbCleanupOrphans() {
+  const db = await openWallpaperDb()
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(WP_STORE_NAME, 'readwrite')
+      const objStore = tx.objectStore(WP_STORE_NAME)
+      let libResult
+      let keysResult
+      let libDone = false
+      let keysDone = false
+      let removedCount = 0
+      let latestItems = null
+
+      const tryDelete = () => {
+        if (!libDone || !keysDone) return
+        const plan = planOrphanWallpaperCleanup(keysResult, libResult)
+        if (!plan.ready) {
+          removedCount = 0
+          return
+        }
+        latestItems = prioritizePinnedWallpaperItems(libResult.items.slice(0, WP_MAX_LIBRARY))
+        for (const key of plan.orphans) {
+          objStore.delete(key)
+        }
+        removedCount = plan.orphans.length
+      }
+
+      const libReq = objStore.get(WP_LIBRARY_KEY)
+      const keysReq = objStore.getAllKeys()
+      libReq.onsuccess = () => { libResult = libReq.result; libDone = true; tryDelete() }
+      keysReq.onsuccess = () => { keysResult = keysReq.result; keysDone = true; tryDelete() }
+      tx.onabort = tx.onerror = () => reject(tx.error || new Error('Wallpaper cleanup transaction aborted'))
+      tx.oncomplete = () => resolve({ removedCount, latestItems })
+    })
+  } finally {
+    db.close()
+  }
+}
+
 function wpCaptureThumbnail(mediaEl) {
   try {
     const cv = document.createElement('canvas')
@@ -2893,6 +2939,8 @@ function createWallpaperController(store) {
       async moveInLibrary() { return false },
       async togglePinInLibrary() { return false },
       async cleanupLibraryOrphans() { return 0 },
+      async ensureLibraryIndex() { return false },
+      isLibraryHydrated() { return true },
       getMeta() { return null },
       getLibrary() { return [] },
       toggleAdmire() {},
@@ -2908,6 +2956,9 @@ function createWallpaperController(store) {
   let currentObjectUrl = null
   let currentMeta = null
   let libraryItems = [] // [{ id, name, kind, thumb, savedAt }]
+  let libraryHydrated = false
+  let libraryHydratePromise = null
+  let lastActiveId = null
   let destroyed = false
   let blurred = false
   let admiring = false
@@ -3074,10 +3125,33 @@ function createWallpaperController(store) {
     document.body.insertBefore(layer, document.body.firstChild)
   }
 
+  const ensureLibraryIndex = async () => {
+    if (libraryHydrated) return true
+    if (libraryHydratePromise) return libraryHydratePromise
+    libraryHydratePromise = (async () => {
+      try {
+        const lib = await idbGetKey(WP_LIBRARY_KEY)
+        if (destroyed) return false
+        if (lib && Array.isArray(lib.items)) {
+          libraryItems = prioritizePinnedWallpaperItems(lib.items.slice(0, WP_MAX_LIBRARY))
+          lastActiveId = lib.activeId || null
+        }
+        libraryHydrated = true
+        return true
+      } catch {
+        return false
+      } finally {
+        libraryHydratePromise = null
+      }
+    })()
+    return libraryHydratePromise
+  }
+
   const persistLibraryIndex = async () => {
+    if (!libraryHydrated && libraryItems.length === 0) return
     try {
       await idbPutKey(WP_LIBRARY_KEY, {
-        activeId: currentMeta ? currentMeta.id : null,
+        activeId: currentMeta ? currentMeta.id : lastActiveId,
         items: libraryItems.slice(0, WP_MAX_LIBRARY),
       })
     } catch { /* ignore */ }
@@ -3085,10 +3159,12 @@ function createWallpaperController(store) {
 
   const cleanupLibraryOrphans = async () => {
     try {
-      const keys = await idbGetAllKeys()
-      const orphans = orphanWallpaperIds(keys, libraryItems)
-      for (const key of orphans) await idbDeleteKey(key)
-      return orphans.length
+      const { removedCount, latestItems } = await idbCleanupOrphans()
+      if (!destroyed && Array.isArray(latestItems)) {
+        libraryItems = latestItems
+        libraryHydrated = true
+      }
+      return removedCount
     } catch {
       return 0
     }
@@ -3144,12 +3220,12 @@ function createWallpaperController(store) {
 
   const hydrateFromStorage = async () => {
     try {
-      const lib = await idbGetKey(WP_LIBRARY_KEY)
+      await ensureLibraryIndex()
       if (destroyed) return
-      if (lib && Array.isArray(lib.items)) {
-        libraryItems = prioritizePinnedWallpaperItems(lib.items.slice(0, WP_MAX_LIBRARY))
+      if (libraryItems.length > 0) {
         await cleanupLibraryOrphans()
-        const targetId = lib.activeId || (libraryItems[0] && libraryItems[0].id)
+        if (destroyed) return
+        const targetId = lastActiveId || (libraryItems[0] && libraryItems[0].id)
         if (targetId) {
           const rec = await idbGetKey(`item:${targetId}`)
           if (destroyed) return
@@ -3167,6 +3243,8 @@ function createWallpaperController(store) {
       if (legacy && legacy.blob) {
         const migratedId = `wp-${legacy.savedAt || Date.now()}`
         libraryItems = [{ id: migratedId, name: legacy.name || 'wallpaper', kind: legacy.kind || 'image', thumb: '', savedAt: legacy.savedAt || Date.now() }]
+        libraryHydrated = true
+        lastActiveId = migratedId
         try {
           await idbPutKey(`item:${migratedId}`, legacy)
           await idbPutKey(WP_LIBRARY_KEY, { activeId: migratedId, items: libraryItems })
@@ -3200,6 +3278,8 @@ function createWallpaperController(store) {
     const isVideo = (file.type && file.type.startsWith('video/')) || WP_VIDEO_EXT_RE.test(file.name)
     const isAllowed = (file.type && (file.type.startsWith('image/') || file.type.startsWith('video/'))) || WP_ALLOWED_EXT_RE.test(file.name)
     if (!isAllowed) return false
+    await ensureLibraryIndex()
+    if (destroyed) return false
     const kind = isVideo ? 'video' : 'image'
     const id = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
     const normalizedName = normalizeWallpaperName(file.name)
@@ -3214,6 +3294,8 @@ function createWallpaperController(store) {
       await idbPutKey(`item:${id}`, record)
       await idbPutKey(WP_RECORD_KEY, record)
       libraryItems = prioritizePinnedWallpaperItems([{ id, name: file.name, kind, thumb: '', pinned: Boolean(previous?.pinned), savedAt: record.savedAt }, ...libraryItems.filter((x) => normalizeWallpaperName(x.name) !== normalizedName)]).slice(0, WP_MAX_LIBRARY)
+      libraryHydrated = true
+      lastActiveId = id
       await idbPutKey(WP_LIBRARY_KEY, { activeId: id, items: libraryItems })
     } catch {
       // Still allow session-only preview even if IndexedDB is blocked
@@ -3228,11 +3310,14 @@ function createWallpaperController(store) {
 
   const selectFromLibrary = async (id) => {
     if (!id) return false
+    await ensureLibraryIndex()
+    if (destroyed) return false
     try {
       const rec = await idbGetKey(`item:${id}`)
       if (!rec || !rec.blob || destroyed) return false
       revokeUrl()
       currentObjectUrl = URL.createObjectURL(rec.blob)
+      lastActiveId = id
       mountMedia(currentObjectUrl, rec.kind || 'image', rec.name, id)
       await persistLibraryIndex()
       if (destroyed) return false
@@ -3245,6 +3330,8 @@ function createWallpaperController(store) {
 
   const removeFromLibrary = async (id) => {
     if (!id) return
+    await ensureLibraryIndex()
+    if (destroyed) return
     libraryItems = libraryItems.filter((x) => x.id !== id)
     try { await idbDeleteKey(`item:${id}`) } catch { /* ignore */ }
     if (currentMeta && currentMeta.id === id) {
@@ -3259,6 +3346,8 @@ function createWallpaperController(store) {
   }
 
   const removeManyFromLibrary = async (ids) => {
+    await ensureLibraryIndex()
+    if (destroyed) return 0
     const wanted = new Set((Array.isArray(ids) ? ids : []).filter(Boolean))
     const removedIds = libraryItems.filter((item) => item && wanted.has(item.id)).map((item) => item.id)
     if (removedIds.length === 0) return 0
@@ -3277,6 +3366,8 @@ function createWallpaperController(store) {
   }
 
   const moveInLibrary = async (id, delta) => {
+    await ensureLibraryIndex()
+    if (destroyed) return false
     const next = reorderWallpaperItems(libraryItems, id, delta)
     if (next.every((item, index) => item === libraryItems[index])) return false
     libraryItems = next
@@ -3285,6 +3376,8 @@ function createWallpaperController(store) {
   }
 
   const togglePinInLibrary = async (id, pinned) => {
+    await ensureLibraryIndex()
+    if (destroyed) return false
     const current = libraryItems.find((item) => item && item.id === id)
     if (!current) return false
     libraryItems = pinWallpaperItem(libraryItems, id, pinned == null ? !current.pinned : pinned)
@@ -3293,10 +3386,12 @@ function createWallpaperController(store) {
   }
 
   const clearMedia = async () => {
+    await ensureLibraryIndex()
     try { await idbDeleteKey(WP_RECORD_KEY) } catch { /* ignore */ }
     if (destroyed) return
     revokeUrl()
     currentMeta = null
+    lastActiveId = null
     clearMicaVars()
     exitAdmire()
     if (mediaEl && mediaEl.parentNode) {
@@ -3363,6 +3458,8 @@ function createWallpaperController(store) {
     moveInLibrary,
     togglePinInLibrary,
     cleanupLibraryOrphans,
+    ensureLibraryIndex,
+    isLibraryHydrated: () => libraryHydrated,
     toggleAdmire,
     isAdmiring: () => admiring,
     getMeta: () => currentMeta,
@@ -20192,6 +20289,11 @@ function createStudioPanel(store, services = {}) {
         ], (v) => store.update({ language: v })),
       ]))
     } else if (activeTab === 'wallpaper') {
+      if (wallpaperSvc && typeof wallpaperSvc.isLibraryHydrated === 'function' && !wallpaperSvc.isLibraryHydrated() && typeof wallpaperSvc.ensureLibraryIndex === 'function') {
+        void wallpaperSvc.ensureLibraryIndex().then((ok) => {
+          if (ok && open && activeTab === 'wallpaper') render()
+        })
+      }
       const wpMeta = wallpaperSvc && typeof wallpaperSvc.getMeta === 'function' ? wallpaperSvc.getMeta() : null
       const wpLibrary = wallpaperSvc && typeof wallpaperSvc.getLibrary === 'function' ? wallpaperSvc.getLibrary() : []
       selectedWallpaperIds = new Set([...selectedWallpaperIds].filter((id) => wpLibrary.some((item) => item.id === id)))
@@ -20204,6 +20306,7 @@ function createStudioPanel(store, services = {}) {
         onChange: async (ev) => {
           const file = ev.target.files && ev.target.files[0]
           if (!file || !wallpaperSvc) return
+          if (typeof wallpaperSvc.ensureLibraryIndex === 'function') await wallpaperSvc.ensureLibraryIndex()
           const duplicate = typeof wallpaperSvc.getLibrary === 'function'
             && duplicateWallpaperIds(wallpaperSvc.getLibrary(), file.name).length > 0
           const ok = await wallpaperSvc.setFile(file)

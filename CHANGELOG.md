@@ -2,6 +2,14 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.1.3] - 2026-12-28 (Fix #6 Wallpaper orphan cleanup data loss + PR #5 Obsidian Dark sidebar contrast)
+
+- **Atomic Wallpaper Orphan Cleanup & Decoupled Index Hydration (`src/client/features/wallpaper.js`, `src/client/studio-panel.js`, fixes #6)**:
+  - Separated lightweight metadata-only `ensureLibraryIndex()` from active media mounting (`hydrateFromStorage()`), ensuring library operations (`setFile`, `select`, `remove`, `move`, `pin`, `clearMedia`) and Prism Dock's Wallpaper tab never act on an unhydrated empty `[]` array after restarting with wallpapers disabled.
+  - Upgraded `cleanupLibraryOrphans()` to execute inside a **single atomic `readwrite` IndexedDB transaction** (`idbCleanupOrphans` + `planOrphanWallpaperCleanup`) that reads the latest `library_v2` index and `getAllKeys()` together, failing closed (`0` deletions) whenever `library_v2` is absent or malformed so in-library `item:*` blobs are never wiped.
+- **Obsidian Dark Sidebar Contrast & Windows 1px Inset Divider (`src/client/styles/tokens.css`, `src/client/styles/surfaces.css`, #5 by `@G0dAlex`)**:
+  - Updated Obsidian Dark `--op-sidebar` to `var(--op-surface-1)` (`#141418`) against `#0B0B0E` canvas, added a non-layout-shifting `inset -1px 0 0 var(--op-line-2)` right divider for pinned Windows sidebars (`[data-windows-titlebar]`), and added a distinct `rgba(255, 255, 255, 0.09)` fill for `[data-row-key][aria-selected="true"]`.
+
 ## [1.1.2] - 2026-12-27 (Antigravity 260px Overview push-aside layout, far-right hover overlay scrollbar & Browser tab fix)
 
 - **Antigravity Push-Aside Conversation Layout & 260px Overview Card (`overview-card.js`, `overview-card.css`, `studio-panel.js`, `config-schema.js`)**:
