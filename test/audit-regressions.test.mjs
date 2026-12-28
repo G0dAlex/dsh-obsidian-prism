@@ -1605,8 +1605,10 @@ test('v1.2.0 Home Usage Dashboard: CSS contracts (zero :has(), Hero layout, Cyre
   const docListeners = new Map()
   const winListeners = new Map()
   let sessionSubActive = false
+  let mutObsCallback = null
 
   globalThis.MutationObserver = class {
+    constructor(cb) { mutObsCallback = cb }
     observe() { activeMutObs += 1 }
     disconnect() { activeMutObs = Math.max(0, activeMutObs - 1) }
   }
@@ -1675,6 +1677,27 @@ test('v1.2.0 Home Usage Dashboard: CSS contracts (zero :has(), Hero layout, Cyre
     assert.equal(card.getAttribute('data-visible'), '1')
     assert.equal(activeMutObs, 1)
     assert.equal(sessionSubActive, true)
+
+    // Unchanged refresh and own DOM mutations must NOT tear down card children (keeps clicks & <select> interactive)
+    const firstChildBefore = card.firstChild
+    ctrl.refresh()
+    assert.equal(card.firstChild, firstChildBefore, 'Unchanged refresh must preserve card DOM nodes')
+    if (mutObsCallback) {
+      mutObsCallback([{ target: card }])
+      assert.equal(card.firstChild, firstChildBefore, 'Self-mutations inside card must not trigger rebuild loop')
+    }
+
+    // Interactive tab click switches card content cleanly
+    const findButtons = (node, out = []) => {
+      if (!node) return out
+      if (node.tagName === 'BUTTON') out.push(node)
+      for (const c of node.children || []) findButtons(c, out)
+      return out
+    }
+    const modelsTab = findButtons(card).find((b) => b.getAttribute('role') === 'tab' && b.getAttribute('aria-selected') === 'false')
+    assert.ok(modelsTab, 'Expected an inactive tab button to click')
+    modelsTab.dispatch('click')
+    assert.notEqual(card.firstChild, firstChildBefore, 'Clicking a tab must re-render card with new active tab')
 
     // Leave Hero phase -> removes hero-active attribute and hides card
     heroPresent = false

@@ -2,6 +2,12 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.3] - 2026-12-28 (Fix Home Dashboard unclickable 60fps self-rebuild loop)
+
+- **Home Dashboard Interactivity & Zero-Churn Rendering Fix (`src/client/features/home-dashboard.js`, `src/client/styles/home-dashboard.css`)**:
+  - Scoped `MutationObserver` to `#root` (instead of `document.body`) and ignored mutations inside `#dsh-prism-home-dashboard` / `#dsh-prism-home-modal`, stopping the 60fps self-rebuild loop that destroyed buttons and `<select>` dropdowns between `mousedown` and `click`.
+  - Added signature-gated rendering (`lastCardSig` / `lastModalSig`) so unchanged layout/scroll updates never tear down interactive card or modal DOM nodes, and added regression assertions in `test/audit-regressions.test.mjs`.
+
 ## [1.2.2] - 2026-12-28 (Fix Hero composer bottom-pin selector across DSH SlotChain display:contents wrapper)
 
 - **Hero Composer Bottom-Pin & Dashboard Reveal Fix (`src/client/styles/home-dashboard.css`, `test/audit-regressions.test.mjs`)**:

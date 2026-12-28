@@ -615,6 +615,8 @@ export function createHomeDashboardController(store, ctx) {
   let rafId = 0
   let feedbackTimer = 0
   let modalFeedback = ''
+  let lastCardSig = ''
+  let lastModalSig = ''
 
   const getService = (name) => {
     try {
@@ -689,6 +691,7 @@ export function createHomeDashboardController(store, ctx) {
   const removeModal = () => {
     modalOpen = false
     modalFeedback = ''
+    lastModalSig = ''
     if (feedbackTimer) {
       clearTimeout(feedbackTimer)
       feedbackTimer = 0
@@ -700,6 +703,7 @@ export function createHomeDashboardController(store, ctx) {
   }
 
   const removeCard = () => {
+    lastCardSig = ''
     if (cardEl && cardEl.parentNode) {
       cardEl.parentNode.removeChild(cardEl)
     }
@@ -878,10 +882,39 @@ export function createHomeDashboardController(store, ctx) {
     return hdEl('div', { className: 'op-hd-filters' }, [select, metricSeg, rangeSeg])
   }
 
+  const computeDataSig = (lang, data, extra = '') => {
+    const modelsSig = (data.models || []).slice(0, 12).map((m) => `${m.model}:${m.tokens}:${m.sessions}`).join('|')
+    const projSig = (data.allProjects || []).slice(0, 12).map((p) => `${p.id}:${p.tokens}:${p.sessions}`).join('|')
+    const optsSig = (data.projectOptions || []).map((p) => `${p.id}:${p.label}`).join('|')
+    const heatSig = (data.heatmap || []).reduce((acc, c) => acc + (c.tokens > 0 ? `${c.dateKey}:${c.level};` : ''), '')
+    return [
+      lang,
+      activeTab,
+      projectId,
+      metric,
+      rangeDays,
+      collapsed ? '1' : '0',
+      data.sessionCount,
+      data.mainSessionCount,
+      data.subagentSessionCount,
+      data.messageCount,
+      data.displayTokens,
+      data.activeDays,
+      data.cacheHitRate === null ? 'n' : Math.round(data.cacheHitRate * 1000),
+      data.topModel,
+      optsSig,
+      modelsSig,
+      projSig,
+      heatSig,
+      extra,
+    ].join('~')
+  }
+
   const renderModal = (cfg, lang, t, byId, workspaces) => {
     if (!modalOpen || typeof document === 'undefined' || !document.body) {
       if (modalEl && modalEl.parentNode) modalEl.parentNode.removeChild(modalEl)
       modalEl = null
+      lastModalSig = ''
       return
     }
     const data36 = aggregateHomeDashboard(byId, workspaces, {
@@ -891,6 +924,9 @@ export function createHomeDashboardController(store, ctx) {
       weeks: 36,
       lang,
     })
+    const sig = computeDataSig(lang, data36, `modal:${modalFeedback}`)
+    if (modalEl && modalEl.isConnected && modalEl.firstChild && sig === lastModalSig) return
+    lastModalSig = sig
 
     if (!modalEl || !modalEl.isConnected) {
       const existing = document.getElementById(HOME_DASH_MODAL_ID)
@@ -988,6 +1024,9 @@ export function createHomeDashboardController(store, ctx) {
   const renderCard = (cfg, lang, t, data) => {
     const card = ensureCard()
     if (!card) return
+    const sig = computeDataSig(lang, data, 'card')
+    if (card.firstChild && sig === lastCardSig) return
+    lastCardSig = sig
     card.setAttribute('aria-label', t('hdAriaLabel'))
     card.setAttribute('data-collapsed', collapsed ? '1' : '0')
     hdClearNode(card)
@@ -1211,9 +1250,23 @@ export function createHomeDashboardController(store, ctx) {
     bindDataSubscriptions()
 
     if (typeof MutationObserver === 'function' && document.body) {
-      mutObs = new MutationObserver(() => scheduleUpdate())
+      const isOwnMutation = (records) => {
+        if (!Array.isArray(records) || records.length === 0) return false
+        return records.every((rec) => {
+          const target = rec && rec.target
+          if (!target) return true
+          if (cardEl && (target === cardEl || (typeof cardEl.contains === 'function' && cardEl.contains(target)))) return true
+          if (modalEl && (target === modalEl || (typeof modalEl.contains === 'function' && modalEl.contains(target)))) return true
+          return false
+        })
+      }
+      mutObs = new MutationObserver((records) => {
+        if (isOwnMutation(records)) return
+        scheduleUpdate()
+      })
+      const obsTarget = (typeof document.getElementById === 'function' && document.getElementById('root')) || document.body
       try {
-        mutObs.observe(document.body, {
+        mutObs.observe(obsTarget, {
           childList: true,
           subtree: true,
           attributes: true,
