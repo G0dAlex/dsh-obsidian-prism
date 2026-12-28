@@ -2155,6 +2155,14 @@ test('Issue #7 regressions (all 8 items): draft poll, vial non-reentrant wake & 
   assert.ok(jadeTone[1] > 170 && jadeTone[2] > 130, 'Long-task-complete semantic tone must be emerald-jade')
   assert.equal(caResolveSpectrumCode({ palette: 'warm', accentTone: 'follow' }), 1)
   assert.equal(caResolveSpectrumCode({ palette: 'obsidian', accentTone: 'iris' }), 3)
+  const caSrc = fs.readFileSync(path.join(ROOT, 'src/client/features/conv-aura.js'), 'utf8')
+  const motionCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/motion.css'), 'utf8')
+  assert.equal(caSrc.includes("'lighter'"), false, 'conv-aura must use source-over compositing (never additive lighter blowout)')
+  assert.match(caSrc, /#version 300 es[\s\S]*halftone[\s\S]*ign\(/, 'conv-aura must include upstream WebGL2 HORIZON_FRAGMENT_SHADER')
+  assert.match(caSrc, /querySelector\?\.\('\[data-composer-seat\]'\)/, 'conv-aura must prefer mounting inside [data-composer-seat] so DSH opaque composer gradient does not occlude it')
+  assert.equal(/\[data-op-conv-aura-seat="1"\]\s*\{[^}]*position:\s*relative/.test(motionCss), false, 'conv-aura seat rule must not override [data-composer-seat] position: sticky')
+  assert.match(motionCss, /\[data-op-conv-aura-seat="1"\]\s*>\s*:not\(\.op-conv-aura-host\)[\s\S]*z-index:\s*1/)
+  assert.match(motionCss, /\.op-conv-aura-host[\s\S]*mask-image:\s*linear-gradient/)
 
   const mkDel = (text, prev = '', next = '', parentTag = 'P') => {
     const attrs = new Map()

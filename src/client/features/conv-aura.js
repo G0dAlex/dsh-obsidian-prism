@@ -3,18 +3,24 @@
  *
  * Faithful community port of upstream RMvdesi/obsidian-prism:
  *   - `conv-aura.js` (7-phase semantic state machine & `computeConvAuraOptics`)
- *   - `ripple-core.js` (`sampleHorizonTone2D`, `HORIZON_SEMANTIC_MODES`, spectrum RGB stops)
+ *   - `ripple-core.js` (`HORIZON_FRAGMENT_SHADER`, `computeHorizonUniforms`,
+ *     `createBrandHorizonGLRenderer`, `sampleHorizonTone2D`, `HORIZON_SEMANTIC_MODES`)
  *   - `style.css` L170-172 & L332 (`.ag-cs-conv-aura-host`, ambient intensity scaling)
  *
- * Renders a living volumetric chromatic horizon glow along the bottom 32% of
- * the active DSH conversation pane, reacting smoothly to idle breathing, send
- * ignition (`start`), live streaming (`running`), approval prompts
- * (`awaiting-decision`), errors (`error-halted`), and long-task completion
- * (`long-task-complete`, >= 15s). Auto-pauses on blur/hidden/battery-saver/off,
- * zero relational selectors, pure DOM construction, 100% lossless teardown on disable/dispose.
+ * DSH 0.4.0 Layering:
+ *   DSH renders `[data-composer-seat]` as `position: sticky; bottom: 0; z-index: 9`
+ *   with an opaque `linear-gradient(180deg, transparent 0px, var(--dsw-alias-bg-base) 36px)`
+ *   backdrop to mask scrolled chat messages. Mounting `.op-conv-aura-host` inside
+ *   `[data-composer-seat]` (with `isolation: isolate`, aura at `z-index: 0`, composer
+ *   children at `z-index: 1`) guarantees the living WebGL2 horizon glow:
+ *     1. Is NEVER buried behind `[data-composer-seat]`'s opaque backdrop,
+ *     2. NEVER covers or washes out scrolled chat messages above the composer,
+ *     3. Always sits cleanly behind `[data-composer-card]` and `[data-composer-dock]`,
+ *     4. Feathers seamlessly to zero before the top edge (zero horizontal seam).
  */
 
 const CA_HOST_ID = 'dsh-prism-conv-aura'
+const CA_SEAT_ATTR = 'data-op-conv-aura-seat'
 const CA_PHASE_ATTR = 'data-op-aura-phase'
 const CA_SLEEP_ATTR = 'data-op-aura-sleep'
 const CA_HEIGHT_RATIO = 0.32
@@ -38,7 +44,7 @@ export const CA_SEMANTIC_MODES = Object.freeze({
   'long-task-complete': 3,
 })
 
-// Exact upstream `ripple-core.js` L1722-1724 semantic & spectrum RGB stops
+// Exact upstream `ripple-core.js` L1722-1724 semantic & spectrum RGB stops (2D fallback)
 const CA_T2D_LA = [217, 119, 6, -37, -36, 3]
 const CA_T2D_SEM = {
   1: [[242, 184, 75, 8, 28, 47], CA_T2D_LA], // awaiting-decision (amber-gold)
@@ -58,12 +64,404 @@ const CA_DA_V = [0.7, 0.82, 0.94, 0.92, 0.98, 0.265, 0.298]
 const CA_DA_B = [0.52, 0.63, 0.76, 0.86, 0.93, 0.23, 0.26]
 const CA_DA_S = [0.34, 0.44, 0.58, 0.76, 0.84, 0.195, 0.222]
 
+// Exact upstream `ripple-core.js` WebGL2 horizon shader uniform tables
+const CA_Z3 = [0, 0, 0]
+const CA_L0 = [0.145, 0.388, 0.922]
+const CA_L1 = [0.008, 0.518, 0.78]
+const CA_L4 = [0.851, 0.467, 0.024]
+const CA_L5 = [0.706, 0.325, 0.035]
+const CA_H_BASE_D = [
+  [0, CA_Z3, CA_Z3],
+  [1, [0.54, 0.27, 0.19], [0.74, 0.44, 0.26]],
+  [0, CA_Z3, CA_Z3],
+  [1, [0.44, 0.36, 0.82], [0.608, 0.447, 0.796]],
+  [1, [0.82, 0.545, 0.2], [0.949, 0.722, 0.294]],
+  [1, [0.62, 0.659, 0.725], [0.847, 0.878, 0.929]],
+  [0, CA_Z3, CA_Z3],
+]
+const CA_H_PRISM_D = [
+  [0, CA_Z3, CA_Z3],
+  [3, [0.86, 0.41, 0.25], [0.95, 0.62, 0.25]],
+  [1, [0.259, 0.522, 0.957], [0.361, 0.776, 0.988]],
+  [1, [0.608, 0.447, 0.796], [0.71, 0.56, 0.96]],
+  [1, [0.949, 0.722, 0.294], [0.933, 0.682, 0.365]],
+  [1, [0.62, 0.659, 0.725], [0.847, 0.878, 0.929]],
+  [2, CA_Z3, CA_Z3],
+]
+const CA_H_LIGHT = [
+  [0, CA_L0, CA_L1],
+  [2, [0.761, 0.349, 0.204], [0.635, 0.247, 0.141]],
+  [3, CA_L0, CA_L1],
+  [1, [0.486, 0.227, 0.929], [0.31, 0.275, 0.898]],
+  [1, CA_L4, CA_L5],
+  [4, [0.267, 0.318, 0.4], [0.416, 0.475, 0.569]],
+  [1, [0.149, 0.478, 0.961], [0.71, 0.243, 0.725]],
+]
+const CA_H_SEM_D = {
+  1: [[0.949, 0.722, 0.294], [0.95985, 0.76155, 0.3591]],
+  2: [[0.851, 0.345, 0.365], [0.7866, 0.301, 0.325]],
+  3: [[0.314, 0.745, 0.576], [0.33186, 0.75678, 0.73256]],
+}
+const CA_H_SEM_L = {
+  1: [CA_L4, [0.793, 0.4102, 0.0284]],
+  2: [[0.863, 0.149, 0.149], [0.77795, 0.13535, 0.13885]],
+  3: [[0.02, 0.588, 0.412], [0.01496, 0.5586, 0.56656]],
+}
+const CA_HSL = { 0: [0.361, 0.776, 0.988], 1: [0.933, 0.682, 0.365], 5: [0.847, 0.878, 0.929] }
+const CA_HCL = { 0: [0.839, 0.933, 1], 1: CA_HSL[1], 5: CA_HSL[5] }
+const CA_HHA = { 0: [0.19956, 0.36224, 0.92312], 1: [0.635, 0.247, 0.141], 5: [0.267, 0.318, 0.4] }
+const CA_HG3 = ['baseA', 'baseB', 'prismA', 'prismB', 'lightA', 'lightB', 'surgeLead', 'chimeLead', 'hotAnchor', 'semA', 'semB']
+const CA_UNIFORM_NAMES = [
+  'uRes', 'uDpr', 'uTime', 'uDark', 'uReach', 'uIntensity', 'uPresence', 'uPrism', 'uSurge', 'uSpeed',
+  'uSpectrum', 'uSemantic', 'uPre0', 'uPre1', 'uSpecModes',
+  'uBaseA', 'uBaseB', 'uPrismA', 'uPrismB', 'uLightA', 'uLightB', 'uSurgeLead', 'uChimeLead', 'uHotAnchor', 'uSemA', 'uSemB',
+]
+
+// Exact upstream `VERTEX_SHADER` + `HORIZON_FRAGMENT_SHADER` (`ripple-core.js` L1440-1607)
+const CA_VERT_SHADER = `#version 300 es
+void main() {
+  vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
+}`
+
+const CA_HORIZON_FRAG_SHADER = `#version 300 es
+precision mediump float;
+uniform highp vec2 uRes;
+uniform highp float uTime;
+uniform float uDpr,uDark,uIntensity,uPresence;
+uniform float uReach;
+uniform float uPrism;
+uniform float uSurge;
+uniform float uSpeed;
+uniform float uSpectrum;
+uniform float uSemantic;
+uniform vec4 uPre0,uPre1,uSpecModes;
+uniform vec3 uBaseA,uBaseB,uPrismA,uPrismB,uLightA,uLightB,uSurgeLead,uChimeLead,uHotAnchor,uSemA,uSemB;
+out vec4 outColor;
+const float PI2=6.2831853,INV_FIELD_NORM=1.1304178;
+float hash(highp vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float ign(highp vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+float noise(highp vec2 p){
+  highp vec2 i=floor(p);vec2 f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.);
+  return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),u.x),u.y);
+}
+float fbm(highp vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*noise(p);p=p*2.03+17.1;a*=.5;}return v;}
+float fbm3(highp vec2 p){float v=0.0625,a=.5;for(int i=0;i<3;i++){v+=a*noise(p);p=p*2.03+17.1;a*=.5;}return v;}
+float ss(float a,float b,float x){return smoothstep(a,b,x);}
+float cl(float x){return clamp(x,0.,1.);}
+vec3 cl3(vec3 x){return clamp(x,0.,1.);}
+float lu(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+float halftone(highp vec2 px,highp vec2 res,float y,highp float t,float cell,float msk){
+  float ps=1./(.55+y);
+  highp vec2 g=vec2((px.x-res.x*.5)*ps,res.y*log(.55+y));
+  g.y+=10.*sin(g.x*.007+t*.42)+3.2*sin(g.x*.019-t*.28)-t*1.5;
+  float dist=length(fract(g/cell)-.5),aa=clamp(fwidth(dist)*1.15,.035,.14),r=.08+.16*msk;
+  return(1.-ss(r-aa,r+aa*.35,dist))*msk;
+}
+const vec3 ZENITH_BLUE=vec3(.192,.525,1.),SKY_BLUE=vec3(.361,.776,.988),PRISM_COBALT=vec3(.247,.490,.878),PRISM_IRIS=vec3(.529,.392,.784),DAY_COBALT=vec3(.145,.388,.922),DAY_IRIS=vec3(.486,.227,.929),DAY_CORAL=vec3(.918,.263,.208),DAY_AMBER=vec3(.851,.467,.024),DAY_CERULEAN=vec3(.008,.518,.780),DAY_TERRACOTTA=vec3(.761,.349,.204);
+highp float sf(highp float t){return smoothstep(0.,1.,fract(t));}
+highp vec3 lmix(highp vec3 a,highp vec3 b,highp float f){return sqrt(max(mix(a*a,b*b,clamp(f,0.,1.)),vec3(0.)));}
+highp vec3 q4(highp float x,vec3 c0,vec3 c1,vec3 c2,vec3 c3){
+  highp float a=x*PI2,co=cos(a),si=sin(a);highp vec4 w=1.+vec4(co,si,-co,-si);w*=w*w*.1;
+  return sqrt(max(c0*c0*w.x+c1*c1*w.y+c2*c2*w.z+c3*c3*w.w,vec3(0.)));
+}
+highp vec3 blueLoop(highp float x){
+  highp vec3 i=lmix(vec3(.059,.090,.227),ZENITH_BLUE,.84),c=lmix(SKY_BLUE,vec3(.733,.886,1.),.35);
+  return q4(x,ZENITH_BLUE,i,SKY_BLUE,c);
+}
+highp vec3 prismLoop(highp float x){
+  highp float t=fract(x)*6.,f=sf(t);highp vec3 cr=vec3(.808,.345,.424),ir=vec3(.494,.408,.831),sk=vec3(.29,.643,.847),em=vec3(.176,.604,.51);
+  return t<1.?lmix(PRISM_COBALT,PRISM_IRIS,f):t<2.?lmix(PRISM_IRIS,cr,f):t<3.?lmix(cr,ir,f):t<4.?lmix(ir,sk,f):t<5.?lmix(sk,em,f):lmix(em,PRISM_COBALT,f);
+}
+highp vec3 neonLoop(highp float x){return q4(x,vec3(.15,.75,.92),vec3(.23,.48,.96),PRISM_IRIS,vec3(.79,.34,.72));}
+highp vec3 warmLoop(highp float x){return q4(x,vec3(.86,.41,.25),vec3(.95,.62,.25),vec3(.96,.76,.39),vec3(.71,.33,.24));}
+vec3 daylightInkLoop(float x){
+  float t=fract(x)*5.,f=sf(t);
+  return t<1.?mix(DAY_COBALT,DAY_IRIS,f):t<2.?mix(DAY_IRIS,DAY_CORAL,f):t<3.?mix(DAY_CORAL,DAY_AMBER,f):t<4.?mix(DAY_AMBER,DAY_CERULEAN,f):mix(DAY_CERULEAN,DAY_COBALT,f);
+}
+highp vec3 evalBaseDark(highp float ph){return uSpecModes.x>.5?lmix(uBaseA,uBaseB,.5+.5*sin(ph*PI2)):blueLoop(ph);}
+highp vec3 evalPrismDark(highp float ph){
+  float m=uSpecModes.y;
+  return m<.5?prismLoop(ph):m<1.5?lmix(uPrismA,uPrismB,.5+.5*sin(ph*PI2+1.1)):m<2.5?neonLoop(ph):warmLoop(ph);
+}
+vec3 evalInkLight(float ph,float wP){
+  float m=uSpecModes.z;
+  if(m<.5)return daylightInkLoop(ph);
+  float w=.5+.5*sin(ph*PI2),sw=.5+.5*sin(wP);
+  return m<1.5?mix(uLightA,uLightB,w):m<2.5?mix(DAY_TERRACOTTA,mix(DAY_AMBER,vec3(.635,.247,.141),sw),.45+.45*w):m<3.5?mix(uLightA,uLightB,sw):mix(uLightA,uLightB,.5*(w+sw));
+}
+vec3 sm(vec3 a,float p){return uPre1.y>.001?mix(a,mix(uSemA,uSemB,.5+.5*sin(p*PI2)),uPre1.y):a;}
+void main(){
+  highp vec2 uv=gl_FragCoord.xy/max(uRes,vec2(1.));
+  float reach=max(uReach,.01),stretch=uPre1.w,sU=max(uSurge,0.);
+  bool dk=uDark>.5,cv=dk&&uPre1.x>4.,isP=uSpecModes.w>.5;
+  highp float y=uv.y/reach,yCut=y-.25*stretch;
+  if(yCut>(cv?1.78:1.6)+.22*sU){outColor=vec4(0.);return;}
+  highp float t=uTime;
+  float fc=cv?ss(.06,.52,uPresence):1.;
+  highp float topFeather=1.-ss((cv?1.08:1.15)+.14*sU,(cv?1.72:1.58)+.22*sU,yCut);
+  if(cv)topFeather*=1.-ss(.62,.98,uv.y);
+  else topFeather*=1.-ss(.68,.98,uv.y);
+  highp float wA=sin(uv.x*5.2-t*.68),wB=sin(uv.x*8.6+t*.46+1.4),cu=.5+.32*wA+.18*wB;
+  highp float xD=(abs(uv.x-.5)-.33)/.14;
+  highp float xE=cv?mix(.56,1.,ss(0.,.16,uv.x)*(1.-ss(.84,1.,uv.x)))*(1.+.16*exp(-xD*xD)):mix(.35,1.,ss(0.,.3,uv.x)*(1.-ss(.7,1.,uv.x)));
+  highp float jW=(wA*.65+wB*.35)*.24,hMin=max(y+stretch*(.36*(-.2975+jW)-.048125),0.);
+  highp float glowUpper=(cv?(.76*exp(-hMin*hMin*2.75)+.24*exp(-hMin*2.15))*(.78+.4*cu)+exp(-uv.y*4.5)*.18*(1.-ss(.6,1.3,y)):exp(-hMin*hMin*4.)*(.76+.42*cu))*xE;
+  if (glowUpper * topFeather < 0.0008 && abs(uSurge) < 1e-4) { outColor = vec4(0.); return; }
+  highp vec2 px=gl_FragCoord.xy/max(uDpr,.5),res=uRes/max(uDpr,.5),p=(px-res*.5)/max(res.y,1.);
+  highp vec2 q=p+.09*vec2(fbm3(p * 2.0 + vec2(t*.16,0.)),fbm3(p * 2.0 + vec2(3.1,-t*.13)))-.045;
+  highp vec2 jC=vec2(.24*sin(uv.y*3.8-t*.15)+.16*q.x,uv.y*1.35+.28*sin(uv.x*3.1+t*.22)+.18*q.y);
+  highp float jut=(fbm3(vec2(px.x/220.+t*.18,t*.11)+jC)-.5)*.68+jW;
+  highp float h=max(y+stretch*(.36*jut+.11*(fbm3(vec2(px.x/90.-t*.21,t*.14+3.)+jC*1.4)-.5)),0.);
+  highp float glow=cv?((.76*exp(-h*h*mix(2.75,3.45,fc))+.24*exp(-h*mix(2.25,2.15,fc)))*(.78+.4*cu)+exp(-uv.y*4.5)*.18*(.15+.85*fc)*(1.-ss(.6,1.3,y))*ss(.02,.25,uPre1.z+uPresence*.35))*xE:exp(-h*h*4.)*(.76+.42*cu)*xE;
+  if (glow * topFeather < 0.0008 && abs(uSurge) < 1e-4) { outColor = vec4(0.); return; }
+  highp float xQ=uv.x+.055*sin(uv.x*PI2),basePhase=cv?xQ*.85+t*.11+.18*fbm3(q*1.45):px.x/max(res.x,1.)*.9+t*.15+.22*fbm3(q*1.5),pP=0.;
+  float sW=uPre1.y,eP=uPre1.z,dPM=0.,dB=0.,sA=0.,sDy=0.,cW=0.,cPh=0.;
+  highp vec3 base=sm(evalBaseDark(basePhase),basePhase);
+  highp float n=fbm(q*3.+t*.16),fd=(1.-exp(-1.8*glow*(.75+.45*n)))*INV_FIELD_NORM;
+  if(!dk||eP>1e-4||abs(uSurge)>1e-4)pP=cv?xQ*(isP?.78:1.05)-t*.11+(isP?.06:0.)+.31*fbm3(q*1.75+vec2(t*.06,-t*.1))+.24*y+.1*jut:uv.x*1.18-t*.18+.28*fbm3(q*2.1+vec2(0.,t*.12))+.14*y;
+  vec3 dPT=vec3(0.);
+  if(eP>1e-4||abs(uSurge)>1e-4){
+    vec3 pC=sm(evalPrismDark(pP),pP);
+    if(eP>1e-4){
+      float ca=.62+.38*ss(-.36,.38,jut);
+      if(cv){
+        highp vec3 pL=pC*pC,cL=base*base;
+        float pm=ss(0.,1.,eP),bL=lu(cL),pu=.82+.14*ss(.25,.92,uPresence*.55+eP*.45);
+        float wM = cl((pL.r - max(pL.b, isP ? pL.g * .82 : 0.)) * 1.65);
+        cL=mix(mix(cL,bL * vec3(1.14, .94, .66), wM * ss(.04, .52, pm)),mix(vec3(lu(pL)),pL,pu),pm);
+        base=sqrt(max(cL,vec3(0.)));
+      }else if(dk){float wing=ss(.04,.34,fd)*(1.-.18*ss(.76,.99,fd));base=mix(base,pC,cl(eP*1.45))*(.86+.28*wing*ca);}
+      dPT=pC;dPM=clamp(eP*1.25*(.45+.55*ca),0.,.78);
+    }
+    if(uSurge>1e-4){
+      float sp=cl(uSurge),xR=(uv.x-.5)*2.,dy=y-(uPre0.y-.15*xR*xR+.06*jut);
+      float arc=(dy>=0.?exp(-dy*dy*24.):exp(-dy*dy*5.2))*uPre0.x*ss(0.,.22,uv.x)*(1.-ss(.78,1.,uv.x));
+      sA=arc;sDy=dy-sp*.35;
+      vec3 sC=mix(sm(uSurgeLead,pP+.2),sm(evalPrismDark(pP+sDy*1.3),pP+sDy*1.3),.62);
+      fd=cl(fd+arc*(cv?.4:.52));
+      if(dk)base=cv?lmix(base,min(sC*1.12,1.),clamp(arc*.68,0.,.78)):mix(base,sC,clamp(arc*.78,0.,.85));
+      dB+=arc*.58;dPT=mix(dPT,sC,cl(arc*.85));dPM=max(dPM,clamp(arc*.82,0.,.85));
+    }else if(uSurge<-1e-4){
+      float cp=cl(-uSurge),rx=abs(uv.x-.5),dr=(rx-uPre0.y)/.135,ds=y-uPre0.z;
+      float ch=(exp(-dr*dr)+.32*(1.-cp)*exp(-rx*rx*18.))*exp(-ds*ds*13.5)*(1.-ss(1.05,1.35,y))*uPre0.x;
+      cW=ch;cPh=uv.x*1.5+rx*2.-cp*.35;
+      vec3 cL=sm(uChimeLead,cPh),cC=mix(mix(cL,evalPrismDark(cPh),.22),cL,sW);
+      fd=cl(fd+ch*.46);
+      if(dk)base=cv?lmix(base,min(cC*1.08,1.),clamp(ch*.78,0.,.86)):mix(base,cC,clamp(ch*.82,0.,.88));
+      dB+=ch*.42;dPT=mix(dPT,cC,cl(ch*.8));dPM=max(dPM,clamp(ch*.75,0.,.82));
+    }
+  }
+  float hot=.75*ss(.65,1.,fd);
+  fd*=topFeather;dB*=topFeather;
+  float dotMsk=cl((cv?ss(.18,.44,fd)*(1.-ss(.74,.99,fd))*(.88*(.45+.55*fc))*(.34+.66*ss(-.22,.34,-jut)):ss(.3,.55,fd)*(1.-ss(.7,.98,fd))*.8*ss(-.06,.38,-jut))+dB);
+  float dA = dotMsk > 0.001 ? halftone(px,res,uv.y,t,cv?10.5:7.,dotMsk) : 0.;
+  float gr=hash(px+fract(t*7.)*91.)-.5,a,da;
+  vec3 c,dc;
+  if(cv){
+    highp vec3 fl=base*base*(1.18+.24*ss(-.34,.36,jut)*ss(.06,.38,fd)*(1.-.14*ss(.76,.99,fd))*(.45+.55*fc))*(1.+.24*hot*(.5+.5*fc))*mix(.94,1.18,cl(uIntensity));
+    fl/=(1.+.26*fl);
+    c=cl3(sqrt(max(fl,vec3(0.)))+gr*.015);
+    dc=cl3(sqrt(max(fl*1.72+vec3(.048),vec3(0.))));
+    if(dPM>1e-4)dc=mix(dc,cl3(dPT*1.24+.1),dPM*.74);
+    a=clamp(fd*.56*mix(.78,1.12,cl(uIntensity))*uPresence,0.,.72);
+    da=clamp(dA*sqrt(a)*.68,0.,.62);
+  }else if(dk){
+    vec3 fill=base*(1.+.28*hot)*mix(.92,1.24,uIntensity);
+    c=fill+gr*.024;dc=min(fill*1.6,1.);
+    if(dPM>1e-4)dc=mix(dc,cl3(dPT*1.22+.08),dPM);
+    a=clamp(fd*.52*mix(.68,1.2,cl(uIntensity))*uPresence,0.,.82);
+    da=clamp(dA*sqrt(a)*.74,0.,.82);
+  }else{
+    float wP=uv.x*3.1+t*.48+1.3*n,dW=clamp((.48+.46*eP)*(.58+.42*(.48+.52*ss(-.36,.38,jut))),0.,.94),ePr=uPre0.w;
+    vec3 pI=sm(evalInkLight(pP,wP),pP),wB=sm(isP?mix(DAY_COBALT,DAY_CERULEAN,.5+.5*sin(wP)):evalInkLight(basePhase,wP),basePhase),iR=mix(wB,pI,dW);
+    if(sA>1e-4)iR=mix(iR,sm(mix(wB,evalInkLight(pP+sDy*1.3,wP),.68),pP+sDy*1.3),clamp(sA*.85,0.,.9));
+    else if(cW>1e-4)iR=mix(iR,sm(mix(wB,evalInkLight(cPh,wP),.45),cPh),clamp(cW*.86,0.,.9));
+    c=cl3(mix(iR,mix(uHotAnchor,wB*.88,sW),hot*.24)+gr*.022);
+    dc=cl3(mix(wB*.86,pI*.92,clamp(.26+dPM*.68,0.,.9)));
+    a=clamp(fd*.44*mix(.92,1.38,cl(uIntensity))*ePr,0.,.68);
+    da=clamp(dA*(.48+.42*sqrt(a))*ePr,0.,.72);
+  }
+  highp float outAlpha=clamp(a+da*(1.-a),0.,1.);
+  highp vec3 premulRgb=clamp(c,0.,1.)*a*(1.-da)+clamp(dc,0.,1.)*da;
+  if(outAlpha>.0006){
+    highp vec2 dp = gl_FragCoord.xy + fract(t * 1.7) * vec2(37., 19.);
+    highp vec3 d3=vec3(ign(dp)-ign(dp.yx+vec2(11.3,27.1)),ign(dp+vec2(17.1,31.7))-ign(dp.yx+vec2(43.9,7.3)),ign(dp+vec2(53.3,13.9))-ign(dp.yx+vec2(29.7,61.1)));
+    highp float dF=smoothstep(.0006,.008,outAlpha);
+    outAlpha = clamp(outAlpha + d3.x * (.85 / 255.) * dF, 0., 1.);
+    premulRgb=clamp(premulRgb+d3*(1.15/255.)*dF,vec3(0.),vec3(outAlpha));
+  }
+  outColor = clamp(vec4(premulRgb, outAlpha), 0., 1.);
+}`
+
 function caFx(n) {
   return +n.toFixed(4)
 }
 
+function caClamp01(v) {
+  const n = Number(v)
+  return Number.isFinite(n) ? (n < 0 ? 0 : n > 1 ? 1 : n) : 0
+}
+
 function caScaleReach(r) {
   return Math.max(0.08, Math.min(0.98, caFx(r / CA_HEIGHT_RATIO)))
+}
+
+function caComputeHorizonUniforms(dark, presence, prism, surge, speed, spectrumCode, semanticCode) {
+  const sp = surge > 1e-4 ? caClamp01(surge) : 0
+  const cp = surge < -1e-4 ? caClamp01(-surge) : 0
+  const p1m = sp > 0 ? Math.pow(1 - sp, 1.45) : cp > 0 ? Math.pow(1 - cp, 1.35) : 1
+  const sc = Math.max(0, Math.min(6, Math.round(Number(spectrumCode) || 0)))
+  const semId = Math.floor((Number(semanticCode) || 0) + 0.001)
+  const bd = CA_H_BASE_D[sc] || CA_H_BASE_D[0]
+  const pd = CA_H_PRISM_D[sc] || CA_H_PRISM_D[0]
+  const ld = CA_H_LIGHT[sc] || CA_H_LIGHT[0]
+  const semPair = (dark ? CA_H_SEM_D : CA_H_SEM_L)[semId < 1.5 ? 1 : semId < 2.5 ? 2 : 3]
+  return {
+    pre0: [
+      sp > 0 ? Math.sin(sp * Math.PI) * (1 - 0.32 * sp) : cp > 0 ? Math.sin(cp * Math.PI) * (1 - 0.28 * cp) : 0,
+      sp > 0 ? 1.15 * (1 - p1m) : cp > 0 ? 0.04 + 0.43 * (1 - p1m) : 0,
+      cp > 0 ? 0.7 * p1m + 0.04 : 0,
+      Math.pow(caClamp01(presence), 0.68),
+    ],
+    pre1: [
+      semId + 8, // conversation mode (`cv = true`)
+      semId > 0.5 ? caClamp01(1 - (semanticCode - semId) / 0.98) : 0,
+      sc === 5 ? prism * 0.28 : prism,
+      0.6 * (1 + 0.08 * (speed - 1)),
+    ],
+    modes: [bd[0], pd[0], ld[0], sc === 0 ? 1 : 0],
+    baseA: bd[1],
+    baseB: bd[2],
+    prismA: pd[1],
+    prismB: pd[2],
+    lightA: ld[1],
+    lightB: ld[2],
+    surgeLead: CA_HSL[sc] || CA_HSL[0],
+    chimeLead: CA_HCL[sc] || CA_HCL[0],
+    hotAnchor: CA_HHA[sc] || CA_HHA[0],
+    semA: semPair[0],
+    semB: semPair[1],
+  }
+}
+
+function createHorizonWebGL2Renderer(canvas) {
+  let gl = null
+  try {
+    gl = canvas?.getContext?.('webgl2', {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: false,
+      preserveDrawingBuffer: false,
+      powerPreference: 'low-power',
+    }) || null
+  } catch { gl = null }
+  if (!gl || gl.isContextLost?.()) return null
+
+  let prog = null
+  const u = {}
+
+  const compile = (type, src) => {
+    const sh = gl.createShader(type)
+    gl.shaderSource(sh, src)
+    gl.compileShader(sh)
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(sh) || 'shader compile error'
+      try { gl.deleteShader(sh) } catch { /* ignore */ }
+      throw new Error(log)
+    }
+    return sh
+  }
+
+  const free = () => {
+    if (prog) {
+      try { gl.deleteProgram(prog) } catch { /* ignore */ }
+      prog = null
+    }
+  }
+
+  try {
+    const vs = compile(gl.VERTEX_SHADER, CA_VERT_SHADER)
+    const fs = compile(gl.FRAGMENT_SHADER, CA_HORIZON_FRAG_SHADER)
+    prog = gl.createProgram()
+    gl.attachShader(prog, vs)
+    gl.attachShader(prog, fs)
+    gl.linkProgram(prog)
+    try { gl.deleteShader(vs); gl.deleteShader(fs) } catch { /* ignore */ }
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      const log = gl.getProgramInfoLog(prog) || 'program link error'
+      free()
+      throw new Error(log)
+    }
+    for (let i = 0; i < CA_UNIFORM_NAMES.length; i += 1) {
+      const name = CA_UNIFORM_NAMES[i]
+      u[name] = gl.getUniformLocation(prog, name)
+    }
+  } catch {
+    free()
+    return null
+  }
+
+  return {
+    mode: 'webgl2',
+    isLost: () => Boolean(gl.isContextLost?.()),
+    clear() {
+      if (!prog || gl.isContextLost?.()) return
+      gl.viewport(0, 0, canvas.width || 1, canvas.height || 1)
+      gl.clearColor(0, 0, 0, 0)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+    },
+    draw(w, h, dpr, timeSec, dark, intensity, opt, spectrumCode) {
+      if (!prog || gl.isContextLost?.() || w <= 0 || h <= 0) return
+      const semCode = CA_SEMANTIC_MODES[opt.semantic] || 0
+      const presence = caClamp01(opt.strength) * caClamp01(intensity)
+      if (presence <= 0.004) {
+        this.clear()
+        return
+      }
+      const hu = caComputeHorizonUniforms(
+        dark,
+        presence,
+        caClamp01(opt.prism),
+        Number(opt.surge) || 0,
+        Number(opt.speed) || 0.72,
+        spectrumCode,
+        semCode,
+      )
+      gl.viewport(0, 0, w, h)
+      gl.useProgram(prog)
+      if (u.uRes) gl.uniform2f(u.uRes, w, h)
+      if (u.uDpr) gl.uniform1f(u.uDpr, Math.max(0.5, dpr || 1))
+      if (u.uTime) gl.uniform1f(u.uTime, timeSec)
+      if (u.uDark) gl.uniform1f(u.uDark, dark ? 1 : 0)
+      if (u.uReach) gl.uniform1f(u.uReach, Math.max(0.08, Math.min(0.98, Number(opt.reach) || 0.55)))
+      if (u.uIntensity) gl.uniform1f(u.uIntensity, caClamp01(intensity))
+      if (u.uPresence) gl.uniform1f(u.uPresence, presence)
+      if (u.uPrism) gl.uniform1f(u.uPrism, caClamp01(opt.prism))
+      if (u.uSurge) gl.uniform1f(u.uSurge, Number(opt.surge) || 0)
+      if (u.uSpeed) gl.uniform1f(u.uSpeed, Number(opt.speed) || 0.72)
+      if (u.uSpectrum) gl.uniform1f(u.uSpectrum, spectrumCode)
+      if (u.uSemantic) gl.uniform1f(u.uSemantic, semCode)
+      if (u.uPre0) gl.uniform4f(u.uPre0, hu.pre0[0], hu.pre0[1], hu.pre0[2], hu.pre0[3])
+      if (u.uPre1) gl.uniform4f(u.uPre1, hu.pre1[0], hu.pre1[1], hu.pre1[2], hu.pre1[3])
+      if (u.uSpecModes) gl.uniform4f(u.uSpecModes, hu.modes[0], hu.modes[1], hu.modes[2], hu.modes[3])
+      for (let i = 0; i < CA_HG3.length; i += 1) {
+        const k = CA_HG3[i]
+        const loc = u['u' + k[0].toUpperCase() + k.slice(1)]
+        const v = hu[k]
+        if (loc && v) gl.uniform3f(loc, v[0], v[1], v[2])
+      }
+      gl.clearColor(0, 0, 0, 0)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+    },
+    dispose(releaseContext = true) {
+      free()
+      if (releaseContext) {
+        try { gl.getExtension?.('WEBGL_lose_context')?.loseContext?.() } catch { /* ignore */ }
+      }
+    },
+  }
 }
 
 /**
@@ -194,6 +592,10 @@ export function caResolveSpectrumCode(cfg) {
   return 0
 }
 
+/**
+ * Graceful 2D Canvas fallback when WebGL2 is unavailable (e.g. headless jsdom tests).
+ * Uses strictly `source-over` compositing with restrained horizon translucency.
+ */
 export function caDrawHorizonFrame(ctx2d, w, h, nowMs, dark, opt, spectrumCode, ambientMul) {
   if (!ctx2d || w <= 0 || h <= 0) return
   ctx2d.clearRect(0, 0, w, h)
@@ -202,34 +604,34 @@ export function caDrawHorizonFrame(ctx2d, w, h, nowMs, dark, opt, spectrumCode, 
 
   const semCode = CA_SEMANTIC_MODES[opt.semantic] || 0
   const tSec = nowMs * 0.001 * Math.max(0.25, opt.speed || 0.72)
-  const reachPx = Math.max(24, h * Math.max(0.25, Math.min(1.05, opt.reach || 0.5)))
+  const reachPx = Math.max(24, h * Math.max(0.32, Math.min(0.95, opt.reach || 0.6)))
 
   const c1 = caSampleHorizonTone(spectrumCode, semCode, dark, 0.15 + tSec * 0.04, [0, 0, 0])
   const c2 = caSampleHorizonTone(spectrumCode, semCode, dark, 0.52 - tSec * 0.032, [0, 0, 0])
   const c3 = caSampleHorizonTone(spectrumCode, semCode, dark, 0.84 + tSec * 0.028, [0, 0, 0])
 
-  const baseAlpha = dark ? 0.34 : 0.22
-  const surgeBoost = Math.abs(opt.surge || 0) * (dark ? 0.24 : 0.18)
-  const peakA = Math.min(0.68, (baseAlpha + surgeBoost) * alphaMul)
+  const baseAlpha = dark ? 0.28 : 0.18
+  const surgeBoost = Math.abs(opt.surge || 0) * (dark ? 0.16 : 0.11)
+  const peakA = Math.min(dark ? 0.42 : 0.28, (baseAlpha + surgeBoost) * alphaMul)
 
   ctx2d.save()
-  ctx2d.globalCompositeOperation = dark ? 'lighter' : 'source-over'
+  ctx2d.globalCompositeOperation = 'source-over'
 
-  // 3 drifting volumetric bottom-horizon lobes (mirrors upstream dual-wave + edge-fade canopy)
   const lobes = [
-    { x: w * (0.24 + 0.07 * Math.sin(tSec * 0.48)), rx: w * 0.44, ry: reachPx * 0.92, col: c1, a: peakA * 0.82 },
-    { x: w * (0.52 + 0.06 * Math.cos(tSec * 0.39 + 1.1)), rx: w * 0.52, ry: reachPx * 1.04, col: c2, a: peakA },
-    { x: w * (0.78 + 0.07 * Math.sin(tSec * 0.43 + 2.4)), rx: w * 0.42, ry: reachPx * 0.88, col: c3, a: peakA * 0.78 },
+    { x: w * (0.22 + 0.07 * Math.sin(tSec * 0.48)), rx: w * 0.46, ry: reachPx * 0.88, col: c1, a: peakA * 0.65 },
+    { x: w * (0.50 + 0.06 * Math.cos(tSec * 0.39 + 1.1)), rx: w * 0.56, ry: reachPx * 0.96, col: c2, a: peakA * 0.82 },
+    { x: w * (0.78 + 0.07 * Math.sin(tSec * 0.43 + 2.4)), rx: w * 0.46, ry: reachPx * 0.84, col: c3, a: peakA * 0.62 },
   ]
 
   for (let i = 0; i < lobes.length; i += 1) {
     const lb = lobes[i]
     ctx2d.save()
-    ctx2d.translate(lb.x, h + reachPx * 0.12)
-    ctx2d.scale(1, Math.max(0.2, lb.ry / Math.max(1, lb.rx)))
+    ctx2d.translate(lb.x, h + reachPx * 0.14)
+    ctx2d.scale(1, Math.max(0.18, lb.ry / Math.max(1, lb.rx)))
     const g = ctx2d.createRadialGradient(0, 0, 0, 0, 0, lb.rx)
     g.addColorStop(0, `rgba(${lb.col[0]}, ${lb.col[1]}, ${lb.col[2]}, ${lb.a.toFixed(4)})`)
-    g.addColorStop(0.46, `rgba(${lb.col[0]}, ${lb.col[1]}, ${lb.col[2]}, ${(lb.a * 0.36).toFixed(4)})`)
+    g.addColorStop(0.38, `rgba(${lb.col[0]}, ${lb.col[1]}, ${lb.col[2]}, ${(lb.a * 0.45).toFixed(4)})`)
+    g.addColorStop(0.72, `rgba(${lb.col[0]}, ${lb.col[1]}, ${lb.col[2]}, ${(lb.a * 0.12).toFixed(4)})`)
     g.addColorStop(1, `rgba(${lb.col[0]}, ${lb.col[1]}, ${lb.col[2]}, 0)`)
     ctx2d.fillStyle = g
     ctx2d.beginPath()
@@ -238,15 +640,15 @@ export function caDrawHorizonFrame(ctx2d, w, h, nowMs, dark, opt, spectrumCode, 
     ctx2d.restore()
   }
 
-  // Ignition / completion chromatic horizon arc (`surge > 0` or `surge < 0`)
-  if (Math.abs(opt.surge || 0) > 0.03) {
-    const sA = Math.min(0.45, Math.abs(opt.surge) * (dark ? 0.42 : 0.28) * alphaMul)
-    const arc = ctx2d.createLinearGradient(0, h, 0, Math.max(0, h - reachPx * 0.55))
+  if (Math.abs(opt.surge || 0) > 0.04) {
+    const sA = Math.min(0.2, Math.abs(opt.surge) * (dark ? 0.2 : 0.14) * alphaMul)
+    const arcH = Math.max(12, reachPx * 0.5)
+    const arc = ctx2d.createLinearGradient(0, h, 0, Math.max(0, h - arcH))
     arc.addColorStop(0, `rgba(${c2[0]}, ${c2[1]}, ${c2[2]}, ${sA.toFixed(4)})`)
-    arc.addColorStop(0.5, `rgba(${c1[0]}, ${c1[1]}, ${c1[2]}, ${(sA * 0.35).toFixed(4)})`)
+    arc.addColorStop(0.55, `rgba(${c1[0]}, ${c1[1]}, ${c1[2]}, ${(sA * 0.28).toFixed(4)})`)
     arc.addColorStop(1, `rgba(${c1[0]}, ${c1[1]}, ${c1[2]}, 0)`)
     ctx2d.fillStyle = arc
-    ctx2d.fillRect(0, Math.max(0, h - reachPx * 0.55), w, reachPx * 0.55)
+    ctx2d.fillRect(0, Math.max(0, h - arcH), w, arcH)
   }
 
   ctx2d.restore()
@@ -262,7 +664,9 @@ export function createConvAuraController(store, ctx, options = {}) {
   let destroyed = false
   let hostEl = null
   let canvasEl = null
+  let glRenderer = null
   let ctx2d = null
+  let convRoot = null
   let seatParent = null
   let phase = 'idle'
   let phaseAt = 0
@@ -277,6 +681,7 @@ export function createConvAuraController(store, ctx, options = {}) {
   let winBlurred = false
   let drawW = 0
   let drawH = 0
+  let drawDpr = 1
   const seenErrors = typeof WeakSet === 'function' ? new WeakSet() : null
   const opticsBuf = {}
 
@@ -335,13 +740,25 @@ export function createConvAuraController(store, ctx, options = {}) {
     return { running, awaiting, errorHit }
   }
 
-  const findConvSeat = () => {
-    if (doc.querySelector('[data-phase="hero"] [data-conversation-scroll]')) return null
+  /**
+   * Locate the active DSH conversation mount target.
+   * Prefers `[data-composer-seat]` inside the active `[data-conversation-content]`
+   * so the aura sits directly above DSH's sticky composer backdrop and strictly
+   * behind `[data-composer-card]` and `[data-composer-dock]` without ever being
+   * occluded by `[data-composer-seat]`'s opaque `linear-gradient(..., bg-base 36px)`.
+   */
+  const findConvTarget = () => {
+    if (doc.querySelector('[data-phase="hero"] [data-conversation-scroll], [data-conversation-content][data-content-phase="hero"]')) return null
     const panes = doc.querySelectorAll('[data-conversation-content]:not([data-conversation-variant="embedded"])')
     for (let i = 0; i < panes.length; i += 1) {
-      const p = panes[i]
-      if (!p || p.closest?.('[hidden], [inert], [aria-hidden="true"]')) continue
-      return p
+      const pane = panes[i]
+      if (!pane || pane.getAttribute?.('data-content-phase') === 'hero') continue
+      if (pane.closest?.('[hidden], [inert], [aria-hidden="true"]')) continue
+      const composerSeat = pane.querySelector?.('[data-composer-seat]') || null
+      if (composerSeat && !composerSeat.closest?.('[hidden], [inert], [aria-hidden="true"]')) {
+        return { root: pane, seat: composerSeat, isComposerSeat: true }
+      }
+      return { root: pane, seat: pane, isComposerSeat: false }
     }
     return null
   }
@@ -357,11 +774,22 @@ export function createConvAuraController(store, ctx, options = {}) {
     stopLoop()
     if (pollTimer) { clearInterval(pollTimer); pollTimer = 0 }
     if (resizeObs) { try { resizeObs.disconnect() } catch { /* ignore */ } resizeObs = null }
+    if (glRenderer) { try { glRenderer.dispose(true) } catch { /* ignore */ } glRenderer = null }
+    if (canvasEl) { try { canvasEl.width = 0; canvasEl.height = 0 } catch { /* ignore */ } }
     if (hostEl && hostEl.parentNode) hostEl.parentNode.removeChild(hostEl)
+    if (seatParent) {
+      try {
+        seatParent.removeAttribute(CA_SEAT_ATTR)
+        seatParent.removeAttribute('data-op-conv-aura-mode')
+      } catch { /* ignore */ }
+    }
     hostEl = null
     canvasEl = null
     ctx2d = null
+    convRoot = null
     seatParent = null
+    drawW = 0
+    drawH = 0
     phase = 'idle'
     wasRunning = false
     runStartedAt = 0
@@ -372,22 +800,23 @@ export function createConvAuraController(store, ctx, options = {}) {
     if (!canvasEl || !hostEl) return
     const rect = hostEl.getBoundingClientRect?.()
     const cw = Math.max(0, Math.round(rect?.width || seatParent?.clientWidth || 0))
-    const ch = Math.max(0, Math.round(rect?.height || Math.round((seatParent?.clientHeight || 0) * CA_HEIGHT_RATIO)))
+    const ch = Math.max(0, Math.round(rect?.height || Math.min(260, seatParent?.clientHeight || 0)))
     if (cw < 24 || ch < 16) return
-    // Cap internal bitmap resolution to ~280px wide for ultra-low CPU (<0.3ms/frame) with GPU bilinear smoothing
-    const scale = Math.min(0.4, 280 / Math.max(280, cw))
-    const bw = Math.max(64, Math.round(cw * scale))
-    const bh = Math.max(24, Math.round(ch * scale))
-    if (bw !== drawW || bh !== drawH) {
+    const rawDpr = Math.max(1, Math.min(2, Number(win?.devicePixelRatio) || 1))
+    const effDpr = glRenderer ? Math.max(0.5, Math.min(1, rawDpr * 0.65)) : Math.min(0.45, 320 / Math.max(320, cw))
+    const bw = Math.max(64, Math.round(cw * effDpr))
+    const bh = Math.max(24, Math.round(ch * effDpr))
+    if (bw !== drawW || bh !== drawH || effDpr !== drawDpr) {
       drawW = bw
       drawH = bh
+      drawDpr = effDpr
       canvasEl.width = bw
       canvasEl.height = bh
     }
   }
 
   const advancePhase = (now) => {
-    const sig = detectConvSignals(seatParent)
+    const sig = detectConvSignals(convRoot || seatParent)
     const setPh = (next, at = now) => {
       phase = next
       phaseAt = at
@@ -455,13 +884,18 @@ export function createConvAuraController(store, ctx, options = {}) {
     const darkStyle = cfg.motionLevel === 'ultra' ? 'vivid' : cfg.motionLevel === 'standard' ? 'balanced' : 'subtle'
     const opt = computeConvAuraOptics(ph, phaseAt, now, dark, wasRunning, opticsBuf, darkStyle)
     syncCanvasSize()
-    if (ctx2d && drawW > 0 && drawH > 0) {
+    if (drawW > 0 && drawH > 0) {
       const amb = Math.max(0, Math.min(1, (Number(cfg.ambientIntensity) || 100) / 100))
-      caDrawHorizonFrame(ctx2d, drawW, drawH, now, dark, opt, caResolveSpectrumCode(cfg), amb)
+      const specCode = caResolveSpectrumCode(cfg)
+      if (glRenderer && !glRenderer.isLost()) {
+        glRenderer.draw(drawW, drawH, drawDpr, now * 0.001, dark, amb, opt, specCode)
+      } else if (ctx2d) {
+        caDrawHorizonFrame(ctx2d, drawW, drawH, now, dark, opt, specCode, amb)
+      }
     }
     sleeping = false
     hostEl.setAttribute(CA_SLEEP_ATTR, '0')
-    const gap = Math.max(24, opt.frameMs || 110)
+    const gap = Math.max(glRenderer ? 24 : 32, opt.frameMs || (glRenderer ? 56 : 110))
     timerId = setTimeout(() => {
       if (destroyed) return
       if (typeof requestAnimationFrame === 'function') rafId = requestAnimationFrame(tick)
@@ -475,14 +909,19 @@ export function createConvAuraController(store, ctx, options = {}) {
       unmount()
       return
     }
-    const targetSeat = findConvSeat()
-    if (!targetSeat) {
+    const target = findConvTarget()
+    if (!target) {
       unmount()
       return
     }
-    if (!hostEl || !hostEl.isConnected || seatParent !== targetSeat) {
+    if (!hostEl || !hostEl.isConnected || seatParent !== target.seat || convRoot !== target.root) {
       unmount()
-      seatParent = targetSeat
+      convRoot = target.root
+      seatParent = target.seat
+      try {
+        seatParent.setAttribute(CA_SEAT_ATTR, '1')
+        seatParent.setAttribute('data-op-conv-aura-mode', target.isComposerSeat ? 'composer-seat' : 'pane')
+      } catch { /* ignore */ }
       hostEl = doc.createElement('div')
       hostEl.id = CA_HOST_ID
       hostEl.className = 'op-conv-aura-host'
@@ -493,10 +932,19 @@ export function createConvAuraController(store, ctx, options = {}) {
       canvasEl = doc.createElement('canvas')
       canvasEl.className = 'op-conv-aura-canvas'
       hostEl.appendChild(canvasEl)
-      try { ctx2d = canvasEl.getContext?.('2d') || null } catch { ctx2d = null }
 
-      if (seatParent.firstChild) seatParent.insertBefore(hostEl, seatParent.firstChild)
-      else seatParent.appendChild(hostEl)
+      glRenderer = createHorizonWebGL2Renderer(canvasEl)
+      if (!glRenderer) {
+        try { ctx2d = canvasEl.getContext?.('2d') || null } catch { ctx2d = null }
+      } else {
+        canvasEl.addEventListener?.('webglcontextlost', (e) => {
+          try { e?.preventDefault?.() } catch { /* ignore */ }
+          stopLoop()
+        })
+      }
+
+      // Append inside seatParent (safer for React reconciliation); CSS z-index: 0 vs 1 handles stacking
+      seatParent.appendChild(hostEl)
 
       phase = 'idle'
       phaseAt = nowMs() - CA_IDLE_MS
@@ -550,6 +998,13 @@ export function createConvAuraController(store, ctx, options = {}) {
       try { unsub?.() } catch { /* ignore */ }
       unmount()
     },
-    getDebugState: () => ({ destroyed, mounted: Boolean(hostEl && hostEl.isConnected), phase, sleeping }),
+    getDebugState: () => ({
+      destroyed,
+      mounted: Boolean(hostEl && hostEl.isConnected),
+      phase,
+      sleeping,
+      renderer: glRenderer ? 'webgl2' : ctx2d ? '2d' : 'none',
+      seatMode: seatParent?.getAttribute?.('data-op-conv-aura-mode') || 'none',
+    }),
   }
 }

@@ -2,6 +2,13 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.7] - 2026-12-28 (Conversation Bottom Ambient Aura WebGL2 & DSH 0.4.0 Layering Fix)
+
+- **Conversation Bottom Ambient Aura (`conv-aura.js`, `motion.css`)**:
+  - Fixed DSH 0.4.0 layering bug where `.op-conv-aura-host` previously overlaid chat messages (with additive `lighter` blowout) or got completely occluded by `[data-composer-seat]`'s opaque `linear-gradient(180deg, transparent 0px, var(--dsw-alias-bg-base) 36px)` scroll mask.
+  - Now mounts directly inside active `[data-composer-seat]` (preserving its native `position: sticky; bottom: 0` and scroll occlusion) with `isolation: isolate`, aura at `z-index: 0`, composer card & telemetry dock at `z-index: 1`, and double top-edge feathering so the horizon glow cradles the composer cleanly without ever washing out chat text or producing a hard cutoff seam.
+  - Upgraded renderer to upstream `RMvdesi/obsidian-prism` `ripple-core.js` WebGL2 `HORIZON_FRAGMENT_SHADER` (`fbm3` living horizon waves, perceptual linear-light color loops, perspective halftone dot shimmer, interleaved gradient noise dithering, and all 7 semantic phases) with graceful `source-over` 2D Canvas fallback.
+
 ## [1.2.6] - 2026-12-28 (Upstream runtime & visual parity + #8 composerDrafts fix)
 
 - **Animated Top-Right Theme Toggle & Hot-Reload Hardening (`header-bar.js`, `overview-card.css`, `build.mjs`, `main.js`)**:
