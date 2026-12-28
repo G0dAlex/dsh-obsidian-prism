@@ -3,7 +3,7 @@
  * Mounts optical CSS, ambient aura, keyboard shortcuts, settings rows, and
  * the Shadow-DOM Studio panel, with complete lossless teardown on dispose.
  */
-import { clearHtmlAttributes, createPrismStore, syncHtmlAttributes } from './state.js'
+import { clearHtmlAttributes, createPrismStore, isForceDisabledByUrl, syncHtmlAttributes } from './state.js'
 import { createStudioPanel } from './studio-panel.js'
 import { effectivePrismKey } from './dock-tools.js'
 import { attachSettingsRows } from './settings-rows.js'
@@ -12,6 +12,9 @@ import { createPrismRimController } from './features/prism-rim.js'
 import { createSmoothCaretController } from './features/smooth-caret.js'
 import { createSpringChoreography } from './features/motion-engine.js'
 import { createWallpaperController } from './features/wallpaper.js'
+import { createHomePlaqueController } from './features/home-plaque.js'
+import { createVisualAccentsController } from './features/visual-accents.js'
+import { createConvReorderController } from './features/conv-reorder.js'
 import { createPixelMascotsController } from './features/pixel-mascots.js'
 import { createWorkbenchEnhancer } from './features/workbench-enhancer.js'
 import { attachModelPickerController } from './features/model-picker.js'
@@ -62,6 +65,13 @@ export function createClientPlugin(React, bundledCss, version) {
         let teardown = null
         const start = () => {
           if (cancelled || mounted || typeof document === 'undefined') return
+          if (isForceDisabledByUrl()) {
+            try {
+              document.documentElement?.removeAttribute('data-dsh-prism-boot')
+              document.documentElement?.setAttribute('data-dsh-prism', 'off')
+            } catch { /* ignore */ }
+            return
+          }
           // Global single-instance owner guard: DSH Desktop can evaluate a client bundle
           // twice across restarts/reloads; never allow two copies to fight over DOM/menus,
           // but re-mount cleanly if the previous <style> element was detached during a rebuild.
@@ -94,6 +104,9 @@ export function createClientPlugin(React, bundledCss, version) {
           }
 
           const wallpaper = createWallpaperController(store)
+          const homePlaque = createHomePlaqueController(store, wallpaper)
+          const visualAccents = createVisualAccentsController(store)
+          const convReorder = createConvReorderController(store)
           const ripple = createMatrixRippleController(store)
           const prismRim = createPrismRimController(store)
           const smoothCaret = createSmoothCaretController(store)
@@ -199,6 +212,9 @@ export function createClientPlugin(React, bundledCss, version) {
             try { smoothCaret.dispose() } catch { /* ignore */ }
             try { prismRim.dispose() } catch { /* ignore */ }
             try { ripple.dispose() } catch { /* ignore */ }
+            try { convReorder.dispose() } catch { /* ignore */ }
+            try { visualAccents.dispose() } catch { /* ignore */ }
+            try { homePlaque.dispose() } catch { /* ignore */ }
             try { wallpaper.dispose() } catch { /* ignore */ }
             try {
               const s = document.getElementById(STYLE_ELEMENT_ID)

@@ -1,10 +1,17 @@
 /**
- * Low-risk Omni file preview subset.
+ * Omni Native File Preview & Built-in Multimodal Preview Workbench (`omni-preview.js`).
  *
- * This adapter is deliberately stock-first: it never intercepts a native link,
- * reads a path, starts a server, or makes a network request. It only adds an
- * explicit button beside a DSH-rendered local file link when the host has
- * its own session-scoped Better Sidebar `openFile` method.
+ * Adapted from upstream RMvdesi/obsidian-prism (`vendor/omni-viewer`):
+ *   1. Stock-first native link button: adds a DSH native Better Sidebar `openFile`
+ *      button beside explicit local file links (zero link interception, zero disk
+ *      reads, zero network requests, >200 MiB yields to host).
+ *   2. Built-in Multimodal Preview Workbench (`#dsh-prism-omni-modal`) for already-rendered
+ *      DOM payloads (zero disk reads, pure DOM construction):
+ *        - JSON interactive collapsible tree + pretty view
+ *        - CSV / TSV searchable table view
+ *        - SVG sandboxed image render + zoom/pan viewer (`data:image/svg+xml` inside `<img>`)
+ *        - Markdown structured reader view
+ *        - Image zoom & drag pan viewer (`+` / `-` / `1:1` / wheel zoom)
  */
 import { createTranslator } from '../../shared/i18n.js'
 
@@ -17,6 +24,8 @@ const FILE_SELECTOR = [
   '[data-omni-file]',
 ].join(', ')
 const OMNI_OWN_BUTTON = 'data-dsh-prism-omni-preview-button'
+const OMNI_WB_BTN_ATTR = 'data-dsh-prism-omni-wb-btn'
+const OMNI_MODAL_ID = 'dsh-prism-omni-modal'
 const MAX_PATH = 2048
 const MAX_PREVIEW_BYTES = 200 * 1024 * 1024
 const OMNI_FORMATS = new Map([
@@ -129,6 +138,225 @@ export function openOmniPreview(provider, payload) {
   return true
 }
 
+/**
+ * Pure RFC-4180 CSV/TSV parser (bounded to 300 rows x 40 cols).
+ */
+export function omniParseCsv(text, delimiter = ',') {
+  const src = String(text || '').replace(/\r\n?/g, '\n').trim()
+  if (!src) return { headers: [], rows: [] }
+  const delim = delimiter || (src.includes('\t') && !src.includes(',') ? '\t' : ',')
+  const records = []
+  let row = []
+  let cell = ''
+  let inQuotes = false
+  for (let i = 0; i < src.length && records.length < 301; i += 1) {
+    const ch = src[i]
+    if (inQuotes) {
+      if (ch === '"' && src[i + 1] === '"') { cell += '"'; i += 1 }
+      else if (ch === '"') inQuotes = false
+      else cell += ch
+    } else if (ch === '"') {
+      inQuotes = true
+    } else if (ch === delim) {
+      if (row.length < 40) row.push(cell.trim())
+      cell = ''
+    } else if (ch === '\n') {
+      if (row.length < 40) row.push(cell.trim())
+      if (row.some((c) => c.length > 0)) records.push(row)
+      row = []
+      cell = ''
+    } else {
+      cell += ch
+    }
+  }
+  if (row.length < 40) row.push(cell.trim())
+  if (row.some((c) => c.length > 0) && records.length < 301) records.push(row)
+  if (!records.length) return { headers: [], rows: [] }
+  return { headers: records[0], rows: records.slice(1) }
+}
+
+/**
+ * Classifies rendered code block text into an interactive Omni Workbench mode.
+ */
+export function omniClassifyCodeContent(langHint, text) {
+  const raw = String(text || '').trim()
+  if (raw.length < 16 || raw.length > 220_000) return ''
+  const lang = String(langHint || '').trim().toLowerCase()
+  if (lang === 'svg' || (/^<svg\b[\s\S]*<\/svg>$/i.test(raw) && !/<script\b/i.test(raw))) return 'svg'
+  if (lang === 'json' || lang === 'jsonc' || ((raw.startsWith('{') && raw.endsWith('}')) || (raw.startsWith('[') && raw.endsWith(']')))) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object') return 'json'
+    } catch { /* not strict JSON */ }
+  }
+  if (lang === 'csv' || lang === 'tsv') {
+    const parsed = omniParseCsv(raw, lang === 'tsv' ? '\t' : ',')
+    if (parsed.headers.length >= 2 && parsed.rows.length >= 1) return lang
+  }
+  if (lang === 'md' || lang === 'markdown') return 'markdown'
+  return ''
+}
+
+export function omniBuildJsonTree(doc, value, keyLabel = '', depth = 0) {
+  if (depth > 8) {
+    const leaf = doc.createElement('div')
+    leaf.className = 'op-omni-jleaf'
+    leaf.textContent = `${keyLabel ? `${keyLabel}: ` : ''}[…]`
+    return leaf
+  }
+  if (value !== null && typeof value === 'object') {
+    const isArr = Array.isArray(value)
+    const entries = isArr ? value.map((v, i) => [String(i), v]) : Object.entries(value)
+    const details = doc.createElement('details')
+    details.className = 'op-omni-jnode'
+    if (depth < 2) details.open = true
+    const summary = doc.createElement('summary')
+    summary.className = 'op-omni-jsum'
+    summary.textContent = `${keyLabel ? `${keyLabel}: ` : ''}${isArr ? `Array(${entries.length})` : `Object(${entries.length})`}`
+    details.appendChild(summary)
+    const body = doc.createElement('div')
+    body.className = 'op-omni-jchildren'
+    const lim = Math.min(entries.length, 80)
+    for (let i = 0; i < lim; i += 1) {
+      body.appendChild(omniBuildJsonTree(doc, entries[i][1], entries[i][0], depth + 1))
+    }
+    if (entries.length > lim) {
+      const more = doc.createElement('div')
+      more.className = 'op-omni-jmore'
+      more.textContent = `… +${entries.length - lim} more`
+      body.appendChild(more)
+    }
+    details.appendChild(body)
+    return details
+  }
+  const row = doc.createElement('div')
+  row.className = 'op-omni-jleaf'
+  if (keyLabel) {
+    const k = doc.createElement('span')
+    k.className = 'op-omni-jkey'
+    k.textContent = `${keyLabel}: `
+    row.appendChild(k)
+  }
+  const v = doc.createElement('span')
+  const t = value === null ? 'null' : typeof value
+  v.className = `op-omni-jval is-${t}`
+  v.textContent = t === 'string' ? JSON.stringify(value) : String(value)
+  row.appendChild(v)
+  return row
+}
+
+function omniRenderMarkdownDom(doc, text) {
+  const wrap = doc.createElement('div')
+  wrap.className = 'op-omni-md'
+  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n')
+  let inCode = false
+  let codeBuf = []
+  const flushCode = () => {
+    if (!codeBuf.length) return
+    const pre = doc.createElement('pre')
+    pre.className = 'op-omni-md-code'
+    pre.textContent = codeBuf.join('\n')
+    wrap.appendChild(pre)
+    codeBuf = []
+  }
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (/^```/.test(line.trim())) {
+      if (inCode) flushCode()
+      inCode = !inCode
+      continue
+    }
+    if (inCode) { codeBuf.push(line); continue }
+    const hm = /^(#{1,4})\s+(.+)$/.exec(line)
+    if (hm) {
+      const h = doc.createElement(`h${Math.min(4, hm[1].length)}`)
+      h.textContent = hm[2]
+      wrap.appendChild(h)
+    } else if (/^>\s?/.test(line)) {
+      const bq = doc.createElement('blockquote')
+      bq.textContent = line.replace(/^>\s?/, '')
+      wrap.appendChild(bq)
+    } else if (/^[-*+]\s+/.test(line)) {
+      const li = doc.createElement('div')
+      li.className = 'op-omni-md-li'
+      li.textContent = `• ${line.replace(/^[-*+]\s+/, '')}`
+      wrap.appendChild(li)
+    } else if (line.trim()) {
+      const p = doc.createElement('p')
+      p.textContent = line
+      wrap.appendChild(p)
+    }
+  }
+  flushCode()
+  return wrap
+}
+
+function omniBuildZoomViewport(doc, imgSrc, alt) {
+  const stage = doc.createElement('div')
+  stage.className = 'op-omni-zoom-stage'
+  const bar = doc.createElement('div')
+  bar.className = 'op-omni-zoom-bar'
+  let scale = 1
+  let tx = 0
+  let ty = 0
+  const img = doc.createElement('img')
+  img.className = 'op-omni-zoom-img'
+  img.src = imgSrc
+  img.alt = alt || ''
+  img.draggable = false
+  const pctLabel = doc.createElement('span')
+  pctLabel.className = 'op-omni-zoom-pct'
+  const apply = () => {
+    img.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0) scale(${scale.toFixed(2)})`
+    pctLabel.textContent = `${Math.round(scale * 100)}%`
+  }
+  const mkBtn = (txt, fn) => {
+    const b = doc.createElement('button')
+    b.type = 'button'
+    b.className = 'op-omni-wb-btn'
+    b.textContent = txt
+    b.addEventListener('click', fn)
+    return b
+  }
+  bar.append(
+    mkBtn('−', () => { scale = Math.max(0.25, scale - 0.25); apply() }),
+    pctLabel,
+    mkBtn('+', () => { scale = Math.min(5, scale + 0.25); apply() }),
+    mkBtn('1:1', () => { scale = 1; tx = 0; ty = 0; apply() }),
+  )
+  const canvas = doc.createElement('div')
+  canvas.className = 'op-omni-zoom-canvas'
+  canvas.appendChild(img)
+  canvas.addEventListener('wheel', (ev) => {
+    ev.preventDefault()
+    const delta = ev.deltaY > 0 ? -0.15 : 0.15
+    scale = Math.max(0.25, Math.min(5, scale + delta))
+    apply()
+  }, { passive: false })
+  let dragging = false
+  let sx = 0
+  let sy = 0
+  canvas.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return
+    dragging = true
+    sx = ev.clientX - tx
+    sy = ev.clientY - ty
+  })
+  canvas.addEventListener('pointermove', (ev) => {
+    if (!dragging) return
+    tx = ev.clientX - sx
+    ty = ev.clientY - sy
+    apply()
+  })
+  const stopDrag = () => { dragging = false }
+  canvas.addEventListener('pointerup', stopDrag)
+  canvas.addEventListener('pointercancel', stopDrag)
+  canvas.addEventListener('pointerleave', stopDrag)
+  apply()
+  stage.append(bar, canvas)
+  return stage
+}
+
 export function createOmniPreviewController(ctx, store, options = {}) {
   const doc = options.document || (typeof document !== 'undefined' ? document : null)
   const win = options.window || (typeof window !== 'undefined' ? window : globalThis)
@@ -139,21 +367,153 @@ export function createOmniPreviewController(ctx, store, options = {}) {
   let destroyed = false
   let timer = null
   let observer = null
+  let modalEl = null
   const mounted = new Set()
   const translate = () => createTranslator(store?.get?.().language || 'auto').t
+
+  const closeModal = () => {
+    if (modalEl && modalEl.parentNode) modalEl.parentNode.removeChild(modalEl)
+    modalEl = null
+    const leftover = doc.getElementById?.(OMNI_MODAL_ID)
+    if (leftover && leftover.parentNode) leftover.parentNode.removeChild(leftover)
+  }
+
+  const openWorkbench = ({ kind, title, text = '', imgSrc = '' }) => {
+    if (!doc.body) return
+    closeModal()
+    const t = translate()
+    const backdrop = doc.createElement('div')
+    backdrop.id = OMNI_MODAL_ID
+    backdrop.className = 'op-omni-modal-backdrop'
+    backdrop.setAttribute('role', 'dialog')
+    backdrop.setAttribute('aria-modal', 'true')
+    backdrop.setAttribute('aria-label', title || t('omniWorkbenchTitle'))
+    backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) closeModal() })
+
+    const dialog = doc.createElement('div')
+    dialog.className = 'op-omni-modal'
+
+    const head = doc.createElement('div')
+    head.className = 'op-omni-modal-head'
+    const titleEl = doc.createElement('strong')
+    titleEl.className = 'op-omni-modal-title'
+    titleEl.textContent = title || `${t('omniWorkbenchTitle')} · ${String(kind).toUpperCase()}`
+
+    const headActions = doc.createElement('div')
+    headActions.className = 'op-omni-modal-actions'
+    if (text) {
+      const copyBtn = doc.createElement('button')
+      copyBtn.type = 'button'
+      copyBtn.className = 'op-omni-wb-btn'
+      copyBtn.textContent = t('annCopyText')
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await win?.navigator?.clipboard?.writeText?.(text)
+          copyBtn.textContent = t('inlineDiffCopied')
+          setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = t('annCopyText') }, 1200)
+        } catch { /* ignore */ }
+      })
+      headActions.appendChild(copyBtn)
+    }
+    const closeBtn = doc.createElement('button')
+    closeBtn.type = 'button'
+    closeBtn.className = 'op-omni-wb-btn'
+    closeBtn.textContent = t('btnClose')
+    closeBtn.addEventListener('click', closeModal)
+    headActions.appendChild(closeBtn)
+    head.append(titleEl, headActions)
+
+    const body = doc.createElement('div')
+    body.className = 'op-omni-modal-body'
+
+    if (kind === 'json') {
+      try {
+        const parsed = JSON.parse(text)
+        const treeWrap = doc.createElement('div')
+        treeWrap.className = 'op-omni-json-tree'
+        treeWrap.appendChild(omniBuildJsonTree(doc, parsed))
+        body.appendChild(treeWrap)
+      } catch {
+        const pre = doc.createElement('pre')
+        pre.textContent = text
+        body.appendChild(pre)
+      }
+    } else if (kind === 'csv' || kind === 'tsv') {
+      const parsed = omniParseCsv(text, kind === 'tsv' ? '\t' : ',')
+      const filterInput = doc.createElement('input')
+      filterInput.type = 'text'
+      filterInput.className = 'op-omni-table-filter'
+      filterInput.placeholder = t('omniTableFilter')
+      const tableWrap = doc.createElement('div')
+      tableWrap.className = 'op-omni-table-wrap'
+      const renderTable = (q) => {
+        while (tableWrap.firstChild) tableWrap.removeChild(tableWrap.firstChild)
+        const needle = String(q || '').trim().toLowerCase()
+        const table = doc.createElement('table')
+        table.className = 'op-omni-table'
+        const thead = doc.createElement('thead')
+        const htr = doc.createElement('tr')
+        for (const h of parsed.headers) {
+          const th = doc.createElement('th')
+          th.textContent = h
+          htr.appendChild(th)
+        }
+        thead.appendChild(htr)
+        const tbody = doc.createElement('tbody')
+        for (const r of parsed.rows) {
+          if (needle && !r.some((c) => c.toLowerCase().includes(needle))) continue
+          const tr = doc.createElement('tr')
+          for (let c = 0; c < parsed.headers.length; c += 1) {
+            const td = doc.createElement('td')
+            td.textContent = r[c] ?? ''
+            tr.appendChild(td)
+          }
+          tbody.appendChild(tr)
+        }
+        table.append(thead, tbody)
+        tableWrap.appendChild(table)
+      }
+      filterInput.addEventListener('input', () => renderTable(filterInput.value))
+      renderTable('')
+      body.append(filterInput, tableWrap)
+    } else if (kind === 'svg') {
+      const safeSvg = String(text || '').replace(/<script[\s\S]*?<\/script>/gi, '')
+      const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(safeSvg)}`
+      body.appendChild(omniBuildZoomViewport(doc, dataUrl, title || 'SVG'))
+    } else if (kind === 'image' && imgSrc) {
+      body.appendChild(omniBuildZoomViewport(doc, imgSrc, title || 'Image'))
+    } else {
+      body.appendChild(omniRenderMarkdownDom(doc, text))
+    }
+
+    dialog.append(head, body)
+    backdrop.appendChild(dialog)
+    doc.body.appendChild(backdrop)
+    modalEl = backdrop
+  }
+
+  const onKeyDown = (ev) => {
+    if (ev.key === 'Escape' && modalEl) {
+      ev.preventDefault()
+      closeModal()
+    }
+  }
+
   const cleanup = () => {
-    try { for (const node of doc.querySelectorAll(`[${OMNI_OWN_BUTTON}="1"]`)) node.remove() } catch { /* optional DOM */ }
+    closeModal()
+    try {
+      for (const node of doc.querySelectorAll(`[${OMNI_OWN_BUTTON}="1"], [${OMNI_WB_BTN_ATTR}="1"]`)) node.remove()
+    } catch { /* optional DOM */ }
     mounted.clear()
   }
-  const attach = node => {
+
+  const attachNative = (node, provider) => {
     if (!node || node.closest?.(`[${OMNI_OWN_BUTTON}="1"]`)) return
     const rawRow = node.closest?.('[data-ag-tool-row="1"], [data-presented-file], [data-file-row], [data-omni-file]') || node.parentElement
     const row = String(rawRow?.tagName || '').toUpperCase() === 'A' ? rawRow.parentElement : rawRow
     if (!row || row.querySelector?.(`[${OMNI_OWN_BUTTON}="1"]`)) return
     const payload = extractOmniPreviewPayload(node, win)
     if (!payload.sessionId || !isOmniPreviewablePath(payload.uri, payload)) return
-    const provider = findOmniPreviewProvider(get)
-    if (!provider) return
     const button = doc.createElement('button')
     button.type = 'button'
     button.className = 'op-omni-preview-btn'
@@ -180,6 +540,38 @@ export function createOmniPreviewController(ctx, store, options = {}) {
     row.appendChild(button)
     mounted.add(button)
   }
+
+  const attachWorkbenchTriggers = () => {
+    const pres = doc.querySelectorAll('pre')
+    for (let i = 0; i < pres.length; i += 1) {
+      const pre = pres[i]
+      if (!pre || pre.closest?.(`#${OMNI_MODAL_ID}, #dsh-prism-studio-host, [data-dsh-prism-inline-diff-panel="1"]`)) continue
+      const host = pre.parentElement
+      if (!host || host.querySelector?.(`[${OMNI_WB_BTN_ATTR}="1"]`)) continue
+      const code = pre.querySelector?.('code') || pre
+      const cls = String(code.className || pre.className || '')
+      const lm = /language-([a-z0-9_-]+)/i.exec(cls)
+      const langHint = lm ? lm[1] : ''
+      const rawText = String(code.textContent || '')
+      const kind = omniClassifyCodeContent(langHint, rawText)
+      if (!kind) continue
+      const btn = doc.createElement('button')
+      btn.type = 'button'
+      btn.className = 'op-omni-preview-btn op-omni-wb-trigger'
+      btn.setAttribute(OMNI_WB_BTN_ATTR, '1')
+      btn.dataset.previewKind = kind
+      btn.textContent = `${translate()('omniWorkbenchOpen')} · ${kind.toUpperCase()}`
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault()
+        ev.stopPropagation()
+        openWorkbench({ kind, title: `${translate()('omniWorkbenchTitle')} · ${kind.toUpperCase()}`, text: rawText })
+      })
+      const banner = host.querySelector?.('[data-code-block-banner], .op-code-fold-bar')
+      if (banner && typeof banner.appendChild === 'function') banner.appendChild(btn)
+      else if (typeof host.insertBefore === 'function') host.insertBefore(btn, pre)
+    }
+  }
+
   let observing = false
   const isActive = () => store?.get?.().omniPreview !== false && store?.get?.().enabled !== false
   const stopObserving = () => {
@@ -204,8 +596,10 @@ export function createOmniPreviewController(ctx, store, options = {}) {
     if (!isActive()) { stopObserving(); cleanup(); return }
     startObserving()
     const provider = findOmniPreviewProvider(get)
-    if (!provider) return
-    try { for (const node of doc.querySelectorAll(FILE_SELECTOR)) attach(node) } catch { /* host DOM may be transient */ }
+    if (provider) {
+      try { for (const node of doc.querySelectorAll(FILE_SELECTOR)) attachNative(node, provider) } catch { /* host DOM may be transient */ }
+    }
+    try { attachWorkbenchTriggers() } catch { /* optional DOM */ }
   }
   const schedule = () => {
     if (destroyed || !isActive()) { stopObserving(); cleanup(); return }
@@ -217,15 +611,18 @@ export function createOmniPreviewController(ctx, store, options = {}) {
     startObserving()
     schedule()
   }
+  doc.addEventListener?.('keydown', onKeyDown)
   const unsub = store?.subscribe?.(syncMode)
   syncMode()
   return {
     scan,
+    openWorkbench,
     dispose() {
       if (destroyed) return
       destroyed = true
       stopObserving()
       observer = null
+      doc.removeEventListener?.('keydown', onKeyDown)
       try { unsub?.() } catch { /* ignore */ }
       cleanup()
     },

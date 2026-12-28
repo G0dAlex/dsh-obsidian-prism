@@ -13,6 +13,11 @@
  * Upstream inspiration: Obsidian Prism Wallpaper Studio (`vendor/wallpaper/mica-sampler.js`).
  */
 import { createTranslator } from '../../shared/i18n.js'
+import {
+  wpResolveBuiltinWorldId,
+  wpResolveThemeProfile,
+  wpRenderBuiltinWorld,
+} from './wallpaper-procedural.js'
 
 const WP_LAYER_ID = 'dsh-prism-wallpaper-layer'
 const WP_ADMIRE_PILL_ID = 'dsh-prism-admire-pill'
@@ -285,6 +290,13 @@ export function createWallpaperController(store) {
 
   let layer = null
   let mediaEl = null
+  let procCanvas = null
+  let procCtx = null
+  let procRaf = 0
+  let procTime = 0
+  let procLastTs = 0
+  let procPtr = { x: 0, y: 0 }
+  let procTargetPtr = { x: 0, y: 0 }
   let scrimEl = null
   let admirePill = null
   let currentObjectUrl = null
@@ -341,11 +353,21 @@ export function createWallpaperController(store) {
     root.style.removeProperty('--op-mica-accent')
   }
 
+  const isBuiltinWorldActive = (cfg) => Boolean(
+    cfg && cfg.enabled && cfg.wallpaperEnabled && wpResolveBuiltinWorldId(cfg.wallpaperBuiltin) !== 'none'
+  )
+
+  const getActiveMediaSource = (cfg) => {
+    if (isBuiltinWorldActive(cfg)) return procCanvas
+    return mediaEl
+  }
+
   const sampleMicaFromMedia = () => {
     const cfg = store.get()
     const root = document.documentElement
+    const source = getActiveMediaSource(cfg)
     if (!root) return
-    if (!cfg.enabled || !cfg.wallpaperEnabled || cfg.wallpaperMica === false || !mediaEl) {
+    if (!cfg.enabled || !cfg.wallpaperEnabled || cfg.wallpaperMica === false || !source) {
       clearMicaVars()
       return
     }
@@ -357,7 +379,7 @@ export function createWallpaperController(store) {
       }
       const ctx = micaSampleCanvas.getContext('2d', { willReadFrequently: true })
       if (!ctx) return
-      ctx.drawImage(mediaEl, 0, 0, 30, 17)
+      ctx.drawImage(source, 0, 0, 30, 17)
       const imgData = ctx.getImageData(0, 0, 30, 17)
       const isDark = Boolean(document.body && document.body.hasAttribute('data-ds-dark-theme'))
       const mica = computeMicaVarsFromRgba(imgData.data, 30, 17, isDark)
@@ -381,7 +403,7 @@ export function createWallpaperController(store) {
 
   const enterAdmire = () => {
     const cfg = store.get()
-    if (!cfg.enabled || !cfg.wallpaperEnabled || !currentMeta) return
+    if (!cfg.enabled || !cfg.wallpaperEnabled || (!currentMeta && wpResolveBuiltinWorldId(cfg.wallpaperBuiltin) === 'none')) return
     if (admiring) return
     admiring = true
     if (document.documentElement) document.documentElement.setAttribute('data-dsh-prism-admire', '1')
@@ -404,9 +426,100 @@ export function createWallpaperController(store) {
 
   const batterySaverActive = () => document.documentElement?.getAttribute('data-dsh-prism-battery-saver') === '1'
 
+  const stopProceduralLoop = () => {
+    if (procRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(procRaf)
+    procRaf = 0
+    procLastTs = 0
+  }
+
+  const sizeProceduralCanvas = () => {
+    if (!procCanvas) return
+    const vw = Math.max(320, Math.min(1280, Math.round((window.innerWidth || 1280) * 0.65)))
+    const vh = Math.max(200, Math.min(720, Math.round((window.innerHeight || 720) * 0.65)))
+    if (procCanvas.width !== vw || procCanvas.height !== vh) {
+      procCanvas.width = vw
+      procCanvas.height = vh
+    }
+  }
+
+  const paintProceduralFrame = (cfg, dt = 0) => {
+    if (!procCanvas || !procCtx) return
+    const worldId = wpResolveBuiltinWorldId(cfg.wallpaperBuiltin)
+    if (worldId === 'none') return
+    sizeProceduralCanvas()
+    procTime += dt
+    procPtr.x += (procTargetPtr.x - procPtr.x) * 0.08
+    procPtr.y += (procTargetPtr.y - procPtr.y) * 0.08
+    const isDark = Boolean(document.body && document.body.hasAttribute('data-ds-dark-theme'))
+    const prof = wpResolveThemeProfile(isDark, cfg.palette, cfg.lightPreset)
+    const withDust = cfg.motionLevel !== 'off' && !reducedMotion()
+    wpRenderBuiltinWorld(procCtx, worldId, procCanvas.width, procCanvas.height, procTime, procPtr, prof, withDust)
+  }
+
+  const syncProceduralWorld = (cfg) => {
+    const builtinActive = isBuiltinWorldActive(cfg)
+    if (!builtinActive) {
+      stopProceduralLoop()
+      if (procCanvas && procCanvas.parentNode) procCanvas.parentNode.removeChild(procCanvas)
+      procCanvas = null
+      procCtx = null
+      if (mediaEl) mediaEl.style.display = ''
+      return
+    }
+    ensureLayer()
+    if (mediaEl) {
+      mediaEl.style.display = 'none'
+      if (mediaEl.tagName === 'VIDEO') {
+        try { mediaEl.pause() } catch { /* ignore */ }
+      }
+    }
+    if (!procCanvas || !procCanvas.isConnected) {
+      procCanvas = document.createElement('canvas')
+      procCanvas.className = 'op-wp-media op-wp-procedural'
+      procCanvas.setAttribute('aria-hidden', 'true')
+      procCtx = procCanvas.getContext ? procCanvas.getContext('2d') : null
+      layer.insertBefore(procCanvas, scrimEl)
+    }
+    paintProceduralFrame(cfg, 0)
+    const shouldAnimate = !document.hidden
+      && !blurred
+      && !reducedMotion()
+      && !batterySaverActive()
+      && cfg.motionLevel !== 'off'
+      && cfg.motionLevel !== 'subtle'
+      && typeof requestAnimationFrame === 'function'
+    if (!shouldAnimate) {
+      stopProceduralLoop()
+      return
+    }
+    if (!procRaf) {
+      const tick = (ts) => {
+        procRaf = 0
+        if (destroyed) return
+        const liveCfg = store.get()
+        if (!isBuiltinWorldActive(liveCfg) || document.hidden || blurred || reducedMotion() || batterySaverActive() || liveCfg.motionLevel === 'off' || liveCfg.motionLevel === 'subtle') {
+          return
+        }
+        if (procLastTs && ts - procLastTs < 40) {
+          procRaf = requestAnimationFrame(tick)
+          return
+        }
+        const dt = procLastTs ? Math.min(0.08, (ts - procLastTs) / 1000) : 0.016
+        procLastTs = ts
+        paintProceduralFrame(liveCfg, dt)
+        procRaf = requestAnimationFrame(tick)
+      }
+      procRaf = requestAnimationFrame(tick)
+    }
+  }
+
   const syncPlayback = () => {
-    if (!mediaEl || mediaEl.tagName !== 'VIDEO') return
     const cfg = store.get()
+    if (isBuiltinWorldActive(cfg)) {
+      syncProceduralWorld(cfg)
+      return
+    }
+    if (!mediaEl || mediaEl.tagName !== 'VIDEO') return
     const shouldPlay = cfg.enabled && cfg.wallpaperEnabled && !document.hidden && !blurred && !reducedMotion() && !batterySaverActive()
     try {
       if (shouldPlay) {
@@ -423,8 +536,10 @@ export function createWallpaperController(store) {
   const applyVisualVars = () => {
     const cfg = store.get()
     const root = document.documentElement
-    const active = Boolean(cfg.enabled && cfg.wallpaperEnabled && currentMeta)
+    const builtinOn = isBuiltinWorldActive(cfg)
+    const active = Boolean(cfg.enabled && cfg.wallpaperEnabled && (currentMeta || builtinOn))
     if (!active && admiring) exitAdmire()
+    syncProceduralWorld(cfg)
     if (root) {
       if (active) root.setAttribute('data-dsh-prism-wallpaper', 'on')
       else root.removeAttribute('data-dsh-prism-wallpaper')
@@ -638,7 +753,7 @@ export function createWallpaperController(store) {
     revokeUrl()
     currentObjectUrl = URL.createObjectURL(file)
     mountMedia(currentObjectUrl, kind, file.name, id)
-    store.update({ wallpaperEnabled: true })
+    store.update({ wallpaperEnabled: true, wallpaperBuiltin: 'none' })
     return true
   }
 
@@ -655,7 +770,7 @@ export function createWallpaperController(store) {
       mountMedia(currentObjectUrl, rec.kind || 'image', rec.name, id)
       await persistLibraryIndex()
       if (destroyed) return false
-      store.update({ wallpaperEnabled: true })
+      store.update({ wallpaperEnabled: true, wallpaperBuiltin: 'none' })
       return true
     } catch {
       return false
@@ -737,7 +852,7 @@ export function createWallpaperController(store) {
     }
     await persistLibraryIndex()
     if (destroyed) return
-    store.update({ wallpaperEnabled: false })
+    store.update({ wallpaperEnabled: false, wallpaperBuiltin: 'none' })
     applyVisualVars()
   }
 
@@ -745,6 +860,16 @@ export function createWallpaperController(store) {
   const onBlur = () => { blurred = true; syncPlayback() }
   const onFocus = () => { blurred = false; syncPlayback() }
   const onBatterySaver = () => syncPlayback()
+  const onPointerMove = (ev) => {
+    if (!procCanvas || !window.innerWidth || !window.innerHeight) return
+    procTargetPtr.x = (ev.clientX / window.innerWidth) * 2 - 1
+    procTargetPtr.y = (ev.clientY / window.innerHeight) * 2 - 1
+  }
+  const onResize = () => {
+    if (procCanvas && isBuiltinWorldActive(store.get())) {
+      paintProceduralFrame(store.get(), 0)
+    }
+  }
   const onAdmireKey = (ev) => {
     if (ev.isComposing || ev.keyCode === 229 || ev.repeat) return
     if (admiring && ev.key === 'Escape') {
@@ -754,7 +879,7 @@ export function createWallpaperController(store) {
     }
     if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && String(ev.key || '').toLowerCase() === 'w') {
       const cfg = store.get()
-      if (!admiring && (!cfg.enabled || !cfg.wallpaperEnabled || !currentMeta)) return
+      if (!admiring && (!cfg.enabled || !cfg.wallpaperEnabled || (!currentMeta && wpResolveBuiltinWorldId(cfg.wallpaperBuiltin) === 'none'))) return
       ev.preventDefault()
       toggleAdmire()
     }
@@ -768,17 +893,19 @@ export function createWallpaperController(store) {
   document.addEventListener('click', onAdmireClick)
   window.addEventListener('blur', onBlur)
   window.addEventListener('focus', onFocus)
+  window.addEventListener('pointermove', onPointerMove, { passive: true })
+  window.addEventListener('resize', onResize, { passive: true })
   window.addEventListener('dsh-prism-battery-saver-change', onBatterySaver)
 
   const unsub = store.subscribe(() => {
     const cfg = store.get()
-    if (cfg.enabled && cfg.wallpaperEnabled && !currentMeta) {
+    if (cfg.enabled && cfg.wallpaperEnabled && !currentMeta && wpResolveBuiltinWorldId(cfg.wallpaperBuiltin) === 'none') {
       void hydrateFromStorage()
     }
     applyVisualVars()
   })
 
-  if (store.get().wallpaperEnabled) {
+  if (store.get().wallpaperEnabled && wpResolveBuiltinWorldId(store.get().wallpaperBuiltin) === 'none') {
     void hydrateFromStorage()
   }
   applyVisualVars()
@@ -800,6 +927,7 @@ export function createWallpaperController(store) {
     getLibrary: () => libraryItems.slice(),
     dispose() {
       destroyed = true
+      stopProceduralLoop()
       syncMicaThemeObserver(false)
       unsub()
       exitAdmire()
@@ -809,11 +937,15 @@ export function createWallpaperController(store) {
       document.removeEventListener('click', onAdmireClick)
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('focus', onFocus)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('resize', onResize)
       window.removeEventListener('dsh-prism-battery-saver-change', onBatterySaver)
       revokeUrl()
       if (layer && layer.parentNode) layer.parentNode.removeChild(layer)
       layer = null
       mediaEl = null
+      procCanvas = null
+      procCtx = null
       scrimEl = null
       currentMeta = null
       micaSampleCanvas = null

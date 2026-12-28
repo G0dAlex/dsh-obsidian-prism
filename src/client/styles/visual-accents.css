@@ -1,0 +1,202 @@
+/* ============================================================================
+ * Prism Optical for DSH — Ch22 Duotone Permission Icons & Animated Micro-Icons
+ * Faithful port of upstream `src/runtime/visual-accents.js` & `animated-icons.js`.
+ * Zero `:has()` selectors, zero undefined `--op-*` vars.
+ * ========================================================================== */
+
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-orig-svg="1"] {
+  display: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] .op-va-svg {
+  --op-va-ga: #959BA6;
+  --op-va-gb: #6B727F;
+  display: inline-block !important;
+  flex-shrink: 0 !important;
+  overflow: visible !important;
+  vertical-align: middle !important;
+  pointer-events: none !important;
+  transition: filter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] .op-va-stop-a {
+  stop-color: var(--op-va-ga);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] .op-va-stop-b {
+  stop-color: var(--op-va-gb);
+}
+
+/* Dark Obsidian Duotone Stops (exact upstream resting / hover / awake stops) */
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-preset="request_review"] .op-va-svg {
+  --op-va-ga: #90AEC8;
+  --op-va-gb: #5E7FA4;
+}
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-preset="request_review"]:hover .op-va-svg,
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-preset="request_review"][aria-expanded="true"] .op-va-svg {
+  --op-va-ga: #8FC4F0;
+  --op-va-gb: #4B8FD2;
+  filter: drop-shadow(0 0 2.2px rgba(78, 158, 230, 0.28));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-preset="default"] .op-va-svg {
+  --op-va-ga: #A8B0BE;
+  --op-va-gb: #737E90;
+}
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-preset="default"]:hover .op-va-svg,
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-preset="default"][aria-expanded="true"] .op-va-svg {
+  --op-va-ga: #C2CCD9;
+  --op-va-gb: #7B8BA3;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-preset="auto"] .op-va-svg {
+  --op-va-ga: #B9A886;
+  --op-va-gb: #917449;
+}
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-preset="auto"]:hover .op-va-svg,
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-preset="auto"][aria-expanded="true"] .op-va-svg {
+  --op-va-ga: #DFBC78;
+  --op-va-gb: #B87B28;
+  filter: drop-shadow(0 0 2.2px rgba(214, 146, 54, 0.28));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-preset="turbo"] .op-va-svg {
+  --op-va-ga: #BA9086;
+  --op-va-gb: #945B57;
+}
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-preset="turbo"]:hover .op-va-svg,
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-preset="turbo"][aria-expanded="true"] .op-va-svg {
+  --op-va-ga: #DE8B78;
+  --op-va-gb: #BC4B45;
+  filter: drop-shadow(0 0 2.2px rgba(206, 78, 72, 0.28));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] [data-op-va-preset="globe"] .op-va-svg {
+  --op-va-ga: #9BA3AF;
+  --op-va-gb: #6D7482;
+}
+
+/* Light Mode Duotone Stops */
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] body:not([data-ds-dark-theme]) [data-op-va-preset="request_review"] .op-va-svg {
+  --op-va-ga: #4B78A6;
+  --op-va-gb: #355682;
+}
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] body:not([data-ds-dark-theme]) [data-op-va-preset="request_review"]:hover .op-va-svg {
+  --op-va-ga: #3088E0;
+  --op-va-gb: #1D58B0;
+  filter: none;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] body:not([data-ds-dark-theme]) [data-op-va-preset="default"] .op-va-svg {
+  --op-va-ga: #5F7186;
+  --op-va-gb: #3C4C60;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] body:not([data-ds-dark-theme]) [data-op-va-preset="auto"] .op-va-svg {
+  --op-va-ga: #977642;
+  --op-va-gb: #70502A;
+}
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] body:not([data-ds-dark-theme]) [data-op-va-preset="auto"]:hover .op-va-svg {
+  --op-va-ga: #D88A18;
+  --op-va-gb: #9E520A;
+  filter: none;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] body:not([data-ds-dark-theme]) [data-op-va-preset="turbo"] .op-va-svg {
+  --op-va-ga: #985A54;
+  --op-va-gb: #74383B;
+}
+html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] body:not([data-ds-dark-theme]) [data-op-va-preset="turbo"]:hover .op-va-svg {
+  --op-va-ga: #D64E3E;
+  --op-va-gb: #A22228;
+  filter: none;
+}
+
+/* --------------------------------------------------------------------------
+ * Animated Micro-Icons (elastic hover micro-choreography from animated-icons.js)
+ * -------------------------------------------------------------------------- */
+.op-anim-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  overflow: visible;
+  vertical-align: middle;
+  pointer-events: none;
+}
+
+.op-anim-icon .op-ai-part-gear,
+.op-anim-icon .op-ai-part-plus,
+.op-anim-icon .op-ai-part-arrow,
+.op-anim-icon .op-ai-part-lens,
+.op-anim-icon .op-ai-part-rail,
+.op-anim-icon .op-ai-part-pen,
+.op-anim-icon .op-ai-part-spark,
+.op-anim-icon .op-ai-part-copy-front,
+.op-anim-icon .op-ai-part-copy-back {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  transition: transform 240ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+button:hover > .op-ai-settings-gear .op-ai-part-gear,
+[role="button"]:hover > .op-ai-settings-gear .op-ai-part-gear {
+  transform: rotate(65deg);
+}
+
+button:hover > .op-ai-plus-spin .op-ai-part-plus,
+[role="button"]:hover > .op-ai-plus-spin .op-ai-part-plus {
+  transform: rotate(90deg);
+}
+
+button:hover > .op-ai-arrow-up-launch .op-ai-part-arrow,
+[role="button"]:hover > .op-ai-arrow-up-launch .op-ai-part-arrow {
+  transform: translateY(-2.2px);
+}
+
+button:active > .op-ai-arrow-up-launch .op-ai-part-arrow {
+  transform: translateY(-4px) scale(1.06);
+}
+
+button:hover > .op-ai-search .op-ai-part-lens,
+[role="button"]:hover > .op-ai-search .op-ai-part-lens {
+  transform-origin: 10.8px 10.8px;
+  transform: scale(1.08) rotate(-11deg);
+}
+
+button:hover > .op-ai-panel-left .op-ai-part-rail,
+[role="button"]:hover > .op-ai-panel-left .op-ai-part-rail {
+  transform: translateX(1.9px);
+}
+
+button:hover > .op-ai-sparkles-pen .op-ai-part-pen,
+[role="button"]:hover > .op-ai-sparkles-pen .op-ai-part-pen {
+  transform-origin: 11.5px 14px;
+  transform: rotate(-9deg) translate(0.6px, -0.6px);
+}
+
+button:hover > .op-ai-sparkles-pen .op-ai-part-spark,
+[role="button"]:hover > .op-ai-sparkles-pen .op-ai-part-spark {
+  transform-origin: 19px 3.5px;
+  transform: scale(1.28) rotate(22deg);
+}
+
+button:hover > .op-ai-copy-check .op-ai-part-copy-front,
+[role="button"]:hover > .op-ai-copy-check .op-ai-part-copy-front {
+  transform: translate(-1.1px, 1.1px);
+}
+
+button:hover > .op-ai-copy-check .op-ai-part-copy-back,
+[role="button"]:hover > .op-ai-copy-check .op-ai-part-copy-back {
+  transform: translate(1.1px, -1.1px);
+}
+
+html[data-dsh-prism-motion="off"] .op-anim-icon * {
+  transition: none !important;
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .op-anim-icon * {
+    transition: none !important;
+    transform: none !important;
+  }
+}

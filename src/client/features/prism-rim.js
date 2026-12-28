@@ -36,14 +36,42 @@ const RIM_PALETTES = Object.freeze({
   }),
 })
 
-function drawRoundedRectPath(ctx, x, y, w, h, r) {
+export function drawPrismRimRectPath(ctx, x, y, w, h, r, squircle = false) {
   const rad = Math.max(0, Math.min(r, w * 0.5, h * 0.5))
+  if (!squircle || rad < 2) {
+    ctx.beginPath()
+    ctx.moveTo(x + rad, y)
+    ctx.arcTo(x + w, y, x + w, y + h, rad)
+    ctx.arcTo(x + w, y + h, x, y + h, rad)
+    ctx.arcTo(x, y + h, x, y, rad)
+    ctx.arcTo(x, y, x + w, y, rad)
+    ctx.closePath()
+    return
+  }
+  // Exact CSS `corner-shape: squircle` (superellipse K=2 => x^4 + y^4 = r^4,
+  // parametric |cos|^0.5, |sin|^0.5) so the rim hugs DSH 0.4.0 squircle corners
+  // pixel-for-pixel instead of cutting inside with circular arcTo().
+  const segs = 12
+  const halfPi = Math.PI * 0.5
+  const arcCorner = (cx, cy, sx, sy, startFromY) => {
+    for (let i = 0; i <= segs; i += 1) {
+      const t = (i / segs) * halfPi
+      const a = startFromY ? halfPi - t : t
+      const px = cx + sx * rad * Math.sqrt(Math.max(0, Math.cos(a)))
+      const py = cy + sy * rad * Math.sqrt(Math.max(0, Math.sin(a)))
+      ctx.lineTo(px, py)
+    }
+  }
   ctx.beginPath()
   ctx.moveTo(x + rad, y)
-  ctx.arcTo(x + w, y, x + w, y + h, rad)
-  ctx.arcTo(x + w, y + h, x, y + h, rad)
-  ctx.arcTo(x, y + h, x, y, rad)
-  ctx.arcTo(x, y, x + w, y, rad)
+  ctx.lineTo(x + w - rad, y)
+  arcCorner(x + w - rad, y + rad, 1, -1, true)
+  ctx.lineTo(x + w, y + h - rad)
+  arcCorner(x + w - rad, y + h - rad, 1, 1, false)
+  ctx.lineTo(x + rad, y + h)
+  arcCorner(x + rad, y + h - rad, -1, 1, true)
+  ctx.lineTo(x, y + rad)
+  arcCorner(x + rad, y + rad, -1, -1, false)
   ctx.closePath()
 }
 
@@ -56,6 +84,7 @@ export function createPrismRimController(store) {
   let ctx = null
   let width = 0
   let height = 0
+  let dpr = 1
   let rafId = 0
   let idleTimer = 0
   let destroyed = false
@@ -138,13 +167,18 @@ export function createPrismRimController(store) {
     if (!canvas) return
     const nextW = Math.max(1, window.innerWidth || 1024)
     const nextH = Math.max(1, window.innerHeight || 768)
-    if (width !== nextW || height !== nextH) {
+    const nextDpr = Math.max(1, Math.min(2, Number(window.devicePixelRatio) || 1))
+    if (width !== nextW || height !== nextH || dpr !== nextDpr) {
       width = nextW
       height = nextH
-      canvas.width = width
-      canvas.height = height
+      dpr = nextDpr
+      canvas.width = Math.round(width * dpr)
+      canvas.height = Math.round(height * dpr)
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
+      if (ctx && typeof ctx.setTransform === 'function') {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      }
     }
   }
 
@@ -183,13 +217,17 @@ export function createPrismRimController(store) {
       if (rect.width < 160 || rect.height < 40) return
       if (rect.bottom < 0 || rect.top > (window.innerHeight || 900)) return
       let r = fallbackRadius
+      let squircle = false
       try {
         if (typeof getComputedStyle === 'function') {
-          const parsed = parseFloat(getComputedStyle(el).borderTopLeftRadius)
+          const cs = getComputedStyle(el)
+          const parsed = parseFloat(cs.borderTopLeftRadius)
           if (Number.isFinite(parsed) && parsed >= 0) r = parsed
+          const shape = String(cs.cornerShape || cs.getPropertyValue?.('corner-shape') || '').trim().toLowerCase()
+          if (shape.includes('squircle')) squircle = true
         }
       } catch { /* fallback to default radius */ }
-      next.push({ el, x: rect.left, y: rect.top, w: rect.width, h: rect.height, r })
+      next.push({ el, x: rect.left, y: rect.top, w: rect.width, h: rect.height, r, squircle })
     }
 
     // Prefer DSH 0.3.0+ `[data-composer-card]` exclusively when present so unrelated legacy
@@ -247,6 +285,7 @@ export function createPrismRimController(store) {
     }
 
     canvas.style.display = 'block'
+    if (typeof ctx.setTransform === 'function') ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, width, height)
     hasDrawn = true
     lastDrawX = ptrX
@@ -258,16 +297,18 @@ export function createPrismRimController(store) {
       const cy = Math.max(b.y, Math.min(ptrY, b.y + b.h))
       const dist = Math.hypot(ptrX - cx, ptrY - cy)
       if (dist > reach) continue
-      const strength = Math.pow(1 - dist / reach, 1.5) * (dark ? 0.85 : 0.65)
+      const strength = Math.pow(1 - dist / reach, 1.65) * (dark ? 0.80 : 0.42)
       if (strength < 0.025) continue
 
       const grad = ctx.createRadialGradient(ptrX, ptrY, 0, ptrX, ptrY, reach)
       for (let s = 0; s < stops.length; s++) grad.addColorStop(stops[s][0], stops[s][1])
+      const lw = dark ? 1.25 : 1.1
+      const half = lw * 0.5
       ctx.save()
       ctx.globalAlpha = strength
       ctx.strokeStyle = grad
-      ctx.lineWidth = 1.5
-      drawRoundedRectPath(ctx, b.x + 0.75, b.y + 0.75, b.w - 1.5, b.h - 1.5, b.r)
+      ctx.lineWidth = lw
+      drawPrismRimRectPath(ctx, b.x + half, b.y + half, b.w - lw, b.h - lw, Math.max(0, b.r - half), b.squircle)
       ctx.stroke()
       ctx.restore()
     }

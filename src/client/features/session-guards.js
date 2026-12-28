@@ -494,7 +494,7 @@ export function createSessionGuardsController(store, ctx) {
 
   const syncPollTimer = () => {
     const cfg = store.get()
-    const needsPoll = !disposed && Boolean(cfg.enabled && (cfg.draftGuard || cfg.contextGuard))
+    const needsPoll = !disposed && Boolean(cfg.enabled && (cfg.composerDrafts || cfg.contextGuard))
     if (!needsPoll) {
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
       return

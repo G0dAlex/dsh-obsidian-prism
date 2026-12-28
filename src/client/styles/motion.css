@@ -23,7 +23,7 @@
   position: fixed;
   top: 0;
   left: 0;
-  width: 2px;
+  width: 1.75px;
   height: 18px;
   border-radius: 999px;
   corner-shape: round !important;
@@ -37,6 +37,10 @@
     transform 70ms cubic-bezier(0.16, 1, 0.3, 1),
     height 80ms ease,
     opacity 110ms ease;
+}
+
+body:not([data-ds-dark-theme]) #dsh-prism-caret {
+  box-shadow: 0 0 3px color-mix(in srgb, var(--op-accent, #2563EB) 38%, transparent);
 }
 
 #dsh-prism-caret[data-visible="1"] {

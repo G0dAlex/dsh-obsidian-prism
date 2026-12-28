@@ -1,17 +1,30 @@
 /**
- * CodexFlow low-risk subset.
+ * CodexFlow Enhanced Process Rail, Consecutive Step Aggregation,
+ * Inline Turn Media Gallery & Failure Guard (`codex-flow.js`).
  *
- * DSH already owns the process nodes.  Prism only classifies their reported
- * state and adds a namespaced visual rail; it never folds content, hijacks
- * scrolling, or changes the process text/handlers.
+ * Adapted from upstream RMvdesi/obsidian-prism (`vendor/codex-flow`):
+ *   - Classifies host `[data-step-process], [data-turn-process]` nodes (`running`/`done`/`error`/`idle`)
+ *   - Groups consecutive finished tool steps (>= 3) with a collapsible summary pill
+ *     using pure CSS attribute toggling (ZERO React DOM moves!)
+ *   - Shows a calm consecutive-error frustration guard hint when >= 2 error steps stack in a turn
+ *   - Renders a compact inline media gallery + frosted lightbox when an assistant turn contains
+ *     multiple rendered images (zero disk path leakage, pure DOM construction)
+ *   - Lossless teardown of every attribute and owned node on disable/dispose.
  */
+import { createTranslator } from '../../shared/i18n.js'
 
 const FLOW_SELECTOR = '[data-step-process], [data-turn-process]'
 const OWN_ATTR = 'data-dsh-prism-codex-flow'
 const STATE_ATTR = 'data-dsh-prism-codex-state'
 const DEPTH_ATTR = 'data-dsh-prism-codex-depth'
+const CF_OWNED_ATTR = 'data-op-cf-owned'
+const CF_COLLAPSED_ATTR = 'data-op-cf-collapsed'
+const CF_GROUP_ATTR = 'data-op-cf-group'
+const CF_LIGHTBOX_ID = 'dsh-prism-cf-lightbox'
+const CF_MIN_FOLD_RUN = 3
+const CF_MIN_ERROR_STREAK = 2
 
-function read(node, names) {
+function cfRead(node, names) {
   if (!node || typeof node.getAttribute !== 'function') return ''
   for (const name of names) {
     const value = String(node.getAttribute(name) || '').trim().toLowerCase()
@@ -21,8 +34,8 @@ function read(node, names) {
 }
 
 export function normalizeCodexFlowState(node) {
-  const raw = read(node, ['data-status', 'data-state', 'data-step-status', 'data-turn-status', 'data-process-status'])
-  const busy = read(node, ['aria-busy', 'data-streaming', 'data-chat-running'])
+  const raw = cfRead(node, ['data-status', 'data-state', 'data-step-status', 'data-turn-status', 'data-process-status'])
+  const busy = cfRead(node, ['aria-busy', 'data-streaming', 'data-chat-running'])
   if (busy === 'true' || busy === '1' || busy === 'running' || busy === 'active' || busy === 'streaming') return 'running'
   if (/^(running|active|queued|pending|working|streaming|in_progress)$/.test(raw)) return 'running'
   if (/^(error|failed|failure|rejected|cancelled|canceled|blocked)$/.test(raw)) return 'error'
@@ -35,6 +48,75 @@ export function codexFlowSnapshot(nodes) {
   return list.map(node => ({ state: normalizeCodexFlowState(node), type: node?.matches?.('[data-turn-process]') ? 'turn' : 'step' }))
 }
 
+/**
+ * Pure helper summarizing step states, foldable finished runs (>= 3), and trailing error streaks.
+ */
+export function cfAnalyzeStepRuns(nodes) {
+  const list = Array.isArray(nodes) ? nodes : []
+  const foldableRuns = []
+  let doneCount = 0
+  let runningCount = 0
+  let errorCount = 0
+  let trailingErrorStreak = 0
+  let curDoneRun = []
+
+  const flushDone = () => {
+    if (curDoneRun.length >= CF_MIN_FOLD_RUN) foldableRuns.push(curDoneRun.slice())
+    curDoneRun = []
+  }
+
+  for (let i = 0; i < list.length; i += 1) {
+    const node = list[i]
+    const st = normalizeCodexFlowState(node)
+    if (st === 'done') {
+      doneCount += 1
+      trailingErrorStreak = 0
+      curDoneRun.push(node)
+    } else {
+      flushDone()
+      if (st === 'running') {
+        runningCount += 1
+        trailingErrorStreak = 0
+      } else if (st === 'error') {
+        errorCount += 1
+        trailingErrorStreak += 1
+      } else {
+        trailingErrorStreak = 0
+      }
+    }
+  }
+  flushDone()
+
+  return {
+    total: list.length,
+    doneCount,
+    runningCount,
+    errorCount,
+    trailingErrorStreak,
+    foldableRuns,
+  }
+}
+
+export function cfCollectTurnMedia(turnEl) {
+  if (!turnEl || typeof turnEl.querySelectorAll !== 'function') return []
+  const imgs = turnEl.querySelectorAll('img')
+  const out = []
+  const seen = new Set()
+  for (let i = 0; i < imgs.length; i += 1) {
+    const img = imgs[i]
+    if (!img || img.closest?.(`[${CF_OWNED_ATTR}="1"], [data-chat-flow-kind="user"], [data-testid="user-message"]`)) continue
+    const src = String(img.getAttribute?.('src') || img.currentSrc || '').trim()
+    if (!src || !/^(?:https?:|blob:|data:image\/)/i.test(src) || seen.has(src)) continue
+    const w = Number(img.naturalWidth || img.width || 0)
+    const h = Number(img.naturalHeight || img.height || 0)
+    if ((w > 0 && w < 48) || (h > 0 && h < 48)) continue
+    seen.add(src)
+    out.push({ src, alt: String(img.getAttribute?.('alt') || `Image ${out.length + 1}`).slice(0, 64) })
+    if (out.length >= 6) break
+  }
+  return out
+}
+
 export function createCodexFlowController(store, options = {}) {
   const doc = options.document || (typeof document !== 'undefined' ? document : null)
   if (!doc?.querySelectorAll) return { dispose() {}, scan: () => 0, getDebugState: () => ({ destroyed: false, count: 0 }) }
@@ -43,8 +125,53 @@ export function createCodexFlowController(store, options = {}) {
   let observer = null
   let observing = false
   let count = 0
+  let lightboxEl = null
   const owned = new Set()
+  const expandedGroups = new Set()
   const isActive = () => store?.get?.().codexFlow !== false && store?.get?.().enabled !== false
+  const tr = () => createTranslator(store?.get?.().language || 'auto').t
+
+  const closeLightbox = () => {
+    if (lightboxEl && lightboxEl.parentNode) lightboxEl.parentNode.removeChild(lightboxEl)
+    lightboxEl = null
+    const leftover = doc.getElementById?.(CF_LIGHTBOX_ID)
+    if (leftover && leftover.parentNode) leftover.parentNode.removeChild(leftover)
+  }
+
+  const openLightbox = (src, alt) => {
+    if (!doc.body || !doc.createElement) return
+    closeLightbox()
+    const overlay = doc.createElement('div')
+    overlay.id = CF_LIGHTBOX_ID
+    overlay.className = 'op-cf-lightbox'
+    overlay.setAttribute(CF_OWNED_ATTR, '1')
+    overlay.setAttribute('role', 'dialog')
+    overlay.setAttribute('aria-modal', 'true')
+    overlay.setAttribute('aria-label', alt || 'Image preview')
+    const img = doc.createElement('img')
+    img.className = 'op-cf-lightbox-img'
+    img.src = src
+    img.alt = alt || ''
+    const closeBtn = doc.createElement('button')
+    closeBtn.type = 'button'
+    closeBtn.className = 'op-cf-lightbox-close'
+    closeBtn.textContent = '×'
+    closeBtn.setAttribute('aria-label', tr()('btnClose'))
+    closeBtn.addEventListener('click', (ev) => { ev.stopPropagation(); closeLightbox() })
+    overlay.addEventListener('click', (ev) => { if (ev.target === overlay) closeLightbox() })
+    overlay.appendChild(img)
+    overlay.appendChild(closeBtn)
+    doc.body.appendChild(overlay)
+    lightboxEl = overlay
+  }
+
+  const onKeyDown = (ev) => {
+    if (ev.key === 'Escape' && lightboxEl) {
+      ev.preventDefault()
+      closeLightbox()
+    }
+  }
+
   const stopObserving = () => {
     if (timer !== null) { clearTimeout(timer); timer = null }
     if (observer && observing) {
@@ -61,6 +188,7 @@ export function createCodexFlowController(store, options = {}) {
         observer = new MutationObserver(records => {
           if (destroyed) return
           for (const record of records) {
+            if (record.target?.getAttribute?.(CF_OWNED_ATTR) === '1' || record.target?.closest?.(`[${CF_OWNED_ATTR}="1"]`)) continue
             if (record.type === 'attributes' || record.addedNodes.length || record.removedNodes.length) { schedule(); break }
           }
         })
@@ -75,7 +203,17 @@ export function createCodexFlowController(store, options = {}) {
     } catch { observer = null; observing = false }
   }
 
+  const cleanupOwnedExtras = () => {
+    try {
+      for (const el of doc.querySelectorAll(`[${CF_OWNED_ATTR}="1"]`)) el.remove()
+      for (const el of doc.querySelectorAll(`[${CF_COLLAPSED_ATTR}]`)) el.removeAttribute(CF_COLLAPSED_ATTR)
+      for (const el of doc.querySelectorAll(`[${CF_GROUP_ATTR}]`)) el.removeAttribute(CF_GROUP_ATTR)
+    } catch { /* optional DOM */ }
+  }
+
   const cleanup = () => {
+    closeLightbox()
+    cleanupOwnedExtras()
     for (const node of owned) {
       try {
         node.removeAttribute(OWN_ATTR)
@@ -84,7 +222,118 @@ export function createCodexFlowController(store, options = {}) {
       } catch { /* detached host node */ }
     }
     owned.clear()
+    expandedGroups.clear()
     count = 0
+  }
+
+  const enhanceParents = (nodes) => {
+    if (!doc.createElement) return
+    const t = tr()
+    const byParent = new Map()
+    for (let i = 0; i < nodes.length; i += 1) {
+      const node = nodes[i]
+      if (!node.matches?.('[data-step-process]') || !node.parentElement) continue
+      let list = byParent.get(node.parentElement)
+      if (!list) {
+        list = []
+        byParent.set(node.parentElement, list)
+      }
+      list.push(node)
+    }
+
+    // Clear stale summaries/guards in tracked parents before recomputing
+    let groupSeq = 0
+    for (const [parent, stepList] of byParent.entries()) {
+      for (const old of parent.querySelectorAll?.(`:scope > [${CF_OWNED_ATTR}="1"]`) || []) old.remove()
+      for (const st of stepList) {
+        st.removeAttribute(CF_COLLAPSED_ATTR)
+        st.removeAttribute(CF_GROUP_ATTR)
+      }
+      const analysis = cfAnalyzeStepRuns(stepList)
+
+      for (let r = 0; r < analysis.foldableRuns.length; r += 1) {
+        const run = analysis.foldableRuns[r]
+        const first = run[0]
+        const groupId = `cf-g-${groupSeq++}-${run.length}`
+        const isExpanded = expandedGroups.has(groupId)
+        for (let k = 0; k < run.length; k += 1) {
+          run[k].setAttribute(CF_GROUP_ATTR, groupId)
+          if (!isExpanded) run[k].setAttribute(CF_COLLAPSED_ATTR, '1')
+        }
+        const pill = doc.createElement('button')
+        pill.type = 'button'
+        pill.className = 'op-cf-summary-pill'
+        pill.setAttribute(CF_OWNED_ATTR, '1')
+        pill.setAttribute('aria-expanded', isExpanded ? 'true' : 'false')
+        pill.textContent = (isExpanded ? t('cfCollapseSteps') : t('cfExpandSteps')).replace('{n}', String(run.length))
+        pill.addEventListener('click', (ev) => {
+          ev.preventDefault()
+          ev.stopPropagation()
+          if (expandedGroups.has(groupId)) expandedGroups.delete(groupId)
+          else expandedGroups.add(groupId)
+          const nowOpen = expandedGroups.has(groupId)
+          pill.setAttribute('aria-expanded', nowOpen ? 'true' : 'false')
+          pill.textContent = (nowOpen ? t('cfCollapseSteps') : t('cfExpandSteps')).replace('{n}', String(run.length))
+          for (let k = 0; k < run.length; k += 1) {
+            if (nowOpen) run[k].removeAttribute(CF_COLLAPSED_ATTR)
+            else run[k].setAttribute(CF_COLLAPSED_ATTR, '1')
+          }
+        })
+        if (first.parentNode === parent && typeof parent.insertBefore === 'function') {
+          parent.insertBefore(pill, first)
+        }
+      }
+
+      if (analysis.trailingErrorStreak >= CF_MIN_ERROR_STREAK) {
+        const guard = doc.createElement('div')
+        guard.className = 'op-cf-error-guard'
+        guard.setAttribute(CF_OWNED_ATTR, '1')
+        guard.setAttribute('role', 'status')
+        guard.textContent = t('cfErrorStreakGuard').replace('{n}', String(analysis.trailingErrorStreak))
+        parent.appendChild(guard)
+      }
+    }
+
+    // Inline turn media gallery strip for assistant turns with >= 2 rendered images
+    try {
+      const turns = doc.querySelectorAll('[data-chat-turn]:not([data-chat-flow-kind="user"])')
+      for (let i = 0; i < turns.length; i += 1) {
+        const turn = turns[i]
+        const media = cfCollectTurnMedia(turn)
+        const existing = turn.querySelector?.(`[data-op-cf-gallery="1"]`)
+        if (media.length < 2) {
+          if (existing) existing.remove()
+          continue
+        }
+        const sig = media.map((m) => m.src).join('|')
+        if (existing && existing.getAttribute('data-sig') === sig) continue
+        if (existing) existing.remove()
+        const strip = doc.createElement('div')
+        strip.className = 'op-cf-gallery'
+        strip.setAttribute(CF_OWNED_ATTR, '1')
+        strip.setAttribute('data-op-cf-gallery', '1')
+        strip.setAttribute('data-sig', sig)
+        for (let m = 0; m < media.length; m += 1) {
+          const item = media[m]
+          const btn = doc.createElement('button')
+          btn.type = 'button'
+          btn.className = 'op-cf-gallery-thumb'
+          btn.setAttribute('aria-label', item.alt)
+          const thumb = doc.createElement('img')
+          thumb.src = item.src
+          thumb.alt = item.alt
+          thumb.loading = 'lazy'
+          btn.appendChild(thumb)
+          btn.addEventListener('click', (ev) => {
+            ev.preventDefault()
+            ev.stopPropagation()
+            openLightbox(item.src, item.alt)
+          })
+          strip.appendChild(btn)
+        }
+        turn.appendChild(strip)
+      }
+    } catch { /* optional DOM */ }
   }
 
   const scan = () => {
@@ -109,6 +358,7 @@ export function createCodexFlowController(store, options = {}) {
       if (node.getAttribute?.(DEPTH_ATTR) !== depthStr) node.setAttribute(DEPTH_ATTR, depthStr)
       owned.add(node)
     }
+    try { enhanceParents(nodes) } catch { /* non-fatal */ }
     count = nodes.length
     return count
   }
@@ -122,6 +372,7 @@ export function createCodexFlowController(store, options = {}) {
     startObserving()
     schedule()
   }
+  doc.addEventListener?.('keydown', onKeyDown)
   const unsub = store?.subscribe?.(syncMode)
   syncMode()
   return {
@@ -131,6 +382,7 @@ export function createCodexFlowController(store, options = {}) {
       destroyed = true
       stopObserving()
       observer = null
+      doc.removeEventListener?.('keydown', onKeyDown)
       try { unsub?.() } catch { /* ignore */ }
       cleanup()
     },

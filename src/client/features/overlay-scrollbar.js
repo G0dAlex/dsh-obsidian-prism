@@ -59,14 +59,21 @@ export function createOverlayScrollbarController(store, ctx) {
     return Boolean(cfg.enabled && cfg.overlayScrollbar !== false)
   }
 
+  const BOUND_ATTR = 'data-op-overlay-scroll-bound'
+
+  const isPrimaryScrollport = (node) => {
+    if (!node || !node.isConnected) return false
+    if (typeof node.hasAttribute !== 'function' || !node.hasAttribute('data-conversation-scroll')) return false
+    if (node.closest?.('[hidden], [inert], [aria-hidden="true"], [data-conversation-variant="embedded"]')) return false
+    const rect = node.getBoundingClientRect?.()
+    return Boolean(rect && rect.width >= 200 && rect.height >= 120)
+  }
+
   const findScrollport = () => {
     try {
       const nodes = document.querySelectorAll('[data-conversation-scroll]')
       for (const node of nodes) {
-        if (!node || !node.isConnected) continue
-        if (node.closest?.('[hidden], [inert], [aria-hidden="true"], [data-conversation-variant="embedded"]')) continue
-        const rect = node.getBoundingClientRect?.()
-        if (rect && rect.width >= 200 && rect.height >= 120) return node
+        if (isPrimaryScrollport(node)) return node
       }
     } catch { /* ignore */ }
     return null
@@ -82,10 +89,11 @@ export function createOverlayScrollbarController(store, ctx) {
     rafId = 0
     if (disposed || !trackEl || !thumbEl) return
     if (!isActive()) {
+      detachScroller()
       hideTrack()
       return
     }
-    const scroller = (boundScroller && boundScroller.isConnected) ? boundScroller : findScrollport()
+    const scroller = isPrimaryScrollport(boundScroller) ? boundScroller : findScrollport()
     if (scroller !== boundScroller) {
       rebindScroller(scroller)
     }
@@ -146,6 +154,7 @@ export function createOverlayScrollbarController(store, ctx) {
   const detachScroller = () => {
     if (boundScroller) {
       try { boundScroller.removeEventListener('scroll', onScrollerScroll) } catch { /* ignore */ }
+      try { boundScroller.removeAttribute?.(BOUND_ATTR) } catch { /* ignore */ }
       boundScroller = null
     }
     if (resizeObs) {
@@ -159,6 +168,7 @@ export function createOverlayScrollbarController(store, ctx) {
     detachScroller()
     if (!next) return
     boundScroller = next
+    try { boundScroller.setAttribute?.(BOUND_ATTR, '1') } catch { /* ignore */ }
     try { boundScroller.addEventListener('scroll', onScrollerScroll, { passive: true }) } catch { /* ignore */ }
     if (typeof ResizeObserver === 'function') {
       try {
@@ -291,7 +301,7 @@ export function createOverlayScrollbarController(store, ctx) {
   const onDocScroll = (ev) => {
     if (disposed || !isActive()) return
     const target = ev?.target
-    if (target && typeof target.hasAttribute === 'function' && target.hasAttribute('data-conversation-scroll')) {
+    if (isPrimaryScrollport(target)) {
       if (target !== boundScroller) rebindScroller(target)
       markScrolling()
       scheduleUpdate()

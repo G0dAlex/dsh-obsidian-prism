@@ -422,7 +422,7 @@ export function createSmoothCaretController(store) {
     }
 
     const node = ensureCaret()
-    node.style.transform = `translate3d(${Math.round(box.left)}px, ${Math.round(box.top)}px, 0)`
+    node.style.transform = `translate3d(${Math.round(box.left) - 1}px, ${Math.round(box.top)}px, 0)`
     node.style.height = `${box.height}px`
     node.setAttribute('data-visible', '1')
 

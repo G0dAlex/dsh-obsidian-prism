@@ -54,7 +54,10 @@ for (const count of [0,8,10,100]) {
     assert.equal(all('.op-ov-item').length,Math.min(count,8))
     assert.equal(!!q('.op-ov-all'),count>0)
     q('.op-ov-outline').click()
-    assert.deepEqual(all('.op-question-list button').map(x=>x.textContent),['1 · first','2 · second'])
+    assert.deepEqual(
+      all('.op-question-list button').map(x => [x.querySelector('.op-outline-index')?.textContent, x.querySelector('.op-outline-text')?.textContent]),
+      [['1', 'first'], ['2', 'second']],
+    )
     all('.op-question-list button')[1].click()
     assert.equal(scrolled,last)
     y=48

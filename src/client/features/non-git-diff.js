@@ -25,6 +25,378 @@ export function diffPreviewTone(result = {}) {
   if (additions > 0 && deletions > 0) return 'mixed'
   return additions > 0 ? 'additions' : 'deletions'
 }
+
+const NGD_KW_SET = new Set([
+  'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue',
+  'debugger', 'default', 'delete', 'do', 'else', 'enum', 'export', 'extends',
+  'false', 'finally', 'for', 'from', 'function', 'if', 'implements', 'import',
+  'in', 'instanceof', 'interface', 'let', 'new', 'null', 'of', 'package',
+  'private', 'protected', 'public', 'readonly', 'return', 'static', 'super',
+  'switch', 'this', 'throw', 'true', 'try', 'type', 'typeof', 'undefined',
+  'var', 'void', 'while', 'with', 'yield',
+  'def', 'elif', 'except', 'lambda', 'None', 'True', 'False', 'pass', 'raise',
+  'fn', 'impl', 'match', 'mod', 'mut', 'pub', 'struct', 'trait', 'use', 'where',
+  'func', 'go', 'chan', 'defer', 'range', 'select',
+])
+
+const NGD_EXT_TO_LANG = Object.freeze({
+  js: 'js', mjs: 'js', cjs: 'js', jsx: 'js',
+  ts: 'ts', tsx: 'ts', mts: 'ts', cts: 'ts',
+  py: 'py', rs: 'rs', go: 'go', css: 'css', scss: 'css',
+  html: 'html', htm: 'html', xml: 'html', svg: 'html',
+  json: 'json', jsonc: 'json', md: 'md', sh: 'sh', bash: 'sh', ps1: 'sh',
+  sql: 'sql', yml: 'yaml', yaml: 'yaml',
+})
+
+function ngdIsWordStart(ch) {
+  return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_' || ch === '$'
+}
+function ngdIsWordChar(ch) {
+  return ngdIsWordStart(ch) || (ch >= '0' && ch <= '9')
+}
+function ngdIsDigit(ch) {
+  return ch >= '0' && ch <= '9'
+}
+
+export function ngdInferLang(filePath) {
+  const s = String(filePath || '').trim().toLowerCase()
+  const dot = s.lastIndexOf('.')
+  if (dot < 0) return 'txt'
+  const ext = s.slice(dot + 1)
+  return NGD_EXT_TO_LANG[ext] || ext || 'txt'
+}
+
+export function ngdTokenizeCodeLine(line, lang = 'js') {
+  const s = String(line || '')
+  const n = s.length
+  if (!n) return []
+  const out = []
+  let plain = ''
+  const flushPlain = () => {
+    if (plain) {
+      out.push({ t: '', v: plain })
+      plain = ''
+    }
+  }
+  const isPyOrSh = lang === 'py' || lang === 'sh' || lang === 'yaml'
+  const isSql = lang === 'sql'
+  const isCss = lang === 'css'
+  let i = 0
+  while (i < n) {
+    const ch = s[i]
+    const next = i + 1 < n ? s[i + 1] : ''
+    if ((ch === '/' && next === '/') || (isPyOrSh && ch === '#') || (isSql && ch === '-' && next === '-')) {
+      flushPlain()
+      out.push({ t: 'cmt', v: s.slice(i) })
+      break
+    }
+    if (ch === '/' && next === '*') {
+      flushPlain()
+      const close = s.indexOf('*/', i + 2)
+      const end = close >= 0 ? close + 2 : n
+      out.push({ t: 'cmt', v: s.slice(i, end) })
+      i = end
+      continue
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      flushPlain()
+      let j = i + 1
+      while (j < n) {
+        if (s[j] === '\\' && j + 1 < n) { j += 2; continue }
+        if (s[j] === ch) { j += 1; break }
+        j += 1
+      }
+      out.push({ t: 'str', v: s.slice(i, j) })
+      i = j
+      continue
+    }
+    if (isCss && ch === '@' && i + 1 < n && ngdIsWordStart(s[i + 1])) {
+      flushPlain()
+      let j = i + 2
+      while (j < n && (ngdIsWordChar(s[j]) || s[j] === '-')) j += 1
+      out.push({ t: 'kw', v: s.slice(i, j) })
+      i = j
+      continue
+    }
+    if (ngdIsDigit(ch)) {
+      const prev = i > 0 ? s[i - 1] : ''
+      if (!prev || !ngdIsWordChar(prev)) {
+        flushPlain()
+        let j = i + 1
+        while (j < n && (ngdIsWordChar(s[j]) || s[j] === '.')) j += 1
+        out.push({ t: 'num', v: s.slice(i, j) })
+        i = j
+        continue
+      }
+    }
+    if (ngdIsWordStart(ch)) {
+      let j = i + 1
+      while (j < n && ngdIsWordChar(s[j])) j += 1
+      const word = s.slice(i, j)
+      let k = j
+      while (k < n && s[k] === ' ') k += 1
+      if (NGD_KW_SET.has(word)) {
+        flushPlain()
+        out.push({ t: 'kw', v: word })
+        i = j
+        continue
+      }
+      if (k < n && s[k] === '(') {
+        flushPlain()
+        out.push({ t: 'fn', v: word })
+        i = j
+        continue
+      }
+      plain += word
+      i = j
+      continue
+    }
+    plain += ch
+    i += 1
+  }
+  flushPlain()
+  return out
+}
+
+function ngdTokenizeWordPieces(line) {
+  const s = String(line || '')
+  const n = s.length
+  const out = []
+  let i = 0
+  while (i < n) {
+    const ch = s[i]
+    const st = i
+    if (ngdIsWordChar(ch)) {
+      i += 1
+      while (i < n && ngdIsWordChar(s[i])) i += 1
+    } else if (ch === ' ' || ch === '\t') {
+      i += 1
+      while (i < n && (s[i] === ' ' || s[i] === '\t')) i += 1
+    } else {
+      i += 1
+    }
+    out.push({ start: st, end: i, text: s.slice(st, i) })
+  }
+  return out
+}
+
+function ngdCollectWordSpans(pieces, matchedIdxSet, rawLine) {
+  const spans = []
+  let curStart = -1
+  let curEnd = -1
+  const flush = () => {
+    if (curStart >= 0 && curEnd > curStart && /\S/.test(rawLine.slice(curStart, curEnd))) {
+      spans.push({ start: curStart, end: curEnd })
+    }
+    curStart = -1
+    curEnd = -1
+  }
+  for (let i = 0; i < pieces.length; i += 1) {
+    if (matchedIdxSet.has(i)) { flush(); continue }
+    const p = pieces[i]
+    if (curStart < 0) {
+      if (!/\S/.test(p.text)) continue
+      curStart = p.start
+      curEnd = p.end
+    } else {
+      curEnd = p.end
+    }
+  }
+  flush()
+  for (let i = 0; i < spans.length; i += 1) {
+    const sub = rawLine.slice(spans[i].start, spans[i].end)
+    const leadWs = sub.length - sub.replace(/^[ \t]+/, '').length
+    const trailWs = sub.length - sub.replace(/[ \t]+$/, '').length
+    spans[i].start += leadWs
+    spans[i].end -= trailWs
+  }
+  return spans.filter((sp) => sp.end > sp.start)
+}
+
+export function ngdComputeInlineWordDiff(delLine, addLine) {
+  const empty = { ok: false, delSpans: [], addSpans: [] }
+  const sA = String(delLine ?? '')
+  const sB = String(addLine ?? '')
+  if (!sA || !sB || sA === sB || sA.length > 320 || sB.length > 320) return empty
+  const a = ngdTokenizeWordPieces(sA)
+  const b = ngdTokenizeWordPieces(sB)
+  if (!a.length || !b.length || a.length > 160 || b.length > 160) return empty
+
+  let p = 0
+  while (p < a.length && p < b.length && a[p].text === b[p].text) p += 1
+  let s = 0
+  while (p + s < a.length && p + s < b.length && a[a.length - 1 - s].text === b[b.length - 1 - s].text) s += 1
+
+  const mA = new Set()
+  const mB = new Set()
+  for (let i = 0; i < p; i += 1) { mA.add(i); mB.add(i) }
+  for (let i = 0; i < s; i += 1) { mA.add(a.length - 1 - i); mB.add(b.length - 1 - i) }
+
+  const lenA = a.length - p - s
+  const lenB = b.length - p - s
+  if (lenA > 0 && lenB > 0) {
+    const cols = lenB + 1
+    const dp = new Uint16Array((lenA + 1) * cols)
+    for (let i = lenA - 1; i >= 0; i -= 1) {
+      const rowOff = i * cols
+      const nextOff = (i + 1) * cols
+      const txtA = a[p + i].text
+      for (let j = lenB - 1; j >= 0; j -= 1) {
+        dp[rowOff + j] = txtA === b[p + j].text ? dp[nextOff + j + 1] + 1 : Math.max(dp[nextOff + j], dp[rowOff + j + 1])
+      }
+    }
+    let i = 0
+    let j = 0
+    while (i < lenA && j < lenB) {
+      if (a[p + i].text === b[p + j].text) { mA.add(p + i); mB.add(p + j); i += 1; j += 1 }
+      else if (dp[(i + 1) * cols + j] >= dp[i * cols + j + 1]) i += 1
+      else j += 1
+    }
+  }
+
+  const delSpans = ngdCollectWordSpans(a, mA, sA)
+  const addSpans = ngdCollectWordSpans(b, mB, sB)
+  if (!delSpans.length && !addSpans.length) return empty
+  const delTrim = sA.trim().length
+  const addTrim = sB.trim().length
+  const delChanged = delSpans.reduce((acc, sp) => acc + (sp.end - sp.start), 0)
+  const addChanged = addSpans.reduce((acc, sp) => acc + (sp.end - sp.start), 0)
+  if ((delTrim > 0 && delChanged / delTrim > 0.75) || (addTrim > 0 && addChanged / addTrim > 0.75)) return empty
+  return { ok: true, delSpans, addSpans }
+}
+
+export function ngdBuildHunkView(lines, opts = {}) {
+  const list = Array.isArray(lines) ? lines : []
+  const ctx = typeof opts.context === 'number' && opts.context >= 0 ? opts.context : 3
+  const expandedGaps = opts.expandedGaps || {}
+  const expanded = Boolean(opts.expanded)
+  if (!list.length) return { items: [], gapCount: 0 }
+  if (expanded) {
+    return { items: list.map((row, idx) => ({ type: row?.kind === 'meta' ? 'meta' : 'line', row, idx })), gapCount: 0 }
+  }
+  const keep = new Uint8Array(list.length)
+  let hasChange = false
+  for (let i = 0; i < list.length; i += 1) {
+    const k = list[i]?.kind
+    if (k === 'add' || k === 'del') {
+      hasChange = true
+      const lo = Math.max(0, i - ctx)
+      const hi = Math.min(list.length - 1, i + ctx)
+      for (let j = lo; j <= hi; j += 1) keep[j] = 1
+    } else if (k === 'meta') {
+      keep[i] = 1
+    }
+  }
+  if (!hasChange) {
+    return { items: list.map((row, idx) => ({ type: row?.kind === 'meta' ? 'meta' : 'line', row, idx })), gapCount: 0 }
+  }
+  const items = []
+  let gapCount = 0
+  let i = 0
+  while (i < list.length) {
+    if (keep[i]) {
+      items.push({ type: list[i]?.kind === 'meta' ? 'meta' : 'line', row: list[i], idx: i })
+      i += 1
+      continue
+    }
+    const startIdx = i
+    while (i < list.length && !keep[i]) i += 1
+    const count = i - startIdx
+    const gapId = `gap-${startIdx}-${i}`
+    if (count <= 2 || expandedGaps[gapId]) {
+      for (let k = startIdx; k < i; k += 1) items.push({ type: 'line', row: list[k], idx: k })
+    } else {
+      gapCount += 1
+      items.push({ type: 'gap', gapId, startIdx, endIdx: i, count })
+    }
+  }
+  return { items, gapCount }
+}
+
+export function ngdBuildWordDiffMap(items) {
+  const map = new Map()
+  if (!Array.isArray(items) || !items.length) return map
+  let i = 0
+  while (i < items.length) {
+    if (items[i]?.type !== 'line' || items[i].row?.kind !== 'del') { i += 1; continue }
+    const delRun = []
+    while (i < items.length && items[i]?.type === 'line' && items[i].row?.kind === 'del') { delRun.push(items[i]); i += 1 }
+    const addRun = []
+    while (i < items.length && items[i]?.type === 'line' && items[i].row?.kind === 'add') { addRun.push(items[i]); i += 1 }
+    if (!addRun.length) continue
+    if (delRun.length === addRun.length || (delRun.length === 1 && addRun.length <= 3)) {
+      const pairs = Math.min(delRun.length, addRun.length)
+      for (let k = 0; k < pairs; k += 1) {
+        const res = ngdComputeInlineWordDiff(delRun[k].row.text, addRun[k].row.text)
+        if (!res.ok) continue
+        if (res.delSpans.length) map.set(delRun[k].idx, { spans: res.delSpans, cls: 'op-dt-word-del' })
+        if (res.addSpans.length) map.set(addRun[k].idx, { spans: res.addSpans, cls: 'op-dt-word-add' })
+      }
+    }
+  }
+  return map
+}
+
+export function ngdRenderSyntaxCode(doc, el, text, lang, wordSpans, wordCls) {
+  el.textContent = ''
+  const tokens = ngdTokenizeCodeLine(text, lang)
+  if (!tokens.length) return
+  if (!doc || typeof doc.createTextNode !== 'function' || typeof doc.createElement !== 'function') {
+    el.textContent = String(text || '')
+    return
+  }
+  const hasWord = Array.isArray(wordSpans) && wordSpans.length > 0 && wordCls
+  const appendPiece = (parent, tokType, sliceStr) => {
+    if (!sliceStr) return
+    if (!tokType) parent.appendChild(doc.createTextNode(sliceStr))
+    else {
+      const sp = doc.createElement('span')
+      sp.className = `op-dt-${tokType}`
+      sp.textContent = sliceStr
+      parent.appendChild(sp)
+    }
+  }
+  if (!hasWord) {
+    for (let i = 0; i < tokens.length; i += 1) appendPiece(el, tokens[i].t, tokens[i].v)
+    return
+  }
+  let pos = 0
+  let wIdx = 0
+  let wWrap = null
+  const flushWrap = () => {
+    if (wWrap) {
+      el.appendChild(wWrap)
+      wWrap = null
+    }
+  }
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tk = tokens[i]
+    const val = tk.v
+    const endPos = pos + val.length
+    let cursor = pos
+    while (cursor < endPos) {
+      while (wIdx < wordSpans.length && wordSpans[wIdx].end <= cursor) { flushWrap(); wIdx += 1 }
+      const sp = wIdx < wordSpans.length ? wordSpans[wIdx] : null
+      if (sp && cursor >= sp.start && cursor < sp.end) {
+        if (!wWrap) {
+          wWrap = doc.createElement('span')
+          wWrap.className = wordCls
+        }
+        const next = Math.min(endPos, sp.end)
+        appendPiece(wWrap, tk.t, val.slice(cursor - pos, next - pos))
+        cursor = next
+        if (cursor >= sp.end) { flushWrap(); wIdx += 1 }
+      } else {
+        flushWrap()
+        const next = sp && sp.start > cursor && sp.start < endPos ? sp.start : endPos
+        appendPiece(el, tk.t, val.slice(cursor - pos, next - pos))
+        cursor = next
+      }
+    }
+    pos = endPos
+  }
+  flushWrap()
+}
 const MAX_BYTES = 196_608
 const MAX_LINES = 1_200
 const MAX_LINE_CHARS = 240
@@ -358,33 +730,75 @@ export function createNonGitDiffController(ctx, store, options = {}) {
     head.append(title, stats, copy, close)
     const body = doc.createElement('pre')
     body.className = 'op-inline-diff-body'
-    for (const line of result.lines) {
-      const item = doc.createElement('span')
-      item.className = `op-inline-diff-line op-inline-diff-${line.kind}`
-      item.setAttribute('data-kind', line.kind)
-      if (line.oldLine !== null) item.setAttribute('data-old-line', String(line.oldLine))
-      if (line.newLine !== null) item.setAttribute('data-new-line', String(line.newLine))
-      const lineNo = line.kind === 'del' ? line.oldLine : line.newLine ?? line.oldLine
-      item.textContent = `${lineNo === null || lineNo === undefined ? '' : String(lineNo).padStart(4, ' ')} ${line.text}`
-      body.appendChild(item)
+    const lang = ngdInferLang(result.fileName || payload.fileName || payload.uri || '')
+    const expandedGaps = Object.create(null)
+    let expandAll = false
+
+    const renderBody = () => {
+      while (body.firstChild) body.removeChild(body.firstChild)
+      const view = ngdBuildHunkView(result.lines, { context: 3, expandedGaps, expanded: expandAll })
+      const wordMap = ngdBuildWordDiffMap(view.items)
+      for (const entry of view.items) {
+        if (entry.type === 'gap') {
+          const gapBtn = doc.createElement('button')
+          gapBtn.type = 'button'
+          gapBtn.className = 'op-inline-diff-gap'
+          gapBtn.setAttribute('data-gap-id', entry.gapId)
+          gapBtn.textContent = translate()('inlineDiffExpandGap').replace('{n}', String(entry.count))
+          gapBtn.addEventListener('click', () => {
+            expandedGaps[entry.gapId] = true
+            renderBody()
+          })
+          body.appendChild(gapBtn)
+          continue
+        }
+        const line = entry.row
+        const item = doc.createElement('span')
+        item.className = `op-inline-diff-line op-inline-diff-${line.kind}`
+        item.setAttribute('data-kind', line.kind)
+        if (line.oldLine !== null) item.setAttribute('data-old-line', String(line.oldLine))
+        if (line.newLine !== null) item.setAttribute('data-new-line', String(line.newLine))
+        const lineNo = line.kind === 'del' ? line.oldLine : line.newLine ?? line.oldLine
+        const gutter = doc.createElement('span')
+        gutter.className = 'op-inline-diff-gutter'
+        const prefix = line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' '
+        gutter.textContent = `${lineNo === null || lineNo === undefined ? '' : String(lineNo).padStart(4, ' ')} ${prefix} `
+        const code = doc.createElement('span')
+        code.className = 'op-inline-diff-code'
+        if (line.kind === 'meta') {
+          code.textContent = line.text
+        } else {
+          const wd = wordMap.get(entry.idx)
+          ngdRenderSyntaxCode(doc, code, line.text, lang, wd?.spans, wd?.cls)
+        }
+        item.append(gutter, code)
+        body.appendChild(item)
+      }
     }
+    renderBody()
     panel.append(head, body)
     row.appendChild(panel)
     try { close.focus({ preventScroll: true }) } catch { /* optional host focus API */ }
     button.textContent = translate()('inlineDiffOpen')
   }
   const attach = (badge) => {
-    if (badge.closest?.(`[${OWN_BUTTON}="1"]`) || badge.parentElement?.querySelector?.(`[${OWN_BUTTON}="1"]`)) return
+    if (badge.closest?.(`[${OWN_BUTTON}="1"]`)) return
     const row = badge.closest?.('[data-ag-tool-row="1"], [data-testid="changed-files-card"]') || badge.parentElement
     if (!row) return
     const payload = extractNonGitDiffPayload(badge, row, win)
     if (!payload.cascadeId || payload.stepIndex === null || (payload.uri && isSensitiveDiffPath(payload.uri))) return
+    const dedupKey = `${payload.cascadeId}:${payload.stepIndex}:${payload.uri || payload.fileName || ''}`
+    const existing = row.querySelectorAll?.(`[${OWN_BUTTON}="1"]`) || []
+    for (let i = 0; i < existing.length; i += 1) {
+      if (existing[i].getAttribute?.('data-dsh-prism-inline-diff-key') === dedupKey) return
+    }
     const provider = findNonGitDiffProvider(get, win)
     if (!provider) return
     const button = doc.createElement('button')
     button.type = 'button'
     button.className = 'op-inline-diff-btn'
     button.setAttribute(OWN_BUTTON, '1')
+    button.setAttribute('data-dsh-prism-inline-diff-key', dedupKey)
     button.textContent = translate()('inlineDiffOpen')
     button.addEventListener('click', async event => {
       event.preventDefault()
@@ -414,6 +828,8 @@ export function createNonGitDiffController(ctx, store, options = {}) {
       const preview = doc.createElement('button')
       preview.type = 'button'
       preview.className = 'op-inline-diff-native'
+      preview.setAttribute(OWN_BUTTON, '1')
+      preview.setAttribute('data-dsh-prism-inline-diff-key', dedupKey)
       preview.textContent = translate()('inlineDiffNativePreview')
       preview.addEventListener('click', event => {
         event.preventDefault()
@@ -445,7 +861,21 @@ export function createNonGitDiffController(ctx, store, options = {}) {
     const target = doc.body || doc.documentElement
     if (!target) return
     try {
-      if (!observer) observer = new MutationObserver(schedule)
+      if (!observer) {
+        observer = new MutationObserver((records) => {
+          if (destroyed) return
+          for (let i = 0; i < records.length; i += 1) {
+            const r = records[i]
+            if (r?.target?.getAttribute?.(OWN_BUTTON) === '1' || r?.target?.getAttribute?.(OWN_PANEL) === '1') continue
+            const onlyOwn = [...(r?.addedNodes || []), ...(r?.removedNodes || [])].every((n) =>
+              n && n.nodeType === 1 && (n.getAttribute?.(OWN_BUTTON) === '1' || n.getAttribute?.(OWN_PANEL) === '1')
+            )
+            if (onlyOwn && ((r?.addedNodes?.length || 0) + (r?.removedNodes?.length || 0)) > 0) continue
+            schedule()
+            break
+          }
+        })
+      }
       observer.observe(target, { childList: true, subtree: true })
       observing = true
     } catch { observer = null; observing = false }

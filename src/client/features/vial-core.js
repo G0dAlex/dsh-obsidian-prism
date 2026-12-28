@@ -1127,12 +1127,13 @@ const DSH_VIAL_CORE = (() => {
     }
 
     let dirtyRender = false
+    let wakingCallback = false
 
     const notifyWake = () => {
       dirtyRender = true
-      if (typeof options.onWake === 'function') {
-        try { options.onWake() } catch { /* ignore */ }
-      }
+      if (wakingCallback || typeof options.onWake !== 'function') return
+      wakingCallback = true
+      try { options.onWake() } catch { /* ignore */ } finally { wakingCallback = false }
     }
 
     const onGlLost = (ev) => {

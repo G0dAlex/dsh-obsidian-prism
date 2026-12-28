@@ -17,6 +17,7 @@ const HTML_ATTRS = [
   'data-dsh-prism-ligatures',
   'data-dsh-prism-glass',
   'data-dsh-prism-native-skin',
+  'data-dsh-prism-perm-tone',
   'data-dsh-prism-bubble',
   'data-dsh-prism-battery-saver',
   'data-dsh-prism-cjk',

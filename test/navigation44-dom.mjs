@@ -73,7 +73,7 @@ function exercise(name, test, expected) {
 for (const mode of ['normal', 'selected', 'aria-disabled', 'aria-readonly', 'hiddenTwin', 'foreignTwin', 'ambiguous',
   'lostLayout', 'focusHidden', 'focusForeign', 'focusTwin', 'focusSelection', 'focusSwitch', 'draftChanged']) {
   const allowed = ['normal', 'hiddenTwin', 'foreignTwin'].includes(mode)
-  const offered = !['selected', 'aria-disabled', 'aria-readonly', 'ambiguous'].includes(mode)
+  const offered = !['selected', 'aria-disabled', 'aria-readonly'].includes(mode)
   exercise('path: ' + mode, ({ card, editor, inserted, open, insert, switchSession }) => {
     const twin = () => {
       const other = card.cloneNode(true)

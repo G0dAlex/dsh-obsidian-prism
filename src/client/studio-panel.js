@@ -1429,6 +1429,10 @@ export function createStudioPanel(store, services = {}) {
       sections.push(dockEl('section', { className: 'group' }, [
         dockEl('div', { className: 'group-title', text: t('secOptics') }),
         renderToggle(t('lblNativeSkin'), t('descNativeSkin'), cfg.nativeSkin !== false, (v) => store.update({ nativeSkin: v })),
+        renderSegmented(t('lblPermissionIconTone'), t('descPermissionIconTone'), cfg.permissionIconTone || 'duotone', [
+          ['off', t('optPermOff')],
+          ['duotone', t('optPermDuotone')],
+        ], (v) => store.update({ permissionIconTone: v })),
         renderToggle(t('lblGlassSurfaces'), t('descGlassSurfaces'), cfg.glassSurfaces, (v) => store.update({ glassSurfaces: v })),
         renderSegmented(t('lblBubbleStyle'), t('descBubbleStyle'), cfg.bubbleStyle, [
           ['classic', t('optBubbleClassic')],
@@ -1491,9 +1495,17 @@ export function createStudioPanel(store, services = {}) {
         },
       })
 
+      const hasAnyWp = Boolean(wpMeta || (cfg.wallpaperBuiltin && cfg.wallpaperBuiltin !== 'none'))
       sections.push(dockEl('section', { className: 'group' }, [
         dockEl('div', { className: 'group-title', text: t('secWallpaper') }),
         renderToggle(t('lblWallpaperEnabled'), t('descWallpaperEnabled'), cfg.wallpaperEnabled, (v) => store.update({ wallpaperEnabled: v })),
+        renderSegmented(t('lblWallpaperBuiltin'), t('descWallpaperBuiltin'), cfg.wallpaperBuiltin || 'none', [
+          ['none', t('wpBuiltinNone')],
+          ['obsidian-caustics', t('wpBuiltinCaustics')],
+          ['daylight-blinds', t('wpBuiltinDaylight')],
+          ['liquid-mica', t('wpBuiltinMica')],
+        ], (v) => store.update(v !== 'none' ? { wallpaperBuiltin: v, wallpaperEnabled: true } : { wallpaperBuiltin: 'none' })),
+        renderToggle(t('lblWallpaperHomePlaque'), t('descWallpaperHomePlaque'), cfg.wallpaperHomePlaque !== false, (v) => store.update({ wallpaperHomePlaque: v })),
         renderToggle(t('lblWallpaperMica'), t('descWallpaperMica'), cfg.wallpaperMica !== false, (v) => store.update({ wallpaperMica: v })),
         wpFileInput,
         dockEl('div', { className: 'actions' }, [
@@ -1503,7 +1515,7 @@ export function createStudioPanel(store, services = {}) {
             text: wpMeta ? `${t('btnPickWallpaper')} (${wpMeta.name})` : t('btnPickWallpaper'),
             onClick: () => wpFileInput.click(),
           }),
-          wpMeta && wallpaperSvc && typeof wallpaperSvc.toggleAdmire === 'function'
+          hasAnyWp && wallpaperSvc && typeof wallpaperSvc.toggleAdmire === 'function'
             ? dockEl('button', {
               type: 'button',
               className: 'btn',
@@ -1514,7 +1526,7 @@ export function createStudioPanel(store, services = {}) {
               },
             })
             : null,
-          wpMeta ? dockEl('button', {
+          hasAnyWp ? dockEl('button', {
             type: 'button',
             className: 'btn',
             text: t('btnClearWallpaper'),
@@ -1674,6 +1686,7 @@ export function createStudioPanel(store, services = {}) {
           ['standard', t('optMotionStandard')],
           ['ultra', t('optMotionUltra')],
         ], (v) => store.update({ motionLevel: v })),
+        renderToggle(t('lblAnimatedIcons'), t('descAnimatedIcons'), cfg.animatedIcons !== false, (v) => store.update({ animatedIcons: v })),
         renderToggle(t('lblStreamFade'), t('descStreamFade'), cfg.streamFade, (v) => store.update({ streamFade: v })),
         renderSegmented(t('lblRippleMode'), t('descRippleMode'), cfg.rippleMode, [
           ['off', t('optRippleOff')],
@@ -1703,6 +1716,7 @@ export function createStudioPanel(store, services = {}) {
         renderToggle(t('lblOverviewLayoutPush'), t('descOverviewLayoutPush'), cfg.overviewLayoutPush !== false, (v) => store.update({ overviewLayoutPush: v })),
         renderToggle(t('lblOverlayScrollbar'), t('descOverlayScrollbar'), cfg.overlayScrollbar !== false, (v) => store.update({ overlayScrollbar: v })),
         renderToggle(t('lblAgHeader'), t('descAgHeader'), cfg.antigravityHeader !== false, (v) => store.update({ antigravityHeader: v })),
+        renderToggle(t('lblConvReorder'), t('descConvReorder'), cfg.convReorder !== false, (v) => store.update({ convReorder: v })),
         renderToggle(t('lblContextTools'), t('descContextTools'), cfg.contextTools !== false, (v) => store.update({ contextTools: v })),
         renderToggle(t('lblInlineDiff'), t('descInlineDiff'), cfg.inlineDiff !== false, (v) => store.update({ inlineDiff: v })),
         renderToggle(t('lblOmniPreview'), t('descOmniPreview'), cfg.omniPreview !== false, (v) => store.update({ omniPreview: v })),

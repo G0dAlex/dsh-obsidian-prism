@@ -15,7 +15,7 @@ const fakeList = { isConnected: true, querySelectorAll: () => fakeRows }
 assert.equal(modelPanelIsUsable({ isConnected: true, hidden: false, getAttribute: () => null }, fakeList), true)
 assert.equal(modelPanelIsUsable({ isConnected: true, hidden: true, getAttribute: () => null }, fakeList), false)
 
-assert.deepEqual(streamFadeCapability({ highlights: false }), { active: true, nativeHighlights: false, fallback: true })
+assert.deepEqual(streamFadeCapability({ highlights: false }), { active: true, nativeHighlights: false, fallback: true, mode: 'fallback' })
 const fallbackOps = []
 const fallbackScope = { offsetWidth: 1, removeAttribute: name => fallbackOps.push(`remove:${name}`), setAttribute: (name, value) => fallbackOps.push(`set:${name}=${value}`) }
 assert.equal(restartStreamFallback(fallbackScope), true)

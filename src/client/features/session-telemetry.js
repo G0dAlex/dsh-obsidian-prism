@@ -929,14 +929,20 @@ export function attachSessionTelemetryController(ctx, React, store) {
           }
         }
 
-        const wakeVial = (markInteractive = false) => {
+        const scheduleVialFrame = (markInteractive = false) => {
           if (markInteractive) lastInteractionAt = Date.now()
           if (disposed || !vialInst || vialMode !== 'vial' || doc.hidden) return
-          try { vialInst.wake() } catch { /* ignore */ }
           if (!rafId && typeof requestAnimationFrame === 'function') {
             lastTs = 0
             rafId = requestAnimationFrame(renderVialFrame)
           }
+        }
+
+        const wakeVial = (markInteractive = false) => {
+          if (markInteractive) lastInteractionAt = Date.now()
+          if (disposed || !vialInst || vialMode !== 'vial' || doc.hidden) return
+          try { vialInst.wake() } catch { /* ignore */ }
+          scheduleVialFrame(false)
         }
 
         const positionPopover = () => {
@@ -1144,11 +1150,11 @@ export function attachSessionTelemetryController(ctx, React, store) {
             const reduceM = store.get().motionLevel === 'off'
             vialInst = mountPhysicalWaterVial(cv, {
               isDark: isDarkNow,
-              streaming: !reduceM,
+              streaming: Boolean(!reduceM && m.running),
               fill: Math.max(0.06, Math.min(0.95, m.usedFraction)),
               maxTokens: m.contextWindow,
               reduceMotion: reduceM,
-              onWake: () => wakeVial(true),
+              onWake: () => scheduleVialFrame(true),
               getState: () => {
                 const cfgNow = store.get()
                 const darkNow = Boolean(doc.body && doc.body.hasAttribute('data-ds-dark-theme'))
@@ -1165,7 +1171,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
                   fill: fNow,
                   maxTokens: latestMetrics.contextWindow || 512000,
                   hoveredSlice,
-                  streaming: cfgNow.motionLevel !== 'off',
+                  streaming: Boolean(cfgNow.motionLevel !== 'off' && latestMetrics.running),
                   ratios: latestMetrics.breakdown.map((b) => b.ratio),
                 }
               },

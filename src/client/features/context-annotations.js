@@ -24,7 +24,59 @@ const CA_SEL_PILL_ID = 'dsh-prism-sel-pill'
 const CA_BASKET_ID = 'dsh-prism-ann-basket'
 const CA_CTX_MENU_ID = 'dsh-prism-ctx-menu'
 const CA_SHARE_MODAL_ID = 'dsh-prism-share-modal'
+const CA_BTW_DRAWER_ID = 'dsh-prism-btw-drawer'
+const CA_TURN_MORE_ATTR = 'data-op-turn-more'
+const CA_SVG_NS = 'http://www.w3.org/2000/svg'
 const CA_TURN_SEL = '[data-chat-turn], [data-text-interaction-surface], [data-message-bubble], .markdown-body'
+
+function caMakeMoreDotsSvg(doc) {
+  const svg = doc.createElementNS(CA_SVG_NS, 'svg')
+  svg.setAttribute('width', '15')
+  svg.setAttribute('height', '15')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('fill', 'currentColor')
+  svg.setAttribute('aria-hidden', 'true')
+  for (const cx of [5, 12, 19]) {
+    const c = doc.createElementNS(CA_SVG_NS, 'circle')
+    c.setAttribute('cx', String(cx))
+    c.setAttribute('cy', '12')
+    c.setAttribute('r', '1.6')
+    svg.appendChild(c)
+  }
+  return svg
+}
+
+function caExtractTextForTurnTail(tailEl) {
+  if (!tailEl) return ''
+  const turnId = tailEl.getAttribute?.('data-turn-tail')
+  if (turnId && typeof document !== 'undefined') {
+    const scope = tailEl.closest?.('[data-conversation-scroll], [data-conversation-content]') || document
+    const nodes = scope.querySelectorAll?.(`[data-chat-turn="${turnId.replace(/"/g, '\\"')}"]`) || []
+    const parts = []
+    for (let i = 0; i < nodes.length; i += 1) {
+      const n = nodes[i]
+      if (n.contains?.(tailEl) || n.matches?.('[data-chat-flow-kind="user"]')) continue
+      const txt = caExtractCleanTurnText(n)
+      if (txt) parts.push(txt)
+    }
+    if (parts.length) return parts.join('\n\n')
+  }
+  let cur = tailEl.previousElementSibling
+  for (let i = 0; cur && i < 6; i += 1, cur = cur.previousElementSibling) {
+    const txt = caExtractCleanTurnText(cur)
+    if (txt) return txt
+  }
+  return ''
+}
+
+export function formatBtwPrompt(quote, question) {
+  const q = String(question || '').trim()
+  const ref = String(quote || '').trim().slice(0, 320)
+  if (!q) return ''
+  if (!ref) return `/btw ${q}`
+  const quoted = ref.split('\n').slice(0, 4).map((l) => `> ${l}`).join('\n')
+  return `/btw ${q}\n\n${quoted}`
+}
 
 const CA_SHARE_THEMES = Object.freeze({
   obsidian: Object.freeze({
@@ -327,6 +379,7 @@ export function createContextAnnotationsController(store, ctx) {
   let selPill = null
   let basketEl = null
   let ctxMenuEl = null
+  let activeTurnMoreBtn = null
   let shareModalEl = null
   let selTimer = 0
 
@@ -376,6 +429,10 @@ export function createContextAnnotationsController(store, ctx) {
   const closeCtxMenu = () => {
     removeEl(ctxMenuEl)
     ctxMenuEl = null
+    if (activeTurnMoreBtn) {
+      try { activeTurnMoreBtn.setAttribute('aria-expanded', 'false') } catch { /* ignore */ }
+      activeTurnMoreBtn = null
+    }
   }
 
   const closeShareModal = () => {
@@ -767,6 +824,10 @@ export function createContextAnnotationsController(store, ctx) {
       caQuote(document, quoted, ctx)
       closeSelPill()
     }))
+    actionsRow.appendChild(mkBtn('/btw', () => {
+      closeSelPill()
+      openBtwDrawer(selectedText)
+    }))
     actionsRow.appendChild(mkBtn(t('annShareCard'), () => openShareModal(selectedText)))
     pill.appendChild(actionsRow)
 
@@ -815,6 +876,7 @@ export function createContextAnnotationsController(store, ctx) {
     const turnText = caExtractCleanTurnText(turnEl)
     if (turnText) {
       addEntry(t('annCopyTurn'), () => { void caCopyText(turnText) })
+      addEntry(t('caBtwAsk'), () => openBtwDrawer(selectedText || turnText.slice(0, 320)))
       addEntry(t('annShareCard'), () => openShareModal(selectedText || turnText))
     }
 
@@ -898,9 +960,266 @@ export function createContextAnnotationsController(store, ctx) {
     }
   }
 
+  let btwDrawerEl = null
+  let btwHistory = []
+  let turnMoreObs = null
+  let turnMoreTimer = 0
+
+  const closeBtwDrawer = () => {
+    removeEl(btwDrawerEl)
+    btwDrawerEl = null
+    const leftover = document.getElementById(CA_BTW_DRAWER_ID)
+    if (leftover && leftover.parentNode) leftover.parentNode.removeChild(leftover)
+  }
+
+  const openBtwDrawer = (seedQuote = '') => {
+    closeBtwDrawer()
+    closeCtxMenu()
+    closeSelPill()
+    const { t } = createTranslator(store.get().language)
+    const quoteText = String(seedQuote || '').trim().slice(0, 320)
+
+    const drawer = document.createElement('section')
+    drawer.id = CA_BTW_DRAWER_ID
+    drawer.setAttribute('role', 'dialog')
+    drawer.setAttribute('aria-label', t('caBtwTitle'))
+
+    const head = document.createElement('div')
+    head.className = 'op-btw-head'
+    const title = document.createElement('strong')
+    title.className = 'op-btw-title'
+    title.textContent = t('caBtwTitle')
+    const closeBtn = document.createElement('button')
+    closeBtn.type = 'button'
+    closeBtn.className = 'op-btw-close'
+    closeBtn.textContent = '×'
+    closeBtn.setAttribute('aria-label', t('btnClose'))
+    closeBtn.addEventListener('click', closeBtwDrawer)
+    head.append(title, closeBtn)
+    drawer.appendChild(head)
+
+    if (quoteText) {
+      const qBox = document.createElement('div')
+      qBox.className = 'op-btw-quote'
+      qBox.textContent = quoteText
+      drawer.appendChild(qBox)
+    }
+
+    const input = document.createElement('textarea')
+    input.className = 'op-btw-input'
+    input.rows = 3
+    input.placeholder = t('caBtwPlaceholder')
+    drawer.appendChild(input)
+
+    const status = document.createElement('div')
+    status.className = 'op-btw-status'
+    status.setAttribute('role', 'status')
+
+    const actions = document.createElement('div')
+    actions.className = 'op-btw-actions'
+    const insertBtn = document.createElement('button')
+    insertBtn.type = 'button'
+    insertBtn.className = 'op-btw-btn is-primary'
+    insertBtn.textContent = t('caBtwInsert')
+    const copyBtn = document.createElement('button')
+    copyBtn.type = 'button'
+    copyBtn.className = 'op-btw-btn'
+    copyBtn.textContent = t('caBtwCopy')
+
+    const recordHistory = (question) => {
+      if (!question) return
+      btwHistory = [question, ...btwHistory.filter((x) => x !== question)].slice(0, 5)
+    }
+
+    const submitInsert = async () => {
+      const prompt = formatBtwPrompt(quoteText, input.value)
+      if (!prompt) return
+      recordHistory(input.value.trim())
+      if (caInsertIntoComposer(document, prompt, ctx)) {
+        closeBtwDrawer()
+      } else if (await caCopyText(prompt)) {
+        status.textContent = t('pulseCopied')
+      }
+    }
+
+    insertBtn.addEventListener('click', () => { void submitInsert() })
+    copyBtn.addEventListener('click', async () => {
+      const prompt = formatBtwPrompt(quoteText, input.value)
+      if (!prompt) return
+      recordHistory(input.value.trim())
+      status.textContent = (await caCopyText(prompt)) ? t('pulseCopied') : t('annCopyFailed')
+    })
+    bindPrismSearchKeys(input, (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        ev.stopPropagation()
+        closeBtwDrawer()
+      } else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+        ev.preventDefault()
+        ev.stopPropagation()
+        void submitInsert()
+      }
+    })
+    actions.append(status, copyBtn, insertBtn)
+    drawer.appendChild(actions)
+
+    if (btwHistory.length > 0) {
+      const hist = document.createElement('div')
+      hist.className = 'op-btw-history'
+      for (let i = 0; i < btwHistory.length; i += 1) {
+        const chip = document.createElement('button')
+        chip.type = 'button'
+        chip.className = 'op-btw-hist-chip'
+        chip.textContent = btwHistory[i]
+        chip.addEventListener('click', () => {
+          input.value = btwHistory[i]
+          input.focus()
+        })
+        hist.appendChild(chip)
+      }
+      drawer.appendChild(hist)
+    }
+
+    document.body.appendChild(drawer)
+    btwDrawerEl = drawer
+    input.focus()
+  }
+
+  const cleanupTurnMoreButtons = () => {
+    if (turnMoreTimer) { clearTimeout(turnMoreTimer); turnMoreTimer = 0 }
+    activeTurnMoreBtn = null
+    try {
+      for (const el of document.querySelectorAll(`[${CA_TURN_MORE_ATTR}="1"]`)) el.remove()
+    } catch { /* ignore */ }
+  }
+
+  const openTurnMoreMenu = (btn, tailEl) => {
+    const sameBtn = activeTurnMoreBtn === btn && ctxMenuEl && ctxMenuEl.isConnected
+    closeCtxMenu()
+    closeSelPill()
+    if (sameBtn) return
+    const turnText = caExtractTextForTurnTail(tailEl)
+    if (!turnText) return
+    const { t } = createTranslator(store.get().language)
+
+    const menu = document.createElement('div')
+    menu.id = CA_CTX_MENU_ID
+    menu.setAttribute('role', 'menu')
+    menu.setAttribute('data-op-turn-menu', '1')
+
+    const addEntry = (label, onClick) => {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'op-ctx-item'
+      b.setAttribute('role', 'menuitem')
+      b.textContent = label
+      b.addEventListener('click', (e) => {
+        e.stopPropagation()
+        closeCtxMenu()
+        onClick()
+      })
+      menu.appendChild(b)
+    }
+
+    addEntry(t('annShareCard'), () => openShareModal(turnText))
+    addEntry(t('annCopyTurn'), () => { void caCopyText(turnText) })
+    addEntry(`+ ${t('annAddNote')}`, () => { addItem(turnText.slice(0, 140), '') })
+    addEntry(t('caBtwAsk'), () => openBtwDrawer(turnText.slice(0, 320)))
+
+    document.body.appendChild(menu)
+    const ar = btn.getBoundingClientRect ? btn.getBoundingClientRect() : { left: 120, top: 400, bottom: 426 }
+    const mr = menu.getBoundingClientRect ? menu.getBoundingClientRect() : { width: 184, height: 156 }
+    const vw = window.innerWidth || 1280
+    const vh = window.innerHeight || 800
+    const mw = mr.width > 0 ? mr.width : 184
+    const mh = mr.height > 0 ? mr.height : 156
+    const topUp = ar.top - mh - 6
+    menu.style.left = `${Math.round(Math.max(10, Math.min(ar.left, vw - mw - 10)))}px`
+    menu.style.top = `${Math.round(topUp >= 10 ? topUp : Math.min(vh - mh - 10, ar.bottom + 6))}px`
+    ctxMenuEl = menu
+    activeTurnMoreBtn = btn
+    btn.setAttribute('aria-expanded', 'true')
+  }
+
+  const syncTurnMoreButtons = () => {
+    turnMoreTimer = 0
+    if (disposed || !isEnabled()) {
+      cleanupTurnMoreButtons()
+      return
+    }
+    const { t } = createTranslator(store.get().language)
+    const rows = document.querySelectorAll('[data-turn-tail] [data-clock="end"]')
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i]
+      if (!row || row.querySelector(`[${CA_TURN_MORE_ATTR}="1"]`)) continue
+      const tailEl = row.closest('[data-turn-tail]')
+      if (!tailEl) continue
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'op-turn-more-btn'
+      btn.setAttribute(CA_TURN_MORE_ATTR, '1')
+      btn.setAttribute('aria-haspopup', 'menu')
+      btn.setAttribute('aria-expanded', 'false')
+      btn.setAttribute('aria-label', t('caTurnBarLabel'))
+      btn.title = t('caTurnBarLabel')
+      btn.appendChild(caMakeMoreDotsSvg(document))
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault()
+        ev.stopPropagation()
+        openTurnMoreMenu(btn, tailEl)
+      })
+      // Insert inline right after native action buttons, before the usage/timestamp <span>
+      let refSpan = null
+      for (let c = 0; c < row.children.length; c += 1) {
+        if (String(row.children[c]?.tagName || '').toUpperCase() === 'SPAN') {
+          refSpan = row.children[c]
+          break
+        }
+      }
+      if (refSpan) row.insertBefore(btn, refSpan)
+      else row.appendChild(btn)
+    }
+  }
+
+  const scheduleTurnMoreSync = () => {
+    if (disposed || !isEnabled() || turnMoreTimer) return
+    turnMoreTimer = setTimeout(syncTurnMoreButtons, 140)
+  }
+
+  const syncTurnMoreObserver = () => {
+    if (disposed || !isEnabled()) {
+      if (turnMoreObs) {
+        try { turnMoreObs.disconnect() } catch { /* ignore */ }
+        turnMoreObs = null
+      }
+      cleanupTurnMoreButtons()
+      return
+    }
+    if (!turnMoreObs && typeof MutationObserver === 'function') {
+      const target = document.getElementById('root') || document.body
+      turnMoreObs = new MutationObserver((records) => {
+        if (disposed) return
+        for (let i = 0; i < records.length; i += 1) {
+          const t = records[i]?.target
+          if (t?.getAttribute?.(CA_TURN_MORE_ATTR) === '1') continue
+          scheduleTurnMoreSync()
+          break
+        }
+      })
+      try { turnMoreObs.observe(target, { childList: true, subtree: true }) } catch { /* ignore */ }
+    }
+    syncTurnMoreButtons()
+  }
+
   const onPointerDown = (ev) => {
     cancelSelectionTimer()
-    if (ctxMenuEl && !ctxMenuEl.contains(ev.target)) closeCtxMenu()
+    if (ctxMenuEl && !ctxMenuEl.contains(ev.target) && !(activeTurnMoreBtn && activeTurnMoreBtn.contains(ev.target))) {
+      if (activeTurnMoreBtn) {
+        activeTurnMoreBtn.setAttribute('aria-expanded', 'false')
+        activeTurnMoreBtn = null
+      }
+      closeCtxMenu()
+    }
     if (selPill && !selPill.contains(ev.target)) closeSelPill()
   }
 
@@ -912,7 +1231,15 @@ export function createContextAnnotationsController(store, ctx) {
       if (selPill?.contains(ev.target) && ev.target.matches?.('.op-sel-note-input')) return
       cancelSelectionTimer()
       if (shareModalEl) { ev.preventDefault(); closeShareModal() }
-      else if (ctxMenuEl) { ev.preventDefault(); closeCtxMenu() }
+      else if (btwDrawerEl) { ev.preventDefault(); closeBtwDrawer() }
+      else if (ctxMenuEl) {
+        ev.preventDefault()
+        if (activeTurnMoreBtn) {
+          activeTurnMoreBtn.setAttribute('aria-expanded', 'false')
+          activeTurnMoreBtn = null
+        }
+        closeCtxMenu()
+      }
       else if (selPill) { ev.preventDefault(); closeSelPill() }
     }
   }
@@ -921,6 +1248,7 @@ export function createContextAnnotationsController(store, ctx) {
   document.addEventListener('contextmenu', onContextMenu, true)
   document.addEventListener('pointerdown', onPointerDown, true)
   document.addEventListener('keydown', onKeyDown, true)
+  syncTurnMoreObserver()
 
   let unsubSession = null
   try {
@@ -934,10 +1262,13 @@ export function createContextAnnotationsController(store, ctx) {
 
   const unsub = store.subscribe(() => {
     syncBasketSession()
+    syncTurnMoreObserver()
     if (!isEnabled()) {
       closeSelPill()
       closeCtxMenu()
       closeShareModal()
+      closeBtwDrawer()
+      cleanupTurnMoreButtons()
       removeEl(basketEl)
       basketEl = null
     } else {
@@ -954,11 +1285,16 @@ export function createContextAnnotationsController(store, ctx) {
       renderBasket()
     },
     openShareModal,
+    openBtwDrawer,
     dispose() {
       disposed = true
       clearTimeout(feedbackTimer)
       unsub()
       try { unsubSession?.() } catch { /* optional host service */ }
+      if (turnMoreObs) {
+        try { turnMoreObs.disconnect() } catch { /* ignore */ }
+        turnMoreObs = null
+      }
       document.removeEventListener('mouseup', onMouseUp, true)
       document.removeEventListener('contextmenu', onContextMenu, true)
       document.removeEventListener('pointerdown', onPointerDown, true)
@@ -966,6 +1302,8 @@ export function createContextAnnotationsController(store, ctx) {
       closeSelPill()
       closeCtxMenu()
       closeShareModal()
+      closeBtwDrawer()
+      cleanupTurnMoreButtons()
       removeEl(basketEl)
       basketEl = null
     },

@@ -2,10 +2,10 @@ import { createTranslator } from '../shared/i18n.js'
 
 // Metadata only: never mount dormant tabs (some of them access the wallpaper library).
 const DOCK_INDEX = {
-  appearance: 'lblPalette lblLightPreset lblAccentTone lblThemeGallery lblBorealisGallery lblNativeSkin lblGlassSurfaces lblBubbleStyle lblCornerStyle lblChatFont lblCodeFont lblCodeLigatures lblCjkReading lblLanguage',
-  wallpaper: 'secWallpaper lblWallpaperEnabled lblWallpaperMica lblWallpaperOpacity lblWallpaperBlur lblWallpaperScrim lblWallpaperConvOverlay',
-  motion: 'lblMotionLevel lblStreamFade lblRippleMode lblPrismRim lblSmoothCaret lblSpringMotion lblBatterySaver',
-  workbench: 'lblUnifiedModelPicker lblHomeDashboardMode lblOverviewCardMode lblOverviewLayoutPush lblOverlayScrollbar lblAgHeader lblContextTools turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus',
+  appearance: 'lblPalette lblLightPreset lblAccentTone lblThemeGallery lblBorealisGallery lblNativeSkin lblPermissionIconTone lblGlassSurfaces lblBubbleStyle lblCornerStyle lblChatFont lblCodeFont lblCodeLigatures lblCjkReading lblLanguage',
+  wallpaper: 'secWallpaper lblWallpaperEnabled lblWallpaperBuiltin lblWallpaperHomePlaque lblWallpaperMica lblWallpaperOpacity lblWallpaperBlur lblWallpaperScrim lblWallpaperConvOverlay',
+  motion: 'lblMotionLevel lblAnimatedIcons lblStreamFade lblRippleMode lblPrismRim lblSmoothCaret lblSpringMotion lblBatterySaver',
+  workbench: 'lblUnifiedModelPicker lblHomeDashboardMode lblOverviewCardMode lblOverviewLayoutPush lblOverlayScrollbar lblAgHeader lblConvReorder lblContextTools lblInlineDiff lblOmniPreview lblSideStage lblCodexFlow lblSidePanelVtabs lblPromptHints turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus',
   companions: 'lblVialEnabled lblCapsuleSkin lblVialCeiling lblMascot',
   system: 'dockPlace lblConflictMode lblCustomCss shortcutPanelLabel shortcutToggleLabel secConfig secAbout',
 }
@@ -16,6 +16,17 @@ const DOCK_TERMS = {
   lblHomeDashboardMode: '首页 仪表板 热力图 用量 统计 底置 home dashboard heatmap usage hero antigravity',
   lblOverviewLayoutPush: '让路 列宽 拖拽条 居中 概览 width handle push aside layout center',
   lblOverlayScrollbar: '滚动条 悬浮 右侧 scrollbar overlay hover antigravity',
+  lblPermissionIconTone: '权限 双色 图标 盾牌 闪电 permission duotone shield bolt',
+  lblAnimatedIcons: '动态图标 微动效 悬停 齿轮 复制 animated icons hover spring',
+  lblConvReorder: '会话 拖拽 排序 侧栏 置顶 reorder drag sidebar conversation',
+  lblWallpaperBuiltin: '内置 程序化 壁纸 黑曜焦散 晴昼百叶 液态云母 procedural world caustics blinds mica',
+  lblWallpaperHomePlaque: '画廊 铭牌 首页 透视 gallery plaque hero peek',
+  lblInlineDiff: '非 git 行内 diff 代码高亮 差异 non-git inline diff syntax',
+  lblOmniPreview: 'omni 全能 文件 预览 预览台 json csv svg markdown preview workbench',
+  lblSideStage: '审查 舞台 放大 diff side stage review',
+  lblCodexFlow: 'codexflow 步骤 轨道 聚合 画廊 flow rail gallery',
+  lblSidePanelVtabs: '右栏 纵向 垂直 标签 vtabs vertical tabs sash',
+  lblPromptHints: '提示 结构 模板 清单 prompt hints checklist scaffold',
   shortcutPanelLabel: '改键 热键 快捷键 按键 面板 rebind keybind hotkey shortcut panel',
   shortcutToggleLabel: '改键 主题切换 rebind hotkey shortcut theme',
   lblContextGuardThreshold: '阈值 75 85 90 压缩 compact threshold',

@@ -286,13 +286,23 @@ export function modelPanelIsUsable(root, list, viewport = null) {
   return true
 }
 
+export function readSnapshotSelection(snapshot) {
+  const cur = snapshot?.current || snapshot?.selection || snapshot?.selected || null
+  if (!cur || typeof cur !== 'object') return null
+  const provider = cur.provider ?? cur.providerId ?? cur.providerID ?? null
+  const model = cur.model ?? cur.modelId ?? cur.modelID ?? null
+  const rawEffort = cur.reasoningEffort ?? cur.effort ?? cur.thinkingEffort
+  const reasoningEffort = rawEffort !== undefined && rawEffort !== null ? normalizeModelIdentity(rawEffort) : null
+  return { provider, model, reasoningEffort: reasoningEffort || null }
+}
+
 export function flattenModelSnapshot(snapshot) {
   const groups = Array.isArray(snapshot?.groups)
     ? snapshot.groups
     : (Array.isArray(snapshot?.providers) ? snapshot.providers : [])
-  const current = snapshot?.current || snapshot?.selection || snapshot?.selected || null
-  const currentProvider = current?.provider ?? current?.providerId ?? current?.providerID
-  const currentModel = current?.model ?? current?.modelId ?? current?.modelID
+  const current = readSnapshotSelection(snapshot)
+  const currentProvider = current?.provider
+  const currentModel = current?.model
   const flat = []
   for (const group of groups) {
     if (!group || typeof group !== 'object') continue
@@ -362,7 +372,7 @@ function buildRosterKey(flat) {
 }
 
 function buildRenderSignature(cfg, rosterKey, snapshot, useExternalSlider, pendingModelKey, pendingEffortId) {
-  const cur = snapshot?.current
+  const cur = readSnapshotSelection(snapshot)
   return JSON.stringify([
     cfg.language, useExternalSlider, pendingModelKey, pendingEffortId,
     cur?.provider, cur?.model, cur?.reasoningEffort,
@@ -820,7 +830,7 @@ export function createSessionModelPickerBridge({
     }
     const sel = flat.find((m) => m.selected)
     if (sel) return sel
-    const cur = snapshot?.current
+    const cur = readSnapshotSelection(snapshot)
     if (cur) {
       return flat.find((m) => normalizeModelIdentity(m.providerId) === normalizeModelIdentity(cur.provider) && normalizeModelIdentity(m.modelId) === normalizeModelIdentity(cur.model)) || null
     }
@@ -829,8 +839,9 @@ export function createSessionModelPickerBridge({
 
   const resolveActiveEffort = (modelEntry, snapshot) => {
     if (!modelEntry || !modelEntry.efforts.length) return { index: -1, level: null }
+    const cur = readSnapshotSelection(snapshot)
     const effId = pendingEffortId
-      || (modelEntry.selected ? snapshot?.current?.reasoningEffort : null)
+      || (modelEntry.selected ? cur?.reasoningEffort : null)
       || modelEntry.defaultEffort
       || modelEntry.efforts[0].id
     let idx = modelEntry.efforts.findIndex((e) => e.id === effId)
@@ -930,7 +941,7 @@ export function createSessionModelPickerBridge({
     }
   }
 
-  const submitSelection = async (payload) => {
+  const submitSelection = async (payload, options = null) => {
     // A late rejection must not undo a newer request, even for A → B → A.
     const revision = ++selectionRevision
     let failed
@@ -948,6 +959,8 @@ export function createSessionModelPickerBridge({
       pendingSetAt = 0
       // A slider can already be moving even if the snapshot never changed.
       lastRenderSig = ''
+    } else if (options?.rememberEffort && payload?.provider && payload?.model && payload?.reasoningEffort) {
+      saveEffortMemory(win?.localStorage, payload.provider, payload.model, payload.reasoningEffort)
     }
     scheduleScan()
   }
@@ -960,9 +973,9 @@ export function createSessionModelPickerBridge({
       pendingSetAt = 0
       return
     }
-    const cur = snapshot?.current
+    const cur = readSnapshotSelection(snapshot)
     if (!cur) return
-    const liveKey = `${cur.provider || ''}\0${cur.model || ''}`
+    const liveKey = `${normalizeModelIdentity(cur.provider)}\0${normalizeModelIdentity(cur.model)}`
     if (pendingModelKey && liveKey === pendingModelKey) {
       pendingModelKey = null
       if (!pendingEffortId || cur.reasoningEffort === pendingEffortId) {
@@ -1406,12 +1419,11 @@ export function createSessionModelPickerBridge({
       const { providerId, modelId, effortId } = pending
       pendingEffortId = effortId
       pendingSetAt = Date.now()
-      saveEffortMemory(win?.localStorage, providerId, modelId, effortId)
       void submitSelection({
         provider: providerId,
         model: modelId,
         reasoningEffort: effortId,
-      })
+      }, { rememberEffort: true })
     }
     view.flushPendingCommit = flushPendingCommit
 

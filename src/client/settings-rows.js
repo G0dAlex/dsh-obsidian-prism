@@ -65,8 +65,8 @@ export function attachSettingsRows(ctx, React, store, studio) {
           key: id,
           type: 'button',
           className: 'op-seg-btn',
-          'aria-pressed': cfg.palette === id ? 'true' : 'false',
-          onClick: () => store.update({ palette: id }),
+          'aria-pressed': (cfg.palette === id && (!cfg.borealisStudio || cfg.borealisStudio === 'off')) ? 'true' : 'false',
+          onClick: () => store.update({ palette: id, borealisStudio: 'off' }),
         }, label)),
       ),
     )

@@ -1036,12 +1036,12 @@ html[data-dsh-prism="on"][data-dsh-prism-ov-push="1"][data-dsh-prism-ov-animatin
  * - Rest: ultra-quiet 3.5px rounded pill (`opacity: 0.34`).
  * - Hover / drag: expands smoothly to 6px pill over a subtle translucent rail.
  * ========================================================================== */
-html[data-dsh-prism="on"][data-dsh-prism-overlay-scroll="1"] [data-conversation-scroll] {
+html[data-dsh-prism="on"][data-dsh-prism-overlay-scroll="1"] [data-conversation-scroll][data-op-overlay-scroll-bound="1"] {
   scrollbar-width: none !important;
   scrollbar-gutter: auto !important;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-overlay-scroll="1"] [data-conversation-scroll]::-webkit-scrollbar {
+html[data-dsh-prism="on"][data-dsh-prism-overlay-scroll="1"] [data-conversation-scroll][data-op-overlay-scroll-bound="1"]::-webkit-scrollbar {
   display: none !important;
   width: 0 !important;
   height: 0 !important;

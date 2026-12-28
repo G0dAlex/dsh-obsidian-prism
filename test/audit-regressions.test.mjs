@@ -5,10 +5,12 @@ import path from 'node:path'
 import vm from 'node:vm'
 
 import { attachSettingsRows } from '../src/client/settings-rows.js'
-import { attachModelPickerController, flattenModelSnapshot, loadEffortMemory, saveEffortMemory, resolveRememberedEffort } from '../src/client/features/model-picker.js'
+import { attachModelPickerController, flattenModelSnapshot, readSnapshotSelection, loadEffortMemory, saveEffortMemory, resolveRememberedEffort } from '../src/client/features/model-picker.js'
+import { prismSettingIndex, prismSettingsSearch } from '../src/client/dock-tools.js'
+import { mountPhysicalWaterVial } from '../src/client/features/vial-core.js'
 import { BOREALIS_STUDIO_PRESETS, borealisPresetPatch, activeBorealisPreset, THEME_GALLERY_PRESETS } from '../src/client/features/theme-gallery.js'
 import { attachSessionTelemetryController, extractSessionMetrics, insertCompactIntoComposer } from '../src/client/features/session-telemetry.js'
-import { normalizeNonGitDiffResponse } from '../src/client/features/non-git-diff.js'
+import { normalizeNonGitDiffResponse, ngdInferLang, ngdTokenizeCodeLine, ngdComputeInlineWordDiff, ngdBuildHunkView } from '../src/client/features/non-git-diff.js'
 import { analyzePluginConflicts } from '../src/client/features/conflict-guard.js'
 import { createOverviewCardController, ovIsElementVisible, shouldPushOverviewLayout, invokeSidebarTabOpen } from '../src/client/features/overview-card.js'
 import { computeOverlayScrollbarMetrics } from '../src/client/features/overlay-scrollbar.js'
@@ -18,12 +20,14 @@ import { tagAntigravityHeaderUtilities, clearAntigravityHeaderTags } from '../sr
 import { evaluateContextGuard, computeComposerBannerPosition } from '../src/client/features/session-guards.js'
 import { computeBottomRightAvoidance } from '../src/client/features/reading-nav.js'
 import { evaluateBatterySaving } from '../src/client/features/ux-enhancements.js'
-import { createSidePanelVtabsController } from '../src/client/features/side-panel-vtabs.js'
+import { createSidePanelVtabsController, vtabsClampWidth } from '../src/client/features/side-panel-vtabs.js'
 import { createPromptHintsController } from '../src/client/features/prompt-hints.js'
-import { createCodexFlowController } from '../src/client/features/codex-flow.js'
+import { createCodexFlowController, cfAnalyzeStepRuns } from '../src/client/features/codex-flow.js'
 import { createSideStageController } from '../src/client/features/side-stage.js'
 import { createNonGitDiffController } from '../src/client/features/non-git-diff.js'
-import { createOmniPreviewController } from '../src/client/features/omni-preview.js'
+import { createOmniPreviewController, omniParseCsv, omniClassifyCodeContent } from '../src/client/features/omni-preview.js'
+import { resolveMascotBondState } from '../src/client/features/pixel-mascots.js'
+import { formatBtwPrompt } from '../src/client/features/context-annotations.js'
 import {
   HOME_DASH_ID,
   HOME_DASH_MODAL_ID,
@@ -39,6 +43,24 @@ import {
   serializeHomeDashboardCsv,
   createHomeDashboardController,
 } from '../src/client/features/home-dashboard.js'
+import {
+  vaDetectPermPresetFromText,
+  vaCreateDuotonePermSvg,
+  aiCreateAnimatedSvg,
+  aiDetectHostIconTarget,
+} from '../src/client/features/visual-accents.js'
+import {
+  CONV_REORDER_STORAGE_KEY,
+  crComputeOrderedList,
+} from '../src/client/features/conv-reorder.js'
+import {
+  WP_BUILTIN_WORLDS,
+  wpResolveBuiltinWorldId,
+  wpResolveThemeProfile,
+  wpRenderBuiltinWorld,
+} from '../src/client/features/wallpaper-procedural.js'
+import { WP_PLAQUE_ID } from '../src/client/features/home-plaque.js'
+import { drawPrismRimRectPath } from '../src/client/features/prism-rim.js'
 import { DEFAULT_CONFIG } from '../src/shared/config-schema.js'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
@@ -558,7 +580,7 @@ test('v1.0.13 runtime hardening: host boot ternary/WE yield/stream cleanup, inli
 
   // Wallpaper guards Alt+Shift+W against IME/inactive state and re-samples Mica on Light/Dark body switch
   assert.match(wpJs, /if \(ev\.isComposing \|\| ev\.keyCode === 229 \|\| ev\.repeat\) return/)
-  assert.match(wpJs, /if \(!admiring && \(!cfg\.enabled \|\| !cfg\.wallpaperEnabled \|\| !currentMeta\)\) return/)
+  assert.match(wpJs, /if \(!admiring && \(!cfg\.enabled \|\| !cfg\.wallpaperEnabled \|\| \(!currentMeta && wpResolveBuiltinWorldId\(cfg\.wallpaperBuiltin\) === 'none'\)\)\) return/)
   assert.match(wpJs, /attributeFilter:\s*\['data-ds-dark-theme'\]/)
 
   // Prism rim respects battery saver, host-first Cyrene yield, and computed composer border radius
@@ -1790,4 +1812,262 @@ test('v1.2.0 Home Usage Dashboard: CSS contracts (zero :has(), Hero layout, Cyre
     globalThis.MutationObserver = prevMutObs
     globalThis.ResizeObserver = prevResizeObs
   }
+})
+
+test('v1.2.5 upstream ports: Duotone/Animated Icons, Ch31 Conv Reorder, Procedural Worlds & Home Plaque, and Squircle Prism Rim', () => {
+  // 0. Config defaults
+  assert.equal(DEFAULT_CONFIG.permissionIconTone, 'duotone')
+  assert.equal(DEFAULT_CONFIG.animatedIcons, true)
+  assert.equal(DEFAULT_CONFIG.convReorder, true)
+  assert.equal(DEFAULT_CONFIG.wallpaperBuiltin, 'none')
+  assert.equal(DEFAULT_CONFIG.wallpaperHomePlaque, true)
+
+  const makeEl = (tag) => {
+    const attrs = new Map()
+    const classes = new Set()
+    const el = {
+      nodeType: 1,
+      tagName: String(tag || 'div').toUpperCase(),
+      children: [],
+      style: { setProperty() {}, removeProperty() {} },
+      classList: {
+        add: (...c) => c.forEach((x) => classes.add(x)),
+        remove: (...c) => c.forEach((x) => classes.delete(x)),
+        contains: (c) => classes.has(c),
+      },
+      get className() { return [...classes].join(' ') },
+      set className(v) { classes.clear(); String(v || '').split(/\s+/).filter(Boolean).forEach((x) => classes.add(x)) },
+      textContent: '',
+      hidden: false,
+      setAttribute(k, v) { attrs.set(k, String(v)) },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null },
+      hasAttribute(k) { return attrs.has(k) },
+      removeAttribute(k) { attrs.delete(k) },
+      appendChild(c) { el.children.push(c); return c },
+    }
+    return el
+  }
+  const mockDoc = { createElement: makeEl, createElementNS: (_ns, tag) => makeEl(tag) }
+
+  // 1. Duotone Permission Icons & Animated Micro-Icons
+  assert.equal(vaDetectPermPresetFromText('完全权限'), 'turbo')
+  assert.equal(vaDetectPermPresetFromText('请求审查'), 'request_review')
+  assert.equal(vaDetectPermPresetFromText('自动编辑'), 'auto')
+  assert.equal(vaDetectPermPresetFromText('只读模式'), 'default')
+  const permSvg = vaCreateDuotonePermSvg(mockDoc, 'turbo', 15)
+  assert.equal(permSvg.getAttribute('data-kind'), 'turbo')
+  assert.equal(permSvg.getAttribute('data-op-va-icon'), '1')
+
+  const animGear = aiCreateAnimatedSvg(mockDoc, 'settings-gear', 15)
+  assert.equal(animGear.getAttribute('data-op-ai'), 'settings-gear')
+  const mockBtn = makeEl('button')
+  mockBtn.setAttribute('aria-label', '设置')
+  mockBtn.closest = () => null
+  assert.equal(aiDetectHostIconTarget(mockBtn), 'settings-gear')
+
+  // 3. Ch31 Sidebar Conversation Drag-to-Reorder pure list logic
+  assert.equal(CONV_REORDER_STORAGE_KEY, 'dsh.obsidianPrism.convOrder.v1')
+  const ordered = crComputeOrderedList(
+    [{ cid: 'a' }, { cid: 'b' }, { cid: 'c' }, { cid: 'new' }],
+    ['c', 'a'],
+  )
+  assert.deepEqual(ordered.map((x) => x.cid), ['c', 'b', 'a', 'new'])
+  const unchanged = crComputeOrderedList([{ cid: 'a' }, { cid: 'b' }], [])
+  assert.deepEqual(unchanged.map((x) => x.cid), ['a', 'b'])
+
+  // 4. Built-in Procedural Optical Worlds & Home Gallery Plaque
+  assert.equal(WP_BUILTIN_WORLDS.length, 3)
+  assert.equal(WP_PLAQUE_ID, 'dsh-prism-wp-plaque')
+  assert.equal(wpResolveBuiltinWorldId('obsidian-caustics'), 'obsidian-caustics')
+  assert.equal(wpResolveBuiltinWorldId('obsidian-facets'), 'obsidian-caustics')
+  assert.equal(wpResolveBuiltinWorldId('monolith-meridian'), 'liquid-mica')
+  assert.equal(wpResolveBuiltinWorldId('unknown'), 'none')
+  assert.equal(wpResolveThemeProfile(false, 'obsidian', 'alabaster').key, 'alabaster-light')
+
+  let drawCalls = 0
+  const mockCtx = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    save() {},
+    restore() {},
+    translate() {},
+    rotate() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    arc() {},
+    fill() { drawCalls += 1 },
+    stroke() {},
+    fillRect() { drawCalls += 1 },
+    strokeRect() {},
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+  }
+  for (const w of WP_BUILTIN_WORLDS) {
+    drawCalls = 0
+    wpRenderBuiltinWorld(mockCtx, w.id, 320, 180, 0.5, { x: 0.1, y: -0.1 }, wpResolveThemeProfile(true, 'obsidian', 'crystal'), true)
+    assert.ok(drawCalls > 10, `Procedural world ${w.id} should draw geometry`)
+  }
+
+  // 5. Squircle-accurate Prism Rim path builder
+  const pathOps = []
+  const rimCtx = {
+    beginPath: () => pathOps.push('begin'),
+    moveTo: () => pathOps.push('move'),
+    lineTo: () => pathOps.push('line'),
+    arcTo: () => pathOps.push('arcTo'),
+    closePath: () => pathOps.push('close'),
+  }
+  drawPrismRimRectPath(rimCtx, 10, 10, 400, 120, 20, true)
+  assert.ok(pathOps.filter((op) => op === 'line').length > 20, 'Squircle path should trace superellipse corner points')
+  assert.equal(pathOps.includes('arcTo'), false)
+  pathOps.length = 0
+  drawPrismRimRectPath(rimCtx, 10, 10, 400, 120, 20, false)
+  assert.equal(pathOps.filter((op) => op === 'arcTo').length, 4, 'Standard rounded path should use 4 circular arcTo corners')
+})
+
+test('v1.2.5 Section II deepening: inline diff syntax/word-diff/fold, CodexFlow aggregation & error guard, vtabs sash, Omni workbench, mascot bond, and /btw prompt', () => {
+  // 1. Inline diff syntax, word-level diff & unchanged context folding
+  assert.equal(ngdInferLang('src/app.tsx'), 'ts')
+  assert.equal(ngdInferLang('script.py'), 'py')
+  const toks = ngdTokenizeCodeLine('const count = computeTotal("ok") // note', 'js')
+  assert.ok(toks.some((t) => t.t === 'kw' && t.v === 'const'))
+  assert.ok(toks.some((t) => t.t === 'fn' && t.v === 'computeTotal'))
+  assert.ok(toks.some((t) => t.t === 'str' && t.v === '"ok"'))
+  assert.ok(toks.some((t) => t.t === 'cmt'))
+
+  const wd = ngdComputeInlineWordDiff('const limit = 100;', 'const limit = 250;')
+  assert.equal(wd.ok, true)
+  assert.equal(wd.delSpans.length, 1)
+  assert.equal(wd.addSpans.length, 1)
+
+  const longLines = [
+    ...Array.from({ length: 8 }, (_, i) => ({ kind: 'context', text: `ctx ${i}`, oldLine: i + 1, newLine: i + 1 })),
+    { kind: 'add', text: 'added()', oldLine: null, newLine: 9 },
+    ...Array.from({ length: 8 }, (_, i) => ({ kind: 'context', text: `tail ${i}`, oldLine: i + 10, newLine: i + 10 })),
+  ]
+  const hunkView = ngdBuildHunkView(longLines, { context: 2 })
+  assert.equal(hunkView.gapCount, 2, 'Unchanged head and tail runs should fold into clickable gaps')
+
+  // 2. CodexFlow consecutive step aggregation & failure streak guard
+  const mkStep = (status) => ({ getAttribute: (k) => (k === 'data-status' ? status : null) })
+  const cf = cfAnalyzeStepRuns([mkStep('done'), mkStep('done'), mkStep('done'), mkStep('error'), mkStep('error')])
+  assert.equal(cf.foldableRuns.length, 1)
+  assert.equal(cf.foldableRuns[0].length, 3)
+  assert.equal(cf.trailingErrorStreak, 2)
+
+  // 3. Side-panel vertical tabs width clamping
+  assert.equal(vtabsClampWidth(20), 44)
+  assert.equal(vtabsClampWidth(999), 220)
+  assert.equal(vtabsClampWidth(160), 160)
+
+  // 4. Omni Preview Workbench CSV/JSON/SVG/Markdown classifiers
+  const csv = omniParseCsv('name,score\n"Alice, A",98\nBob,91')
+  assert.deepEqual(csv.headers, ['name', 'score'])
+  assert.deepEqual(csv.rows[0], ['Alice, A', '98'])
+  assert.equal(omniClassifyCodeContent('json', '{"hello": "world", "n": 42}'), 'json')
+  assert.equal(omniClassifyCodeContent('svg', '<svg viewBox="0 0 10 10"><circle r="4"/></svg>'), 'svg')
+  assert.equal(omniClassifyCodeContent('csv', 'a,b\n1,2\n3,4\n5,6\n7,8'), 'csv')
+  assert.equal(omniClassifyCodeContent('markdown', '# Title\n\nParagraph text here'), 'markdown')
+
+  // 5. Mascot Bond state machine
+  assert.equal(resolveMascotBondState({ hasError: true }).mood, 'error')
+  assert.equal(resolveMascotBondState({ celebrating: true }).mood, 'celebrate')
+  assert.equal(resolveMascotBondState({ toolActive: true, running: true }).mood, 'tool')
+  assert.equal(resolveMascotBondState({ running: true }).mood, 'thinking')
+  assert.equal(resolveMascotBondState({ rosterLen: 2, duetActive: true }).mood, 'bond')
+
+  // 6. /btw side-question prompt formatter
+  assert.equal(formatBtwPrompt('', 'what is this?'), '/btw what is this?')
+  assert.match(formatBtwPrompt('line1\nline2', 'explain'), /^\/btw explain\n\n> line1\n> line2$/)
+})
+
+test('Issue #7 regressions (all 8 items): draft poll, vial non-reentrant wake & idle settle, ?prism=off short-circuit, non-git diff dedup/cleanup, effort memory on confirm, selection snapshot, embedded scrollport guard, and settings/search parity', () => {
+  // 1. Draft restore polling uses composerDrafts (not nonexistent draftGuard)
+  const sgSrc = fs.readFileSync(path.join(ROOT, 'src/client/features/session-guards.js'), 'utf8')
+  assert.doesNotMatch(sgSrc, /cfg\.draftGuard/)
+  assert.match(sgSrc, /cfg\.composerDrafts \|\| cfg\.contextGuard/)
+
+  // 2. Context vial: onWake does not synchronously recurse into wake(); idle vial settles cleanly
+  const telSrc = fs.readFileSync(path.join(ROOT, 'src/client/features/session-telemetry.js'), 'utf8')
+  assert.match(telSrc, /onWake:\s*\(\)\s*=>\s*scheduleVialFrame\(true\)/)
+  assert.match(telSrc, /streaming:\s*Boolean\(cfgNow\.motionLevel !== 'off' && latestMetrics\.running\)/)
+
+  let wakeCount = 0
+  const mockCtx2d = new Proxy({}, {
+    get(_t, prop) {
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => ({ addColorStop() {} })
+      return () => {}
+    },
+  })
+  const fakeCanvas = {
+    width: 140,
+    height: 168,
+    style: {},
+    getContext: (kind) => (kind === '2d' ? mockCtx2d : null),
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  const vial = mountPhysicalWaterVial(fakeCanvas, {
+    isDark: true,
+    streaming: false,
+    fill: 0.42,
+    onWake() {
+      wakeCount += 1
+      // Even if a caller re-enters wake(), re-entrancy guard prevents runaway stack recursion
+      vial.wake()
+    },
+  })
+  vial.impulse(1.8)
+  assert.equal(wakeCount, 1, 'Single impulse must fire onWake exactly once with zero synchronous recursion')
+  for (let i = 0; i < 600; i += 1) vial.step(0.016)
+  assert.equal(vial.isSettled(), true, 'Idle vial (streaming=false) must settle within 600 frames')
+  vial.dispose()
+
+  // 3. ?prism=off short-circuits main.js before mounting controllers or hot-reload
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'src/client/main.js'), 'utf8')
+  assert.match(mainSrc, /if \(isForceDisabledByUrl\(\)\)[\s\S]*setAttribute\('data-dsh-prism',\s*'off'\)[\s\S]*return/)
+
+  // 4. Non-Git Diff: nested badge inside span deduplicates against row and cleans up BOTH diff & native preview buttons
+  const ngdSrc = fs.readFileSync(path.join(ROOT, 'src/client/features/non-git-diff.js'), 'utf8')
+  assert.match(ngdSrc, /preview\.setAttribute\(OWN_BUTTON,\s*'1'\)/)
+  assert.match(ngdSrc, /data-dsh-prism-inline-diff-key/)
+
+  // 5 & 6. Model picker: effort memory saved only after confirmed selection; readSnapshotSelection unifies current/selection/selected
+  const mpSrc = fs.readFileSync(path.join(ROOT, 'src/client/features/model-picker.js'), 'utf8')
+  assert.match(mpSrc, /else if \(options\?\.rememberEffort && payload\?\.provider && payload\?\.model && payload\?\.reasoningEffort\)\s*\{\s*saveEffortMemory/)
+  const selSnap = {
+    selection: { providerId: 'openai', modelId: 'gpt-5', reasoningEffort: 'max' },
+    groups: [{
+      id: 'openai',
+      name: 'OpenAI',
+      models: [{ id: 'gpt-5', name: 'GPT-5', reasoning: { defaultEffort: 'low', efforts: [{ id: 'low', name: 'Low' }, { id: 'max', name: 'Max' }] } }],
+    }],
+  }
+  assert.deepEqual(readSnapshotSelection(selSnap), { provider: 'openai', model: 'gpt-5', reasoningEffort: 'max' })
+  assert.equal(flattenModelSnapshot(selSnap)[0].selected, true)
+
+  // 7. Overlay scrollbar: only primary non-embedded scroller binds & hides native scrollbar
+  const oscSrc = fs.readFileSync(path.join(ROOT, 'src/client/features/overlay-scrollbar.js'), 'utf8')
+  const ovCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/overview-card.css'), 'utf8')
+  assert.match(oscSrc, /if \(isPrimaryScrollport\(target\)\)/)
+  assert.match(ovCss, /\[data-conversation-scroll\]\[data-op-overlay-scroll-bound="1"\]/)
+
+  // 8. Settings parity (native palette clears borealisStudio) & Dock search covers Omni / CodexFlow / 非 Git
+  const srSrc = fs.readFileSync(path.join(ROOT, 'src/client/settings-rows.js'), 'utf8')
+  assert.match(srSrc, /store\.update\(\{\s*palette:\s*id,\s*borealisStudio:\s*'off'\s*\}\)/)
+  const dockTabs = [
+    { id: 'appearance', labelKey: 'dockTabAppearance' },
+    { id: 'wallpaper', labelKey: 'dockTabWallpaper' },
+    { id: 'motion', labelKey: 'dockTabMotion' },
+    { id: 'workbench', labelKey: 'dockTabWorkbench' },
+    { id: 'companions', labelKey: 'dockTabCompanions' },
+    { id: 'system', labelKey: 'dockTabSystem' },
+  ]
+  const idx = prismSettingIndex(dockTabs)
+  assert.ok(prismSettingsSearch(idx, 'Omni').some((x) => x.key === 'lblOmniPreview'))
+  assert.ok(prismSettingsSearch(idx, 'CodexFlow').some((x) => x.key === 'lblCodexFlow'))
+  assert.ok(prismSettingsSearch(idx, '非 Git').some((x) => x.key === 'lblInlineDiff'))
 })
