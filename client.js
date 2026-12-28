@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
 
     const MODULE_ID = "dsh-obsidian-prism"
     const VERSION = "1.2.8"
-    const BUILD_HASH = "7ad0259973d3"
+    const BUILD_HASH = "32d7e8b5e4f1"
 
     let React = null
     try {
@@ -12191,6 +12191,11 @@ function createPixelMascotsController(store, hostCtx = null) {
   let rigMod = null
   let bondMod = null
   let codexUiMod = null
+  let codexDialog = null
+  const closeCodex = () => {
+    try { codexDialog?.dispose?.() } catch { /* already detached */ }
+    codexDialog = null
+  }
   let pollTimer = 0
   let domObs = null
   let destroyed = false
@@ -12395,7 +12400,9 @@ function createPixelMascotsController(store, hostCtx = null) {
     const targetHost = card || document.body
     const isFallback = !card
 
-    if (!stageEl || !stageEl.isConnected) {
+    // The rig owns canvases and listeners on this exact node. Move it together
+    // with its children when DSH replaces the composer card.
+    if (!stageEl) {
       const existing = document.getElementById(MASCOT_STAGE_ID)
       if (existing && existing.parentNode) existing.parentNode.removeChild(existing)
       stageEl = document.createElement('div')
@@ -12533,6 +12540,7 @@ function createPixelMascotsController(store, hostCtx = null) {
   window.addEventListener('dsh-prism-rim-light', onRimLightEvent)
 
   const unsub = store.subscribe((cfg) => {
+    if (!cfg?.enabled) closeCodex()
     if (!isEnabled()) {
       unmountStage()
       return
@@ -12608,16 +12616,20 @@ function createPixelMascotsController(store, hostCtx = null) {
       return { lv, done, total }
     },
     openCodex(selectedPet) {
+      if (destroyed || !store.get().enabled) return false
       ensureUpstreamModules()
       if (!codexUiMod || typeof codexUiMod.openCodex !== 'function') return false
       try {
         const lang = store.get().language === 'en' ? 'en' : 'zh-CN'
-        return Boolean(codexUiMod.openCodex({
+        closeCodex()
+        codexDialog = codexUiMod.openCodex({
           doc: document,
           win: window,
           selectedPet: selectedPet || undefined,
           getLang: () => lang,
-        }))
+          onClose: () => { codexDialog = null },
+        })
+        return Boolean(codexDialog?.ok)
       } catch {
         return false
       }
@@ -12635,6 +12647,7 @@ function createPixelMascotsController(store, hostCtx = null) {
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('dsh-prism-battery-saver-change', onBatterySaver)
       window.removeEventListener('dsh-prism-rim-light', onRimLightEvent)
+      closeCodex()
       unmountStage()
       syncAgPrismBridge(false)
       try { rigMod?.dispose?.(document) } catch { /* ignore */ }
