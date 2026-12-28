@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
 
     const MODULE_ID = "dsh-obsidian-prism"
     const VERSION = "1.2.8"
-    const BUILD_HASH = "6b763a47f632"
+    const BUILD_HASH = "af27922ee852"
 
     let React = null
     try {
@@ -22784,6 +22784,7 @@ function createSidePanelVtabsController(store, options = {}) {
  * on-demand MutationObserver (disconnected when disabled), and 100% lossless teardown.
  */
 
+
 const PE_OWN_ATTR = 'data-op-pe-owned'
 const PE_PRESET_KEY = 'dsh.obsidianPrism.pePreset.v1'
 const PE_CTX_KEY = 'dsh.obsidianPrism.peIncludeCtx.v1'
@@ -22817,12 +22818,14 @@ function peReadEditorText(ed) {
   if (!ed) return ''
   if (typeof ed.value === 'string') return ed.value
   if (typeof ed.__lexicalTextContent === 'string') return ed.__lexicalTextContent
-  return String(ed.textContent || '').replace(/\u00a0/g, ' ')
+  // textContent concatenates adjacent paragraphs and ignores <br>.
+  return String(ed.innerText ?? ed.textContent ?? '').replace(/\u00a0/g, ' ')
 }
 
-function peWriteEditorText(doc, win, ed, text) {
+function peWriteEditorText(doc, win, ed, text, stillCurrent = () => true) {
   if (!ed || typeof text !== 'string') return false
   try { ed.focus?.() } catch { /* ignore */ }
+  if (!stillCurrent()) return false
   // 1. Native textarea / input (use prototype value setter so React controlled inputs sync)
   if (typeof ed.value === 'string') {
     try {
@@ -22857,27 +22860,28 @@ function peWriteEditorText(doc, win, ed, text) {
     if (lex?._commands && typeof lex.dispatchCommand === 'function') {
       const cmds = {}
       for (const c of lex._commands.keys()) cmds[c?.type] = c
-      if (cmds.CONTROLLED_TEXT_INSERTION_COMMAND) {
+      if (cmds.SELECT_ALL_COMMAND && cmds.CONTROLLED_TEXT_INSERTION_COMMAND) {
         try { lex.focus?.() } catch { /* ignore */ }
-        selAll()
+        if (!stillCurrent()) return false
         let handled
         const run = () => {
-          if (cmds.SELECT_ALL_COMMAND) lex.dispatchCommand(cmds.SELECT_ALL_COMMAND, undefined)
-          if (cmds.REMOVE_TEXT_COMMAND) lex.dispatchCommand(cmds.REMOVE_TEXT_COMMAND, undefined)
-          handled = lex.dispatchCommand(cmds.CONTROLLED_TEXT_INSERTION_COMMAND, text)
+          // Replace the selection atomically. A declined insertion must not delete the draft.
+          if (lex.dispatchCommand(cmds.SELECT_ALL_COMMAND, undefined)) {
+            handled = lex.dispatchCommand(cmds.CONTROLLED_TEXT_INSERTION_COMMAND, text)
+          }
         }
         if (typeof lex.update === 'function') lex.update(run, { discrete: true })
         else run()
-        if (handled !== false && peNormCmp(peReadEditorText(ed)) === peNormCmp(text)) return true
+        if (handled) return true
       }
     }
   } catch { /* fallback */ }
   try {
-    if (typeof doc?.execCommand === 'function' && selAll()) {
-      try { doc.execCommand('selectAll', false) } catch { /* ignore */ }
+    if (typeof doc?.execCommand === 'function' && stillCurrent() && selAll() && stillCurrent()) {
       if (doc.execCommand('insertText', false, text)) return true
     }
   } catch { /* fallback */ }
+  if (ed.__lexicalEditor || ed.hasAttribute?.('data-lexical-editor') || !stillCurrent()) return false
   try {
     ed.textContent = text
     const Ev = win?.InputEvent || win?.Event || (typeof Event !== 'undefined' ? Event : null)
@@ -22888,7 +22892,7 @@ function peWriteEditorText(doc, win, ed, text) {
   }
 }
 
-function peExtractRecentContext(doc, scopeEl = null, limit = 3) {
+function peExtractRecentContext(doc, scopeEl = null, limit = 3, session = null) {
   if (!doc || limit <= 0) return { files: [], summary: '' }
   const view = scopeEl?.closest?.('[data-conversation-content]') || doc.querySelector?.('[data-conversation-content]') || doc
   if (!view || typeof view.querySelectorAll !== 'function') return { files: [], summary: '' }
@@ -22897,6 +22901,7 @@ function peExtractRecentContext(doc, scopeEl = null, limit = 3) {
   try {
     const cards = view.querySelectorAll('[data-changed-files], [data-file-path]')
     for (let i = cards.length - 1; i >= 0 && files.length < 6; i -= 1) {
+      if (session && !prismOwnsNode(cards[i], session)) continue
       const raw = `${cards[i].getAttribute?.('data-file-path') || ''} ${cards[i].textContent || ''}`
       for (const m of raw.matchAll(PE_FILE_TOKEN_RE)) {
         const f = m[0].replace(/\\/g, '/')
@@ -22913,6 +22918,7 @@ function peExtractRecentContext(doc, scopeEl = null, limit = 3) {
     const bubbles = view.querySelectorAll('[data-message-bubble]')
     const start = Math.max(0, bubbles.length - limit)
     for (let i = start; i < bubbles.length; i += 1) {
+      if (session && !prismOwnsNode(bubbles[i], session)) continue
       const txt = String(bubbles[i].textContent || '').replace(/\s+/g, ' ').trim()
       if (txt) prompts.push(txt.length > 72 ? `${txt.slice(0, 70)}…` : txt)
     }
@@ -23061,7 +23067,16 @@ function createPromptEnhancerController(store, options = {}) {
   }
 
   const getUndoKey = () => {
+    const sid = prismSessionId(options.ctx)
+    if (sid) return `session:${sid}`
     try { return String(win?.location?.pathname || 'default') } catch { return 'default' }
+  }
+
+  const writeDraft = (editor, key, previous, text) => {
+    const current = () => !destroyed && isEnabled() && editor === activeEditor &&
+      key === getUndoKey() && findPrimaryComposer()?.editor === editor
+    if (!current()) return false
+    return peWriteEditorText(doc, win, editor, text, () => current() && peReadEditorText(editor) === previous)
   }
 
   const syncDraftAndUndoUi = () => {
@@ -23163,16 +23178,19 @@ function createPromptEnhancerController(store, options = {}) {
       showToast(t('peTooLong'))
       return false
     }
-    const ctxData = includeCtx ? peExtractRecentContext(doc, anchorCard, 3) : null
+    const key = getUndoKey()
+    const ctxData = includeCtx ? peExtractRecentContext(doc, anchorCard, 3, prismSessionId(options.ctx)) : null
     const enhanced = peEnhancePromptDraft(orig, curPreset, ctxData, store?.get?.().language || 'auto')
     if (!enhanced || peNormCmp(enhanced) === peNormCmp(orig)) return false
-    if (peWriteEditorText(doc, win, activeEditor, enhanced)) {
-      const key = getUndoKey()
+    if (writeDraft(activeEditor, key, orig, enhanced)) {
+      // Chromium may render a blank line as a block containing a placeholder <br>.
+      const written = peReadEditorText(activeEditor)
+      if (peNormCmp(written).replace(/\n+/g, '\n') !== peNormCmp(enhanced).replace(/\n+/g, '\n')) return false
       if (undoMap.size >= PE_MAX_UNDO) {
         const firstKey = undoMap.keys().next().value
         if (firstKey !== undefined) undoMap.delete(firstKey)
       }
-      undoMap.set(key, { original: orig, enhanced, at: Date.now() })
+      undoMap.set(key, { original: orig, enhanced: written, at: Date.now() })
       syncDraftAndUndoUi()
       showToast(t('peReplaced'))
       return true
@@ -23193,7 +23211,7 @@ function createPromptEnhancerController(store, options = {}) {
       showToast(t('peRestoreConflict'))
       return false
     }
-    if (peWriteEditorText(doc, win, activeEditor, entry.original)) {
+    if (writeDraft(activeEditor, key, cur, entry.original)) {
       undoMap.delete(key)
       syncDraftAndUndoUi()
       showToast(t('peRestored'))
@@ -23229,14 +23247,20 @@ function createPromptEnhancerController(store, options = {}) {
   }
 
   const findPrimaryComposer = () => {
+    const session = prismSessionId(options.ctx)
     const eds = doc.querySelectorAll(PE_EDITOR_SEL)
+    let found = null
     for (let i = 0; i < eds.length; i += 1) {
       const ed = eds[i]
-      if (!ed || ed.closest?.('[hidden], [inert], [aria-hidden="true"], [role="dialog"], [data-conversation-variant="embedded"]')) continue
+      if (!ed || (session && !prismOwnsNode(ed, session)) || ed.readOnly || ed.matches?.(':disabled') ||
+          ed.closest?.('[hidden], [inert], [aria-hidden="true"], [aria-readonly="true"], [aria-disabled="true"], [role="dialog"], [data-conversation-variant="embedded"]') ||
+          ed.checkVisibility?.({ visibilityProperty: true }) === false) continue
       const card = ed.closest?.('[data-composer-card]') || ed.parentElement
-      if (card) return { card, editor: ed }
+      if (!card) continue
+      if (found) return null
+      found = { card, editor: ed }
     }
-    return null
+    return found
   }
 
   const sync = () => {
@@ -23402,9 +23426,14 @@ function createPromptEnhancerController(store, options = {}) {
   }
 
   const onKeyDown = (ev) => {
-    if (destroyed || !isEnabled() || !ev) return
+    if (destroyed || !isEnabled() || !ev || ev.defaultPrevented || ev.repeat || ev.isComposing || ev.keyCode === 229) return
     if (ev.key === 'Escape' && menuOpen) { closeMenu(); return }
     if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && String(ev.key || '').toLowerCase() === 'e') {
+      const target = ev.composedPath?.()[0] || ev.target
+      const input = target?.closest?.('textarea, input, [contenteditable="true"], [role="textbox"]')
+      const found = findPrimaryComposer()
+      if (!found || (input && input !== found.editor)) return
+      if (found.editor !== activeEditor) sync()
       ev.preventDefault()
       ev.stopPropagation()
       runEnhance()
@@ -23425,6 +23454,12 @@ function createPromptEnhancerController(store, options = {}) {
   win?.addEventListener?.('resize', onResize, { passive: true })
 
   const unsub = store?.subscribe?.(() => sync())
+  let unsubSession
+  try {
+    const ctx = options.ctx
+    const sidebar = typeof ctx?.get === 'function' ? ctx.get('sidebarRight') : ctx?.sidebarRight
+    unsubSession = sidebar?.mounted?.subscribe?.(sync)
+  } catch { /* optional desktop service */ }
   sync()
 
   return {
@@ -23439,6 +23474,7 @@ function createPromptEnhancerController(store, options = {}) {
       doc.removeEventListener?.('pointerdown', onPointerDown, true)
       win?.removeEventListener?.('resize', onResize)
       try { unsub?.() } catch { /* ignore */ }
+      try { unsubSession?.() } catch { /* ignore */ }
       observer = null
       undoMap.clear()
       unmountSuite()
@@ -38425,7 +38461,7 @@ function createClientPlugin(React, bundledCss, version, buildHash = (typeof BUIL
           const sideStage = createSideStageController(store)
           const codexFlow = createCodexFlowController(store)
           const sidePanelVtabs = createSidePanelVtabsController(store)
-          const promptEnhancer = createPromptEnhancerController(store)
+          const promptEnhancer = createPromptEnhancerController(store, { ctx })
           const promptHints = createPromptHintsController(store)
           const stopTelemetry = attachSessionTelemetryController(ctx, React, store)
           const sessionGuards = createSessionGuardsController(store, ctx)
