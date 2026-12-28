@@ -2,6 +2,23 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.5] - 2026-12-28 (Upstream feature ports, 6 deepened modules, and all 8 #7 fixes)
+
+- **New Upstream Ports (`RMvdesi/obsidian-prism`)**:
+  - **Duotone Permission Icons (Ch22) & Animated Micro-Icons** (`src/client/features/visual-accents.js`, `src/client/styles/visual-accents.css`): SF-style duotone gradient icons for permission modes plus spring hover micro-animations on native copy/settings/search/sidebar/new-chat/send icons.
+  - **Sidebar Conversation Drag-to-Reorder (Ch31)** (`src/client/features/conv-reorder.js`, `src/client/styles/conv-reorder.css`): Pure CSS `order` drag-to-reorder & `Alt+Shift+ArrowUp/Down` keyboard reorder with `localStorage` persistence and zero React DOM moves.
+  - **Built-in Procedural Optical Worlds & Home Gallery Plaque** (`src/client/features/wallpaper-procedural.js`, `src/client/features/home-plaque.js`): Asset-free Golden Trio live Canvas worlds (`Obsidian Caustics`, `Daylight Blinds`, `Liquid Mica`) with 5-zone Mica sampling & 0fps idle sleep, plus bottom-left Hero Gallery Plaque (4 swatches, hold-to-peek, hide toggle).
+- **6 Deepened Modules**:
+  - **Inline Diff** (`non-git-diff.js`): Lexical syntax highlighting, LCS word-level intraline highlights, and collapsible unchanged context gaps.
+  - **CodexFlow** (`codex-flow.js`): Consecutive completed-step collapsible aggregation pills, consecutive failure guard banner, and inline turn media gallery + frosted lightbox.
+  - **Side-Panel Vertical Tabs** (`side-panel-vtabs.js`): Compact `44px` icon-rail toggle and draggable Sash splitter with `localStorage` persistence.
+  - **Omni Preview Workbench** (`omni-preview.js`): In-page modal workbench for rendered JSON trees, searchable CSV/TSV tables, sandboxed SVG/image zoom & pan, and Markdown reading.
+  - **Pixel Mascot Bond** (`pixel-mascots.js`): Session-reactive actions, pixel emotes, and auto-fading micro-bubbles (`thinking`, `tool`, `error`, `celebrate`, `bond` duets).
+  - **`/btw` Side-Question Drawer & Native Turn Footer `...` Menu** (`context-annotations.js`): Integrated native-sized `...` menu button into DSH's `[data-turn-tail]` footer bar plus `/btw` side-question drawer with recent history.
+- **Visual & Bug Fixes (fixes #7, reported by `@G0dAlex`)**:
+  - Upgraded Composer Prism Rim (`prism-rim.js`) to exact $x^4+y^4=r^4$ squircle superellipse path at HiDPI (`dpr <= 2`) and refined Light-mode Smooth Caret offset (`smooth-caret.js`).
+  - Fixed all 8 issues from #7: draft restore polling (`composerDrafts`), non-reentrant vial `onWake` & idle `settled` sleep, full `?prism=off` short-circuit in `main.js`, non-Git Diff row deduplication & native preview cleanup, post-confirmation effort memory persistence, unified `readSnapshotSelection` (`current`/`selection`/`selected`), primary-only overlay scrollbar binding (`data-op-overlay-scroll-bound`), native settings palette clearing `borealisStudio`, and Dock search coverage for all 6 workbench toggles.
+
 ## [1.2.4] - 2026-12-28 (Faithful 1:1 port of upstream Obsidian Prism Home Studio Panel)
 
 - **1:1 Upstream Home Studio Panel Port (`src/client/features/home-dashboard.js`, `src/client/styles/home-dashboard.css`, `src/shared/i18n.js`)**:
