@@ -255,10 +255,24 @@ html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] 
  * ========================================================================== */
 
 /* 1. Left Sidebar Workspace Headers & Session Rows */
-/* Windows AppFrame drops the native sidebar border. Use an inset line so
- * the resize handle and chat column stay in their original positions. */
+/* Windows AppFrame drops the native sidebar border. Draw the 1px divider via
+ * an overlaid `::after` pseudo-element (instead of `inset box-shadow`, which
+ * gets painted beneath full-height opaque sidebar children) so the hairline
+ * stays visible above content without shifting layout width or blocking drags. */
 html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"]:not([data-sidebar-drawer]) > [class*="_sidebarCol"] {
-  box-shadow: inset -1px 0 0 var(--op-line-2);
+  position: relative;
+}
+
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"]:not([data-sidebar-drawer]) > [class*="_sidebarCol"]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--op-line-2);
+  pointer-events: none;
+  z-index: 3;
 }
 
 /* DSH reuses the hover fill for the current session. Keep selection distinct. */

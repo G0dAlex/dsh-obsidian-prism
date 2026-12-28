@@ -44,12 +44,20 @@ test('Obsidian dark separates the sidebar from the chat canvas without shifting 
   assert.match(palette, /--op-surface-0:\s*#0B0B0E/i)
   assert.match(palette, /--op-surface-1:\s*#141418/i)
 
-  const divider = surfacesCss.split('}').find(rule => rule.includes('[class*="_sidebarCol"]'))
+  const sidebarAnchor = surfacesCss.split('}').find(rule => rule.includes('[class*="_sidebarCol"]') && !rule.includes('::after'))
+  const divider = surfacesCss.split('}').find(rule => rule.includes('[class*="_sidebarCol"]::after'))
+  assert.ok(sidebarAnchor)
   assert.ok(divider)
+  assert.match(sidebarAnchor, /position:\s*relative/)
+  assert.doesNotMatch(sidebarAnchor, /box-shadow:\s*inset\s+-1px/)
   for (const marker of ['[data-windows-titlebar]', '[data-dsh-prism-palette="obsidian"]', '[data-dsh-prism-borealis="off"]', 'body[data-ds-dark-theme]', ':not([data-sidebar-drawer])']) {
     assert.ok(divider.includes(marker), marker)
   }
-  assert.match(divider, /box-shadow:\s*inset -1px 0 0 var\(--op-line-2\)/)
+  assert.match(divider, /position:\s*absolute/)
+  assert.match(divider, /width:\s*1px/)
+  assert.match(divider, /background:\s*var\(--op-line-2\)/)
+  assert.match(divider, /pointer-events:\s*none/)
+  assert.match(divider, /z-index:\s*3/)
   assert.match(surfacesCss, /\[data-sidebar-list-area\] \[data-row-key\]\[aria-selected="true"\]\s*\{\s*background-color:/)
 })
 
