@@ -152,6 +152,9 @@ const SHADOW_CSS = `
   opacity: 1;
   pointer-events: auto;
 }
+/* This container only receives programmatic focus on open. Its controls
+ * have their own rings, including the keyboard-accessible resize grip. */
+.dock[tabindex="-1"]:focus { outline: none; }
 .dock {
   position: relative;
   width: min(760px, 95vw);
@@ -236,6 +239,7 @@ const SHADOW_CSS = `
   flex: 1;
 }
 .nav-btn {
+  min-height: var(--op-control-lg, 32px);
   position: relative;
   appearance: none;
   border: 1px solid transparent;
@@ -348,8 +352,12 @@ const SHADOW_CSS = `
   border: 1px solid var(--st-line-2);
   background: var(--st-hover);
   color: var(--st-ink-2);
-  border-radius: 9px;
-  padding: 4px 11px;
+  min-height: var(--op-control-lg, 32px);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border-radius: var(--op-control-radius, 8px);
+  padding: 5px 12px;
   font: inherit;
   font-size: 12px;
   font-weight: 500;
@@ -457,7 +465,10 @@ const SHADOW_CSS = `
 }
 .seg button {
   flex: 1 1 auto;
-  min-width: 56px;
+  min-height: var(--op-control-md, 28px);
+  min-width: min(56px, 100%);
+  max-width: 100%;
+  overflow-wrap: anywhere;
   appearance: none;
   border: 1px solid transparent;
   border-radius: 7px;
@@ -469,7 +480,7 @@ const SHADOW_CSS = `
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
-.seg button:hover { color: var(--st-ink-1); background: var(--st-hover); }
+.seg button:hover:where(:not(:disabled)) { color: var(--st-ink-1); background: var(--st-hover); }
 .seg button[aria-pressed="true"] {
   background: var(--st-elevated-bg);
   color: var(--st-ink-1);
@@ -501,7 +512,7 @@ const SHADOW_CSS = `
   text-align: left;
   transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
-.pal-card:hover {
+.pal-card:hover:where(:not(:disabled)) {
   border-color: var(--st-line-3);
 }
 .pal-card[aria-pressed="true"] {
@@ -547,7 +558,7 @@ const SHADOW_CSS = `
   cursor: pointer;
   transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
 }
-.acc-pill:hover {
+.acc-pill:hover:where(:not(:disabled)) {
   color: var(--st-ink-1);
   border-color: var(--st-line-3);
 }
@@ -570,25 +581,33 @@ const SHADOW_CSS = `
 .toggle {
   appearance: none;
   width: 38px;
-  height: 21px;
+  height: var(--op-control-sm, 24px);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  position: relative;
+  cursor: pointer;
+  flex: none;
+}
+/* Keep the track visually compact while making the entire button clickable. */
+.toggle::before {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  inset: 2px 0;
   border-radius: 999px;
   corner-shape: round !important;
   border: 1px solid var(--st-line-2);
   background: var(--st-track-bg);
-  position: relative;
-  cursor: pointer;
-  flex: none;
-  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
-}
-.toggle:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--st-accent-line);
+  transition: background-color 160ms ease, border-color 160ms ease;
 }
 .toggle::after {
   content: "";
   position: absolute;
-  top: 2px;
-  left: 2px;
+  box-sizing: border-box;
+  top: 50%;
+  left: 3px;
+  translate: 0 -50%;
   width: 15px;
   height: 15px;
   border-radius: 50%;
@@ -597,13 +616,13 @@ const SHADOW_CSS = `
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.34);
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
 }
-.toggle[aria-checked="true"] {
-  background: var(--st-accent);
+.toggle[aria-checked="true"]::before {
+  background: var(--op-control-fill, var(--st-accent));
   border-color: color-mix(in srgb, var(--st-accent) 82%, #FFFFFF);
 }
 .toggle[aria-checked="true"]::after {
   transform: translateX(17px);
-  background: #FFFFFF;
+  background: var(--op-control-on-fill, #fff);
 }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -612,7 +631,11 @@ const SHADOW_CSS = `
   border: 1px solid var(--st-line-2);
   background: var(--st-hover);
   color: var(--st-ink-1);
-  border-radius: 9px;
+  min-height: var(--op-control-lg, 32px);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border-radius: var(--op-control-radius, 8px);
   padding: 6px 12px;
   font: inherit;
   font-size: 12px;
@@ -621,13 +644,20 @@ const SHADOW_CSS = `
   box-shadow: inset 0 1px 0 var(--st-rim);
   transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
-.btn:hover {
+.btn:hover:not(:disabled) {
   border-color: var(--st-accent-line);
   background: var(--st-accent-soft);
 }
-.btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--st-accent-line);
+.dock :is(button, input, select, textarea, [role="separator"]):focus-visible {
+  outline: 2px solid var(--op-control-focus, var(--st-accent));
+  outline-offset: 2px;
+}
+.dock :is(.wp-apply, .nav-btn, .dock-resize, .search-hits button):focus-visible {
+  outline-offset: -3px;
+}
+.dock :is(button, input, select, textarea):disabled {
+  opacity: var(--op-control-disabled, 0.52);
+  cursor: not-allowed;
 }
 
 /* Precision Optical Range Slider */
@@ -646,18 +676,25 @@ const SHADOW_CSS = `
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
+  height: var(--op-control-sm, 24px);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--st-accent);
+  cursor: pointer;
+}
+.slider::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 999px;
   corner-shape: round !important;
   background: var(--st-track-bg);
-  border: 1px solid var(--st-line-1);
-  accent-color: var(--st-accent);
-  cursor: pointer;
-  outline: none;
+  box-shadow: inset 0 0 0 1px var(--st-line-1);
 }
 .slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
+  margin-top: -4.5px;
   width: 15px;
   height: 15px;
   border-radius: 50%;
@@ -759,7 +796,7 @@ const SHADOW_CSS = `
   align-items: center;
   justify-content: center;
 }
-.wp-select-toggle[aria-pressed="true"] { background: var(--st-accent); color: #FFFFFF; }
+.wp-select-toggle[aria-pressed="true"] { background: var(--op-control-fill, var(--st-accent)); color: var(--op-control-on-fill, #fff); }
 .wp-move {
   position: absolute;
   top: 4px;
@@ -777,7 +814,7 @@ const SHADOW_CSS = `
 .wp-move-up { left: 4px; }
 .wp-move-down { left: 25px; }
 .wp-pin { left: 46px; }
-.wp-del:hover { background: #EF4444; }
+.wp-del:hover:not(:disabled) { background: #EF4444; }
 
 .css-editor {
   width: 100%;
@@ -1420,10 +1457,43 @@ const SHADOW_CSS = `
   corner-shape: round !important;
 }
 @media (max-width: 620px) {
-  .dock { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .dock { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .rail { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--st-line-1); padding: 8px; }
-  .brand, .rail-foot { display: none; }
+  .brand, .rail-foot, .nav-icon { display: none; }
   .nav { flex-direction: row; }
+  .nav-btn { flex: none; white-space: nowrap; padding: 6px 10px; }
+  .nav-btn[data-active="1"]::before { left: 22%; right: 22%; top: auto; bottom: 1px; width: auto; height: 2px; }
+  .stage-head { gap: 8px; padding: 10px 12px; }
+  .row-inline { flex-wrap: wrap; }
+}
+@media (max-width: 420px) {
+  .stage-meta { max-width: 100%; gap: 6px; }
+  .body { padding-inline: 12px; }
+}
+@media (forced-colors: active) {
+  .toggle::after { border: 2px solid ButtonText; }
+  .slider::-webkit-slider-runnable-track { background: ButtonText; }
+  .slider::-webkit-slider-thumb { border-color: ButtonText; }
+  .toggle[aria-checked="true"]::after { forced-color-adjust: none; background: Highlight; border-color: Highlight; }
+  button[aria-pressed="true"], .nav-btn[data-active="1"] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+    text-decoration: underline;
+  }
+  .dock :is(button, input, select, textarea, [role="separator"]):focus-visible { outline: 2px dashed CanvasText; }
+}
+.backdrop[data-motion="off"], .backdrop[data-motion="off"] *,
+.backdrop[data-motion="off"] *::before, .backdrop[data-motion="off"] *::after {
+  transition: none !important;
+  animation: none !important;
+}
+.backdrop[data-motion="off"] .slider::-webkit-slider-thumb { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .backdrop, .backdrop *, .backdrop *::before, .backdrop *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+  .slider::-webkit-slider-thumb { transition: none; }
 }
 `
 
@@ -1888,6 +1958,7 @@ export function createStudioPanel(store, services = {}) {
     )
     backdrop.setAttribute('data-open', isOpen ? '1' : '0')
     backdrop.setAttribute('data-light', isLight ? '1' : '0')
+    backdrop.setAttribute('data-motion', cfg.motionLevel === 'off' || document.documentElement.getAttribute('data-dsh-prism-battery-saver') === '1' ? 'off' : 'on')
     backdrop.setAttribute('data-wp', wpOn ? '1' : '0')
     backdrop.setAttribute('data-glass', glassOn ? '1' : '0')
   }

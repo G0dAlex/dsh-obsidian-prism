@@ -64,7 +64,7 @@ export function createOverlayScrollbarController(store, ctx) {
   const isPrimaryScrollport = (node) => {
     if (!node || !node.isConnected) return false
     if (typeof node.hasAttribute !== 'function' || !node.hasAttribute('data-conversation-scroll')) return false
-    if (node.closest?.('[hidden], [inert], [aria-hidden="true"], [data-conversation-variant="embedded"]')) return false
+    if (node.closest?.('[hidden], [inert], [aria-hidden="true"], [data-conversation-variant="embedded"], [data-rightbar-col], [data-dockkit-float], [data-rightbar-fullscreen]')) return false
     const rect = node.getBoundingClientRect?.()
     return Boolean(rect && rect.width >= 200 && rect.height >= 120)
   }
@@ -79,7 +79,24 @@ export function createOverlayScrollbarController(store, ctx) {
     return null
   }
 
+  // AppFrame keeps a small scrollport margin and centers its resize strip
+  // on the dock edge. Measure the strip itself so collapsed rails, window
+  // insets and fractional zoom never reserve the same gap twice.
+  const trackRightEdge = (scroller, rect) => {
+    const frame = scroller.closest?.('[class*="_centerCol"]')?.parentElement
+    if (!frame) return rect.right
+    for (const child of frame.children) {
+      if (child.getAttribute('data-side') !== 'rightbar') continue
+      const grip = child.getBoundingClientRect()
+      if (grip.width && grip.left > rect.left && grip.bottom > rect.top && grip.top < rect.bottom) {
+        return Math.min(rect.right, grip.left)
+      }
+    }
+    return rect.right
+  }
+
   const hideTrack = () => {
+    endDrag()
     if (trackEl) {
       trackEl.setAttribute('data-visible', '0')
     }
@@ -118,7 +135,7 @@ export function createOverlayScrollbarController(store, ctx) {
       return
     }
     const vw = typeof window !== 'undefined' ? (window.innerWidth || 1280) : 1280
-    const rightPx = Math.max(0, Math.round(vw - rect.right))
+    const rightPx = Math.max(0, Math.ceil(vw - trackRightEdge(boundScroller, rect)))
     trackEl.style.top = `${Math.round(rect.top + 4)}px`
     trackEl.style.height = `${trackHeight}px`
     trackEl.style.right = `${rightPx}px`
@@ -152,6 +169,7 @@ export function createOverlayScrollbarController(store, ctx) {
   }
 
   const detachScroller = () => {
+    endDrag()
     if (boundScroller) {
       try { boundScroller.removeEventListener('scroll', onScrollerScroll) } catch { /* ignore */ }
       try { boundScroller.removeAttribute?.(BOUND_ATTR) } catch { /* ignore */ }
@@ -338,7 +356,12 @@ export function createOverlayScrollbarController(store, ctx) {
       if (rootTarget) {
         try {
           domObs = new MutationObserver(() => scheduleUpdate())
-          domObs.observe(rootTarget, { childList: true, subtree: true })
+          // Fullscreen retains the existing tracks, so there may be no
+          // resize or child-list mutation on entry or exit.
+          domObs.observe(rootTarget, {
+            childList: true, subtree: true,
+            attributes: true, attributeFilter: ['data-rightbar-fullscreen', 'inert'],
+          })
         } catch {
           domObs = null
         }

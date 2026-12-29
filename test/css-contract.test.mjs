@@ -14,7 +14,8 @@ const overviewCardCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/overv
 const homeDashboardCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/home-dashboard.css'), 'utf8')
 const telemetryCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/telemetry.css'), 'utf8')
 const settingsCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/settings-ui.css'), 'utf8')
-const allCss = [tokensCss, surfacesCss, motionCss, workbenchCss, modelPickerCss, overviewCardCss, homeDashboardCss, telemetryCss, settingsCss].join('\n')
+const controlsCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/controls.css'), 'utf8')
+const allCss = [controlsCss, tokensCss, surfacesCss, motionCss, workbenchCss, modelPickerCss, overviewCardCss, homeDashboardCss, telemetryCss, settingsCss].join('\n')
 
 test('CSS includes all 4 optical themes and DSH --dsw-* token mappings', () => {
   assert.match(tokensCss, /\[data-dsh-prism-palette="obsidian"\]\[data-dsh-prism-light="crystal"\] body:not\(\[data-ds-dark-theme\]\)/)

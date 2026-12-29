@@ -179,7 +179,7 @@ html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-turn-rail="1"]
   pointer-events: auto;
   cursor: pointer;
   opacity: 0.78;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 120ms ease;
+  transition: background-color var(--op-control-time, 140ms) ease, color var(--op-control-time, 140ms) ease, border-color var(--op-control-time, 140ms) ease, opacity var(--op-control-time, 120ms) ease;
 }
 
 .op-nav-outline-trigger:hover,
@@ -209,7 +209,7 @@ body:not([data-ds-dark-theme]) .op-nav-outline-trigger[aria-expanded="true"] {
   left: 36px;
   top: 64px;
   z-index: 1180;
-  width: 268px;
+  width: min(268px, 100vw - 24px);
   max-height: min(368px, calc(100vh - 96px));
   display: flex;
   flex-direction: column;
@@ -277,16 +277,15 @@ body:not([data-ds-dark-theme]) .op-nav-outline-popover {
 .op-nav-fold-steps-btn {
   appearance: none;
   flex: none;
-  height: 21px;
   padding: 0 7px;
   border-radius: 6px;
   border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.14));
   background: var(--op-hover, rgba(255, 255, 255, 0.055));
   color: var(--op-ink-2, inherit);
-  font: 500 10.5px/1 inherit;
+  font: 500 11px/1 var(--op-font-sans, system-ui, sans-serif);
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background-color var(--op-control-time, 120ms) ease, border-color var(--op-control-time, 120ms) ease, color var(--op-control-time, 120ms) ease;
 }
 
 .op-nav-fold-steps-btn:hover {
@@ -297,7 +296,6 @@ body:not([data-ds-dark-theme]) .op-nav-outline-popover {
 .op-nav-outline-search {
   box-sizing: border-box;
   width: 100%;
-  height: 26px;
   padding: 0 8px;
   border-radius: 7px;
   border: 1px solid var(--op-line-1, rgba(220, 230, 255, 0.12));
@@ -344,7 +342,7 @@ body:not([data-ds-dark-theme]) .op-nav-outline-search {
   line-height: 16px;
   text-align: left;
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition: background-color var(--op-control-time, 120ms) ease, color var(--op-control-time, 120ms) ease;
 }
 
 .op-nav-outline-item:hover {

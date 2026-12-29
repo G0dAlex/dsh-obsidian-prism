@@ -47,6 +47,16 @@ html[data-dsh-prism="on"] {
 }
 
 html[data-dsh-prism="on"] body {
+  /* Shared by light-DOM controls and Studio's shadow root. These are minimum
+   * heights, not line heights. Localised labels can wrap at high zoom. */
+  --op-control-sm: 24px;
+  --op-control-md: 28px;
+  --op-control-lg: 32px;
+  --op-control-radius: var(--op-r-sm);
+  --op-control-focus: var(--op-accent-deep, var(--op-accent, Highlight));
+  --op-control-disabled: 0.52;
+  --op-control-fill: color-mix(in srgb, var(--op-accent, #2563EB) 82%, black);
+  --op-control-on-fill: #FFFFFF;
   --op-radius-sm: var(--op-r-sm);
   --op-radius-md: var(--op-r-md);
   --op-radius-lg: var(--op-r-lg);
@@ -61,6 +71,8 @@ html[data-dsh-prism="on"] body {
 }
 
 html[data-dsh-prism="on"] body[data-ds-dark-theme] {
+  --op-control-fill: var(--op-accent);
+  --op-control-on-fill: #0B0B0E;
   --op-diff-add: #7EE787;
   --op-diff-del: #FF9B95;
 }
@@ -706,6 +718,14 @@ html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-pri
 html[data-dsh-prism="on"][data-dsh-prism-palette]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"])[data-cyrene="on"] body {
   --dsw-alias-label-deep-diving: var(--cy-brand, var(--cy-accent, var(--op-accent)));
   --dsw-alias-label-deep-diving-shimmer: var(--cy-brand-hover, var(--cy-accent-deep, var(--op-accent-deep)));
+}
+
+/* Host-provided foregrounds belong to the host accent. Explicit Prism
+ * accents keep the matching light/dark control pair defined above. */
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-dsh-prism-accent="follow"] body,
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"] body {
+  --op-control-fill: var(--op-accent, #2563EB);
+  --op-control-on-fill: var(--op-on-accent, #FFFFFF);
 }
 
 /* --------------------------------------------------------------------------

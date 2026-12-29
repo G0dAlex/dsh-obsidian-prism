@@ -21,7 +21,9 @@ w.setTimeout = (fn, ms) => { timers.set(++id, fn); return id }
 w.clearTimeout = key => timers.delete(key)
 w.requestAnimationFrame = fn => { frames.set(++id, fn); return id }
 w.cancelAnimationFrame = key => frames.delete(key)
-w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, {get: () => () => {}})
+w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, {
+  get: (_, key) => String(key).endsWith('Gradient') ? () => ({ addColorStop() {} }) : () => {},
+})
 w.URL.createObjectURL = () => 'blob:fixture'
 w.URL.revokeObjectURL = () => {}
 w.HTMLMediaElement.prototype.play = () => { playing = true; return Promise.resolve() }

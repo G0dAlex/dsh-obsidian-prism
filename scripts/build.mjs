@@ -54,6 +54,7 @@ function buildClient() {
     'src/client/styles/context-annotations.css',
     'src/client/styles/wallpaper-optics.css',
     'src/client/styles/settings-ui.css',
+    'src/client/styles/controls.css',
   ]
   const combinedCss = cssFiles.map((f) => `/* --- ${f} --- */\n${readUtf8(f)}`).join('\n\n')
 

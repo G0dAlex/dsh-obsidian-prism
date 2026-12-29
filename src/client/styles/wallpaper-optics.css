@@ -320,6 +320,8 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
   --op-accent-soft: var(--op-wp-brand-soft);
   --op-accent-soft-2: var(--op-wp-brand-soft-2);
   --op-on-accent: var(--op-wp-brand-fg);
+  --op-control-fill: var(--op-wp-brand);
+  --op-control-on-fill: var(--op-wp-brand-fg);
 
   --op-active: var(--op-wp-brand-soft-2);
   --op-selection: rgba(var(--op-wp-brand-rgb), 0.28);
@@ -429,13 +431,13 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card]:not([data-op-glass-host="1"]),
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card] > .op-composer-glass-bg {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card] > .op-composer-glass-bg {
   background-color: rgba(var(--op-wp-glass-rgb, 26, 20, 40), clamp(0.46, calc(var(--op-wp-glass-input-a, 0.62) - 0.10), 0.60)) !important;
   background-image: linear-gradient(172deg, rgba(255, 255, 255, 0.095) 0%, rgba(var(--op-wp-prism-0-rgb), 0.09) 38%, rgba(var(--op-wp-glass-rgb), 0.06) 100%) !important;
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-composer-card]:not([data-op-glass-host="1"]),
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-composer-card] > .op-composer-glass-bg {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-composer-card] > .op-composer-glass-bg {
   background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.80) !important;
   background-image: linear-gradient(176deg, rgba(255, 255, 255, 0.72), rgba(var(--op-wp-prism-0-rgb), 0.06) 44%, transparent) !important;
 }
@@ -509,7 +511,7 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
     0 2px 10px -2px rgba(0, 0, 0, 0.28) !important;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) > div[aria-hidden="true"] {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) > div[aria-hidden="true"] {
   background-color: rgba(var(--op-wp-glass-rgb, 26, 20, 40), clamp(0.56, calc(var(--op-wp-glass-input-a, 0.66) - 0.02), 0.72)) !important;
   background-image: linear-gradient(172deg, rgba(255, 255, 255, 0.08) 0%, rgba(var(--op-wp-prism-0-rgb), 0.07) 40%, rgba(var(--op-wp-glass-rgb), 0.08) 100%) !important;
 }
@@ -519,15 +521,13 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
   -webkit-backdrop-filter: blur(18px) saturate(144%) brightness(1.04) !important;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) > div[aria-hidden="true"] {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) > div[aria-hidden="true"] {
   background-color: rgba(var(--op-wp-glass-rgb), 0.88) !important;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-trigger-menu] [role="option"][aria-selected="true"],
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-trigger-menu] button[class*="_active"],
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitem"]:hover:not(:disabled),
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitemradio"]:hover:not(:disabled),
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitem"][data-highlighted] {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-trigger-menu] [role="option"][aria-selected="true"]:not(:disabled, [aria-disabled="true"], [class*="_danger"]),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-trigger-menu] button[class*="_active"]:not(:disabled, [aria-disabled="true"], [class*="_danger"]),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):is(:hover, :focus-visible, [data-highlighted]):not(:disabled, [aria-disabled="true"], [class*="_danger"]) {
   background: rgba(var(--op-wp-brand-rgb), 0.20) !important;
   box-shadow:
     inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.14)),

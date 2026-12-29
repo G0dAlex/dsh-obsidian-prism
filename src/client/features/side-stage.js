@@ -69,6 +69,7 @@ export function createSideStageController(store, options = {}) {
     head.className = 'op-side-stage-head'
     const title = doc.createElement('strong')
     title.textContent = panel.querySelector?.('strong')?.textContent || translate()('sideStageTitle')
+    title.title = title.textContent
     const copy = doc.createElement('button')
     copy.type = 'button'
     copy.className = 'op-side-stage-copy'

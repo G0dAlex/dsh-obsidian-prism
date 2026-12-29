@@ -257,8 +257,8 @@ export function createTurnRailController(store, options = {}) {
     if (!rect || rect.width <= 0) return
     const vw = win?.innerWidth || 1280
     const vh = win?.innerHeight || 800
-    const left = Math.max(12, Math.min(vw - 284, Math.round(rect.right + 8)))
-    const top = Math.max(48, Math.min(vh - 220, Math.round(rect.top)))
+    const left = Math.max(12, Math.min(vw - popoverEl.offsetWidth - 12, Math.round(rect.right + 8)))
+    const top = Math.max(48, Math.min(vh - popoverEl.offsetHeight - 12, Math.round(rect.top)))
     popoverEl.style.left = `${left}px`
     popoverEl.style.top = `${top}px`
   }
@@ -355,8 +355,8 @@ export function createTurnRailController(store, options = {}) {
     }
     if (foldBtnEl && !foldFeedbackTimer) foldBtnEl.textContent = t('navRailFoldSteps')
     renderList(true)
-    positionPopover()
     pop.hidden = false
+    positionPopover()
     pop.setAttribute('data-open', '1')
     triggerBtn.setAttribute('aria-expanded', 'true')
     isOpen = true

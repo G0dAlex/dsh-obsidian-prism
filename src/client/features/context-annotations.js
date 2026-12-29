@@ -775,6 +775,21 @@ export function createContextAnnotationsController(store, ctx) {
     const pill = document.createElement('div')
     pill.id = CA_SEL_PILL_ID
 
+    // A second row or the note editor changes both dimensions. Let CSS wrap
+    // the controls before choosing which side of the selection has room.
+    const positionPill = () => {
+      const vw = window.innerWidth || 1280
+      const vh = window.innerHeight || 800
+      const width = pill.offsetWidth || 0
+      const height = pill.offsetHeight || 0
+      const center = rect.left + (rect.width - width) / 2
+      const above = rect.top - height - 6
+      const below = (rect.bottom ?? rect.top + (rect.height || 0)) + 6
+      const top = above >= 12 ? above : below
+      pill.style.left = Math.round(Math.max(12, Math.min(center, vw - width - 12))) + 'px'
+      pill.style.top = Math.round(Math.max(12, Math.min(top, vh - height - 12))) + 'px'
+    }
+
     const mkBtn = (label, onClick) => {
       const b = document.createElement('button')
       b.type = 'button'
@@ -821,13 +836,7 @@ export function createContextAnnotationsController(store, ctx) {
       form.appendChild(inp)
       form.appendChild(okBtn)
       pill.appendChild(form)
-      // Re-clamp horizontally after expanding into inline note input so it never clips off-screen
-      try {
-        const vwNow = window.innerWidth || 1280
-        const curLeft = parseInt(pill.style.left, 10) || 12
-        const estW = Math.max(276, pill.offsetWidth || 276)
-        pill.style.left = `${Math.max(12, Math.min(vwNow - estW - 12, curLeft))}px`
-      } catch { /* ignore */ }
+      positionPill()
       inp.focus()
     }
 
@@ -845,11 +854,7 @@ export function createContextAnnotationsController(store, ctx) {
     pill.appendChild(actionsRow)
 
     document.body.appendChild(pill)
-    const vw = window.innerWidth || 1280
-    const left = Math.max(12, Math.min(vw - 260, Math.round(rect.left + rect.width / 2 - 110)))
-    const top = Math.max(12, Math.round(rect.top - 42))
-    pill.style.left = `${left}px`
-    pill.style.top = `${top}px`
+    positionPill()
     selPill = pill
   }
 
@@ -898,8 +903,8 @@ export function createContextAnnotationsController(store, ctx) {
     document.body.appendChild(menu)
     const vw = window.innerWidth || 1280
     const vh = window.innerHeight || 800
-    const x = Math.max(10, Math.min(vw - 196, ev.clientX || 0))
-    const y = Math.max(10, Math.min(vh - 210, ev.clientY || 0))
+    const x = Math.max(10, Math.min(vw - menu.offsetWidth - 10, ev.clientX || 0))
+    const y = Math.max(10, Math.min(vh - menu.offsetHeight - 10, ev.clientY || 0))
     menu.style.left = `${x}px`
     menu.style.top = `${y}px`
     ctxMenuEl = menu

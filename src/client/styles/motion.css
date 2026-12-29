@@ -160,52 +160,54 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
   to { transform: rotate(360deg); }
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) [data-composer-card] button[class*="_primary"][aria-label*="停止"]:not(:disabled),
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) [data-composer-card] button[class*="_primary"][aria-label*="Stop" i]:not(:disabled),
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) [data-composer-card] button[class*="_primary"][aria-label*="Cancel" i]:not(:disabled) {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  box-shadow: 0 0 13px -2px color-mix(in srgb, var(--op-prism-cobalt, #4285F4) 58%, transparent), 0 2px 6px rgba(0, 0, 0, 0.42);
-}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button[class*="_primary"][aria-label*="停止"]:not(:disabled),
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button[class*="_primary"][aria-label*="Stop" i]:not(:disabled),
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button[class*="_primary"][aria-label*="Cancel" i]:not(:disabled) {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    box-shadow: 0 0 13px -2px color-mix(in srgb, var(--op-prism-cobalt, #4285F4) 58%, transparent), 0 2px 6px rgba(0, 0, 0, 0.42);
+  }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) [data-composer-card] button[class*="_primary"][aria-label*="停止"]:not(:disabled)::before,
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) [data-composer-card] button[class*="_primary"][aria-label*="Stop" i]:not(:disabled)::before,
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) [data-composer-card] button[class*="_primary"][aria-label*="Cancel" i]:not(:disabled)::before {
-  content: "";
-  position: absolute;
-  inset: -40%;
-  z-index: 0;
-  background: conic-gradient(var(--op-prism-cobalt, #4285F4), var(--op-prism-iris, #9B72CB) 95deg, var(--op-prism-coral, #EA4335) 185deg, var(--op-prism-amber, #FBBC04) 275deg, var(--op-prism-cobalt, #4285F4));
-  animation: op-orbit-spin 1.9s linear infinite;
-  pointer-events: none;
-}
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button[class*="_primary"][aria-label*="停止"]:not(:disabled)::before,
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button[class*="_primary"][aria-label*="Stop" i]:not(:disabled)::before,
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button[class*="_primary"][aria-label*="Cancel" i]:not(:disabled)::before {
+    content: "";
+    position: absolute;
+    inset: -40%;
+    z-index: 0;
+    background: conic-gradient(var(--op-prism-cobalt, #4285F4), var(--op-prism-iris, #9B72CB) 95deg, var(--op-prism-coral, #EA4335) 185deg, var(--op-prism-amber, #FBBC04) 275deg, var(--op-prism-cobalt, #4285F4));
+    animation: op-orbit-spin 1.9s linear infinite;
+    pointer-events: none;
+  }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) [data-composer-card] button[class*="_primary"][aria-label*="停止"]:not(:disabled)::after,
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) [data-composer-card] button[class*="_primary"][aria-label*="Stop" i]:not(:disabled)::after,
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) [data-composer-card] button[class*="_primary"][aria-label*="Cancel" i]:not(:disabled)::after {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  z-index: 1;
-  border-radius: 999px;
-  corner-shape: round !important;
-  background: var(--op-surface-1, #141418);
-  pointer-events: none;
-}
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button[class*="_primary"][aria-label*="停止"]:not(:disabled)::after,
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button[class*="_primary"][aria-label*="Stop" i]:not(:disabled)::after,
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button[class*="_primary"][aria-label*="Cancel" i]:not(:disabled)::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    z-index: 1;
+    border-radius: 999px;
+    corner-shape: round !important;
+    background: var(--op-surface-1, #141418);
+    pointer-events: none;
+  }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) body:not([data-ds-dark-theme]) [data-composer-card] button[class*="_primary"][aria-label*="停止"]:not(:disabled)::after,
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) body:not([data-ds-dark-theme]) [data-composer-card] button[class*="_primary"][aria-label*="Stop" i]:not(:disabled)::after,
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) body:not([data-ds-dark-theme]) [data-composer-card] button[class*="_primary"][aria-label*="Cancel" i]:not(:disabled)::after {
-  background: #FFFFFF;
-}
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) body:not([data-ds-dark-theme]) [data-composer-card] button[class*="_primary"][aria-label*="停止"]:not(:disabled)::after,
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) body:not([data-ds-dark-theme]) [data-composer-card] button[class*="_primary"][aria-label*="Stop" i]:not(:disabled)::after,
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) body:not([data-ds-dark-theme]) [data-composer-card] button[class*="_primary"][aria-label*="Cancel" i]:not(:disabled)::after {
+    background: #FFFFFF;
+  }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) [data-composer-card] button[class*="_primary"][aria-label*="停止"]:not(:disabled) > svg,
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) [data-composer-card] button[class*="_primary"][aria-label*="Stop" i]:not(:disabled) > svg,
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"]) [data-composer-card] button[class*="_primary"][aria-label*="Cancel" i]:not(:disabled) > svg {
-  position: relative;
-  z-index: 2;
-  color: var(--op-ink-1, #F2F4F8);
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button[class*="_primary"][aria-label*="停止"]:not(:disabled) > svg,
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button[class*="_primary"][aria-label*="Stop" i]:not(:disabled) > svg,
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button[class*="_primary"][aria-label*="Cancel" i]:not(:disabled) > svg {
+    position: relative;
+    z-index: 2;
+    color: var(--op-ink-1, #F2F4F8);
+  }
 }
 
 #dsh-prism-caret {
@@ -259,8 +261,7 @@ body:not([data-ds-dark-theme]) #dsh-prism-caret {
   #dsh-prism-caret {
     display: none !important;
   }
-  [data-composer-card][data-op-caustic="1"]::after,
-  [data-composer-card] button[class*="_primary_"]::before {
+  [data-composer-card][data-op-caustic="1"]::after {
     animation: none !important;
     display: none !important;
   }
