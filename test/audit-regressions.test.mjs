@@ -1199,7 +1199,7 @@ test('v1.1.2 Antigravity push-aside layout, 260px overview, far-right hover over
   assert.equal(shouldPushOverviewLayout({ enabled: true, pushEnabled: false, cardOpen: true, nativePanelOpen: false, rightSidebarOpen: false, viewportWidth: 1440 }), false)
   assert.equal(shouldPushOverviewLayout({ enabled: true, pushEnabled: true, cardOpen: false, nativePanelOpen: false, rightSidebarOpen: false, viewportWidth: 1440 }), false)
   assert.equal(shouldPushOverviewLayout({ enabled: true, pushEnabled: true, cardOpen: true, nativePanelOpen: true, rightSidebarOpen: false, viewportWidth: 1440 }), false)
-  assert.equal(shouldPushOverviewLayout({ enabled: true, pushEnabled: true, cardOpen: true, nativePanelOpen: false, rightSidebarOpen: false, viewportWidth: 980 }), false)
+  assert.equal(shouldPushOverviewLayout({ enabled: true, pushEnabled: true, cardOpen: true, nativePanelOpen: false, rightSidebarOpen: false, viewportWidth: 980 }), true)
 
   // 3. Browser tab prefers official sidebarRight.openTabFromTarget over betterSidebar and falls back cleanly to openTabIn
   const calls = []

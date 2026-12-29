@@ -130,6 +130,9 @@ export function collectSessionJobs(jobsSnapshot, treeIds, byId = {}) {
   return { items, runningCount }
 }
 
+const OV_MIN_VIEWPORT = 960
+const OV_MIN_CENTER = 400 // DSH layout's minimum conversation track
+
 export function shouldShowOverviewCard({
   enabled,
   mode,
@@ -143,7 +146,7 @@ export function shouldShowOverviewCard({
 }) {
   if (!enabled || mode === 'off') return false
   if (rightSidebarOpen || nativeSessionPanelOpen) return false
-  if (typeof viewportWidth === 'number' && viewportWidth > 0 && viewportWidth < 960) return false
+  if (typeof viewportWidth === 'number' && viewportWidth > 0 && viewportWidth < OV_MIN_VIEWPORT) return false
   if (!inConversation) return false
   if (mode === 'always') return true
   return (Number(subagentCount) || 0) > 0 || (Number(taskCount) || 0) > 0 || (Number(artifactCount) || 0) > 0
@@ -163,7 +166,7 @@ export function shouldPushOverviewLayout({
 } = {}) {
   if (!enabled || !pushEnabled || !cardOpen) return false
   if (nativePanelOpen || rightSidebarOpen) return false
-  if (typeof viewportWidth === 'number' && viewportWidth > 0 && viewportWidth < 1060) return false
+  if (typeof viewportWidth === 'number' && viewportWidth > 0 && viewportWidth < OV_MIN_VIEWPORT) return false
   return true
 }
 
@@ -182,7 +185,7 @@ export function computeOverviewPushPadding({
   const scrollWidth = sRight - sLeft
   if (scrollWidth <= 0) return 0
 
-  const fallbackContentWidth = Math.max(640, Math.min(880, scrollWidth * 0.64))
+  const fallbackContentWidth = Math.max(680, Math.min(880, scrollWidth * 0.64)) + 32
   const resolvedContentWidth = (typeof contentWidth === 'number' && Number.isFinite(contentWidth) && contentWidth > 0)
     ? contentWidth
     : fallbackContentWidth
@@ -199,9 +202,11 @@ export function computeOverviewPushPadding({
   const overlap = naturalContentRight + safeClearance - resolvedCardLeft
   if (overlap <= 0) return 0
 
-  const maxPad = Math.min(292, Math.max(0, Math.round(sRight - resolvedCardLeft + safeClearance)))
+  const maxPad = Math.max(0, Math.ceil(sRight - resolvedCardLeft + safeClearance))
   if (maxPad <= 0) return 0
-  return Math.max(0, Math.min(maxPad, Math.ceil(overlap * 2)))
+  const pad = Math.min(maxPad, Math.ceil(overlap * 2))
+  // A left-shifted card or wide sidebar can leave too little room even on a wide screen.
+  return scrollWidth - pad >= OV_MIN_CENTER ? pad : null
 }
 
 const OV_RESOURCE_ONLY_TAB_KINDS = new Set(['changes-review', 'plan', 'subagentchat'])
@@ -858,64 +863,48 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   body.appendChild(secArtifacts.wrap)
 
   let lastPushPad = 0
-  let lastPushEligibility = null
-  let pushResizeRaf = 0
+  let pushTarget = null
+  let pushObserver = null
+
+  const watchPushTarget = (target) => {
+    if (pushTarget === target) return
+    pushObserver?.disconnect()
+    pushObserver = null
+    pushTarget = target
+    if (target && typeof ResizeObserver === 'function') {
+      // The left splitter changes the conversation track without a window resize.
+      // Watch its border box so that our own padding never feeds back into this observer.
+      pushObserver = new ResizeObserver(() => {
+        if (!disposed && pushTarget === target) render()
+      })
+      pushObserver.observe(target, { box: 'border-box' })
+    }
+  }
 
   const measureOverviewPushPadding = () => {
-    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return 0
     const scrollEl = document.querySelector(
       '[data-conversation-content]:not([data-conversation-variant="embedded"]) [data-conversation-scroll]'
     ) || document.querySelector('[data-conversation-scroll]')
-    if (!scrollEl || typeof scrollEl.getBoundingClientRect !== 'function') return 0
+    if (!scrollEl?.getBoundingClientRect) return 0
+    const convRoot = scrollEl.closest?.('[data-conversation-content]')
+    if (convRoot?.getAttribute('data-conversation-variant') === 'embedded') return 0
+    watchPushTarget(scrollEl)
     const sr = scrollEl.getBoundingClientRect()
     if (!sr || sr.width <= 0) return 0
 
-    const fallbackContentWidth = Math.max(640, Math.min(880, sr.width * 0.64))
-    const convRoot = typeof scrollEl.closest === 'function' ? scrollEl.closest('[data-conversation-content]') : null
-    const composerCard = (convRoot && convRoot.querySelector('[data-composer-card]'))
-      || document.querySelector('[data-composer-card]')
-
-    let contentWidth = 0
-    if (composerCard && typeof composerCard.getBoundingClientRect === 'function') {
-      const cr = composerCard.getBoundingClientRect()
-      if (cr && cr.width > 120) contentWidth = cr.width
-    }
-    if (!contentWidth && scrollEl.firstElementChild && typeof scrollEl.firstElementChild.getBoundingClientRect === 'function') {
-      const fr = scrollEl.firstElementChild.getBoundingClientRect()
-      if (fr && fr.width > 120 && fr.width < sr.width - 4) contentWidth = fr.width
-    }
-    if (!contentWidth) {
-      contentWidth = fallbackContentWidth
-    } else if (lastPushOpen) {
-      // Avoid shrink-expand oscillation when already pushed
-      const naturalFloor = Math.min(fallbackContentWidth, Math.max(0, sr.width - 48))
-      if (contentWidth < naturalFloor) contentWidth = naturalFloor
-    }
-
-    const viewportWidth = typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : sr.right
-    // Compute resting cardLeft independent of offscreen slide-in CSS transform (`data-visible="0"`).
-    let rightPx = lastRightPx >= 0 ? lastRightPx : 16
-    let cardWidth = (card && card.offsetWidth > 40) ? card.offsetWidth : 260
-    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' && card) {
-      try {
-        const cs = window.getComputedStyle(card)
-        const parsedW = parseFloat(cs.width)
-        const parsedR = parseFloat(cs.right)
-        if (Number.isFinite(parsedW) && parsedW > 40) cardWidth = parsedW
-        if (lastRightPx < 0 && Number.isFinite(parsedR) && parsedR >= 0) rightPx = parsedR
-      } catch { /* ignore */ }
-    }
-    const cardLeft = viewportWidth - rightPx - cardWidth
-
+    // Read DSH's unpadded width axis, including the user's drag preference. The
+    // rendered composer is already constrained by the previous layout pass.
+    const axis = convRoot && window.getComputedStyle?.(convRoot)
+    const resolved = parseFloat(axis?.getPropertyValue?.('--dsh-chat-content-width-resolved'))
+    const preferred = parseFloat(axis?.getPropertyValue?.('--dsh-chat-user-width'))
+    const chatWidth = resolved > 0 ? resolved : preferred
+    const viewport = window.innerWidth || sr.right
     return computeOverviewPushPadding({
       scrollLeft: sr.left,
       scrollRight: sr.right,
-      contentWidth,
-      cardLeft,
-      viewportWidth,
-      rightPx,
-      cardWidth,
-      clearance: 20,
+      contentWidth: chatWidth > 0 ? chatWidth + 32 : 0,
+      // offsetWidth includes borders but ignores the card's entrance transform.
+      cardLeft: viewport - (lastRightPx >= 0 ? lastRightPx : 16) - (card.offsetWidth || 260),
     })
   }
 
@@ -924,13 +913,9 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       clearTimeout(pushAnimTimer)
       pushAnimTimer = null
     }
-    if (pushResizeRaf && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(pushResizeRaf)
-      pushResizeRaf = 0
-    }
+    watchPushTarget(null)
     lastPushOpen = false
     lastPushPad = 0
-    lastPushEligibility = null
     const root = typeof document !== 'undefined' ? document.documentElement : null
     if (root) {
       root.removeAttribute('data-dsh-prism-ov-open')
@@ -939,16 +924,16 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     }
   }
 
-  const syncLayoutPush = (nextPushAllowed, animate = false) => {
+  const syncLayoutPush = (pushPx, animate = false) => {
     const root = typeof document !== 'undefined' ? document.documentElement : null
     if (!root) return
-    const pushPx = nextPushAllowed ? measureOverviewPushPadding() : 0
-    const nextPushOpen = Boolean(nextPushAllowed && pushPx > 0)
+    const nextPushOpen = pushPx > 0
     const openChanged = nextPushOpen !== lastPushOpen || pushPx !== lastPushPad
+    if (!openChanged) return
     lastPushOpen = nextPushOpen
     lastPushPad = pushPx
 
-    if (openChanged && animate) {
+    if (animate) {
       root.setAttribute('data-dsh-prism-ov-animating', '1')
       if (pushAnimTimer) clearTimeout(pushAnimTimer)
       pushAnimTimer = setTimeout(() => {
@@ -968,29 +953,11 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     }
   }
 
-  const schedulePushResizeSync = () => {
-    if (disposed || !lastPushEligibility) return
-    if (pushResizeRaf) return
-    const run = () => {
-      pushResizeRaf = 0
-      if (disposed || !lastPushEligibility) return
-      const allowed = shouldPushOverviewLayout({
-        ...lastPushEligibility,
-        viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1280,
-      })
-      syncLayoutPush(allowed, false)
-    }
-    if (typeof requestAnimationFrame === 'function') {
-      pushResizeRaf = requestAnimationFrame(run)
-    } else {
-      run()
-    }
-  }
-
   const setCardVisible = (nextVisible, animateFromRight = false) => {
     wantsCardVisible = nextVisible
     if (!nextVisible) {
-      syncLayoutPush(false, animateFromRight || lastPushOpen)
+      watchPushTarget(null)
+      syncLayoutPush(0, animateFromRight || lastPushOpen)
     }
     if (revealRafId && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(revealRafId)
@@ -1578,7 +1545,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       placement = computeOverviewCardPlacement({
         viewportWidth,
         viewportHeight,
-        cardWidth: cardRect?.width || 260,
+        cardWidth: card.offsetWidth || cardRect?.width || 260,
         cardHeight: cardRect?.height || 420,
         headerBottom: readHeaderBottom(),
         occluders: readTopRightOccluders(),
@@ -1729,16 +1696,29 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       return
     }
 
+    let pushPx = 0
     if (!collapsed) {
       const placement = syncTopOffset(
         sessionChanged || !wantsCardVisible || nativePanelOpen || nativePanelChanged,
         nativePanelOpen ? nativePanelRect : null,
       )
-      if (placement?.hidden) {
+      if (!placement?.hidden && shouldPushOverviewLayout({
+        enabled: cfg.enabled,
+        pushEnabled: cfg.overviewLayoutPush !== false,
+        cardOpen: true,
+        nativePanelOpen,
+        rightSidebarOpen: rightOpen,
+        viewportWidth: window.innerWidth,
+      })) {
+        pushPx = measureOverviewPushPadding()
+      } else {
+        watchPushTarget(null)
+      }
+      if (placement?.hidden || pushPx === null) {
         setCardVisible(false)
         // Never hide the header toggle just because the floating card yielded to a temporary corner surface.
         publishHeaderSnap({
-          showButton: baseEligible,
+          showButton: baseEligible && pushPx !== null,
           open: false,
           running: baseEligible ? isRunning : false,
           totalCount: baseEligible ? totalCount : 0,
@@ -1759,24 +1739,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       label: isOpen ? t('ovToggleClose') : t('ovToggleOpen'),
     })
 
-    if (collapsed) {
-      lastPushEligibility = null
-      syncLayoutPush(false, lastPushOpen)
-      setCardVisible(false)
-    } else {
-      lastPushEligibility = {
-        enabled: cfg.enabled,
-        pushEnabled: cfg.overviewLayoutPush !== false,
-        cardOpen: true,
-        nativePanelOpen,
-        rightSidebarOpen: rightOpen,
-      }
-      setCardVisible(true, sessionChanged)
-      syncLayoutPush(shouldPushOverviewLayout({
-        ...lastPushEligibility,
-        viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1280,
-      }), !lastPushOpen)
-    }
+    setCardVisible(isOpen, sessionChanged)
+    if (isOpen) syncLayoutPush(pushPx, !lastPushOpen)
     const sig = [
       cfg.turnOutline,
       cfg.language,
@@ -1977,7 +1941,6 @@ export function createOverviewCardController(store, ctx, deps = {}) {
 
   const onResize = () => {
     needTopSync = true
-    schedulePushResizeSync()
     render()
   }
   const onVis = () => {

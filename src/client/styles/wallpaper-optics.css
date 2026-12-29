@@ -384,28 +384,19 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][class*="_selected"] {
   position: relative;
   background-color: rgba(var(--op-wp-prism-0-rgb), 0.16) !important;
-  background-image: linear-gradient(108deg, rgba(var(--op-wp-prism-0-rgb), 0.24), rgba(var(--op-wp-prism-1-rgb), 0.13) 48%, rgba(var(--op-wp-prism-2-rgb), 0.08) 82%, transparent) !important;
+  /* Paint the accent and glow above the fill without claiming DSH's drag markers. */
+  --op-wp-row-fill: linear-gradient(108deg, rgba(var(--op-wp-prism-0-rgb), 0.24), rgba(var(--op-wp-prism-1-rgb), 0.13) 48%, rgba(var(--op-wp-prism-2-rgb), 0.08) 82%, transparent);
+  background-image:
+    linear-gradient(180deg, var(--op-wp-glow-0, var(--op-accent)), var(--op-wp-glow-1, var(--op-accent)) 36%, var(--op-wp-glow-2, var(--op-accent)) 70%, var(--op-wp-glow-3, var(--op-accent))),
+    radial-gradient(10px 48% at 3px 50%, rgba(var(--op-wp-glow-0-rgb), 0.52), transparent),
+    var(--op-wp-row-fill) !important;
+  background-position: 2px center, center, center !important;
+  background-size: 2.5px 60%, 100% 100%, 100% 100% !important;
+  background-repeat: no-repeat !important;
   box-shadow:
     inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.18)),
     inset 0 0 0 1px rgba(var(--op-wp-prism-0-rgb), 0.36),
     0 0 16px -6px rgba(var(--op-wp-prism-0-rgb), 0.50) !important;
-}
-
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][aria-selected="true"]::before,
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][data-active="true"]::before,
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][aria-current="page"]::before,
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][class*="_selected"]::before {
-  content: "";
-  position: absolute;
-  left: 2px;
-  top: 20%;
-  bottom: 20%;
-  width: 2.5px;
-  border-radius: 999px;
-  corner-shape: round !important;
-  background: linear-gradient(180deg, var(--op-wp-glow-0, var(--op-accent)), var(--op-wp-glow-1, var(--op-accent)) 36%, var(--op-wp-glow-2, var(--op-accent)) 70%, var(--op-wp-glow-3, var(--op-accent))) !important;
-  box-shadow: 0 0 11px rgba(var(--op-wp-glow-0-rgb), 0.86), 0 0 5px rgba(var(--op-wp-glow-2-rgb), 0.56) !important;
-  pointer-events: none;
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key]:hover:not([aria-selected="true"]):not([data-active="true"]) {
@@ -415,7 +406,7 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
 /* Moonlight Opal whisper for achromatic/monochrome wallpapers */
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-wp-mono="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-sidebar-list-area] [data-row-key][aria-selected="true"] {
   background-color: rgba(220, 226, 236, 0.11) !important;
-  background-image: radial-gradient(62% 130% at 0 50%, rgba(var(--op-wp-prism-0-rgb), 0.18), transparent 72%) !important;
+  --op-wp-row-fill: radial-gradient(62% 130% at 0 50%, rgba(var(--op-wp-prism-0-rgb), 0.18), transparent 72%);
 }
 
 /* Composer Card — upstream Antigravity 14px architectural radius, calm translucent frosted glass at rest */
