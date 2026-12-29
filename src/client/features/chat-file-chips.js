@@ -510,15 +510,33 @@ function cfcSetAttr(el, name, val) {
   if (el.getAttribute(name) !== val) el.setAttribute(name, val)
 }
 
+// A missing-file tooltip belongs to one target, not to the lifetime of the DOM node.
+function cfcHostTitle(el) {
+  const title = el.getAttribute?.('title')
+  return title && title !== el.getAttribute?.(CFC_AUTOTITLE_ATTR) ? title : ''
+}
+
+function cfcClearMissing(el) {
+  el.removeAttribute(CFC_ORIG_PATH_ATTR)
+  el.removeAttribute(CFC_MISS_ATTR)
+  if (el.hasAttribute(CFC_AUTOTITLE_ATTR)) {
+    if (el.getAttribute('title') === el.getAttribute(CFC_AUTOTITLE_ATTR)) el.removeAttribute('title')
+    el.removeAttribute(CFC_AUTOTITLE_ATTR)
+  }
+}
+
+function cfcLiveTarget(el) {
+  const path = el.getAttribute('data-file-path')
+  if (path) return path
+  if (String(el.tagName).toUpperCase() === 'CODE') return el.textContent || ''
+  return el.getAttribute('href') || cfcHostTitle(el) || el.textContent || ''
+}
+
 function cfcClearClickableAttrs(el) {
   if (!el || typeof el.removeAttribute !== 'function') return
   el.removeAttribute(CFC_CLICK_ATTR)
   el.removeAttribute(CFC_BUSY_ATTR)
-  el.removeAttribute(CFC_MISS_ATTR)
-  if (el.getAttribute(CFC_AUTOTITLE_ATTR) === '1') {
-    el.removeAttribute(CFC_AUTOTITLE_ATTR)
-    el.removeAttribute('title')
-  }
+  cfcClearMissing(el)
   if (el.getAttribute(CFC_TAB_ATTR) === '1') {
     el.removeAttribute(CFC_TAB_ATTR)
     el.removeAttribute('tabindex')
@@ -527,6 +545,8 @@ function cfcClearClickableAttrs(el) {
 }
 
 function cfcApplyClickableAttrs(el, makeKeyboardFocusable) {
+  const missed = el.getAttribute(CFC_ORIG_PATH_ATTR)
+  if (missed && missed !== cfcLiveTarget(el)) cfcClearMissing(el)
   cfcSetAttr(el, CFC_CLICK_ATTR, '1')
   if (makeKeyboardFocusable && !el.hasAttribute('tabindex')) {
     el.setAttribute('tabindex', '0')
@@ -542,7 +562,6 @@ function cfcRemoveChipAttrs(el) {
   el.removeAttribute(CFC_LANG_ATTR)
   el.removeAttribute(CFC_TONE_ATTR)
   el.removeAttribute(CFC_WRAP_ATTR)
-  el.removeAttribute(CFC_ORIG_PATH_ATTR)
   cfcClearClickableAttrs(el)
 }
 
@@ -562,25 +581,7 @@ export function decorateChatMarkdownChips(root, options = {}) {
     const refChipKind = el.getAttribute?.('data-ref-chip')
     if (refChipKind && refChipKind !== 'file') continue
     if (!el.closest?.(CFC_MARKDOWN_SEL)) continue
-    const isLinkWithHref = String(el.tagName || '').toUpperCase() === 'A' || Boolean(el.getAttribute('href'))
-    const safeTitle = el.getAttribute(CFC_AUTOTITLE_ATTR) === '1' ? '' : (el.getAttribute('title') || '')
-    const rawTarget = isLinkWithHref
-      ? (
-        el.getAttribute(CFC_ORIG_PATH_ATTR)
-        || el.getAttribute('data-file-path')
-        || el.getAttribute('href')
-        || safeTitle
-        || el.textContent
-        || ''
-      )
-      : (
-        el.getAttribute(CFC_ORIG_PATH_ATTR)
-        || el.getAttribute('data-file-path')
-        || safeTitle
-        || el.getAttribute('href')
-        || el.textContent
-        || ''
-      )
+    const rawTarget = cfcLiveTarget(el)
     const info = resolveFileLanguageBadge(rawTarget) || resolveFileLanguageBadge(el.textContent || '')
     if (info) {
       cfcSetAttr(el, CFC_FILE_ATTR, 'link')
@@ -734,21 +735,19 @@ function findKnownPathInSessionContext(doc, chipEl, cleanPath, sessionId, cwd, h
       if (!prismOwnsNode(n, sessionId)) continue
       const isCodeChip = String(n.tagName || '').toUpperCase() === 'CODE'
       const isLinkNode = String(n.tagName || '').toUpperCase() === 'A' || Boolean(n.getAttribute?.('href'))
-      const safeTitle = n.getAttribute?.(CFC_AUTOTITLE_ATTR) === '1' ? '' : (n.getAttribute?.('title') || '')
+      const safeTitle = cfcHostTitle(n)
       const cand = isCodeChip
-        ? (n.getAttribute?.(CFC_ORIG_PATH_ATTR) || n.getAttribute?.('data-file-path') || n.textContent || '')
+        ? (n.getAttribute?.('data-file-path') || n.textContent || '')
         : isLinkNode
           ? (
-            n.getAttribute?.(CFC_ORIG_PATH_ATTR)
-            || n.getAttribute?.('data-file-path')
+            n.getAttribute?.('data-file-path')
             || n.getAttribute?.('data-presented-file')
             || n.getAttribute?.('href')
             || safeTitle
             || ''
           )
           : (
-            n.getAttribute?.(CFC_ORIG_PATH_ATTR)
-            || n.getAttribute?.('data-file-path')
+            n.getAttribute?.('data-file-path')
             || n.getAttribute?.('data-presented-file')
             || safeTitle
             || n.getAttribute?.('href')
@@ -1222,17 +1221,7 @@ export function createChatFileChipsController(store, options = {}) {
   const flashMissingChip = (chipEl, origPath = '') => {
     if (destroyed || !chipEl || typeof chipEl.setAttribute !== 'function') return false
     try {
-      if (!chipEl.hasAttribute(CFC_ORIG_PATH_ATTR)) {
-        const preserved = String(
-          origPath
-          || chipEl.getAttribute('data-file-path')
-          || chipEl.getAttribute('href')
-          || (chipEl.getAttribute(CFC_AUTOTITLE_ATTR) === '1' ? '' : chipEl.getAttribute('title'))
-          || chipEl.textContent
-          || ''
-        ).trim()
-        if (preserved) chipEl.setAttribute(CFC_ORIG_PATH_ATTR, preserved)
-      }
+      chipEl.setAttribute(CFC_ORIG_PATH_ATTR, origPath)
       chipEl.setAttribute(CFC_MISS_ATTR, '1')
       if (!chipEl.hasAttribute('title')) {
         const isZh = String(createTranslator(store?.get?.()?.language || 'auto').locale || '').startsWith('zh')
@@ -1240,7 +1229,7 @@ export function createChatFileChipsController(store, options = {}) {
           'title',
           isZh ? '未在当前会话或关联项目目录中找到该文件' : 'File not found in active session or referenced project directories',
         )
-        chipEl.setAttribute(CFC_AUTOTITLE_ATTR, '1')
+        chipEl.setAttribute(CFC_AUTOTITLE_ATTR, chipEl.getAttribute('title'))
       }
       const tid = setTimeout(() => {
         missingTimers.delete(tid)
@@ -1390,18 +1379,16 @@ export function createChatFileChipsController(store, options = {}) {
     if (destroyed || !chipEl || !hasPreviewOpener()) return false
     if (chipEl.getAttribute(CFC_BUSY_ATTR) === '1') return false
 
-    const isAnchor = String(chipEl.tagName || '').toUpperCase() === 'A'
-    const safeTitle = chipEl.getAttribute(CFC_AUTOTITLE_ATTR) === '1' ? '' : (chipEl.getAttribute('title') || '')
-    const rawTarget = isAnchor
-      ? (chipEl.getAttribute(CFC_ORIG_PATH_ATTR) || chipEl.getAttribute('data-file-path') || chipEl.getAttribute('href') || safeTitle || '')
-      : (chipEl.getAttribute(CFC_ORIG_PATH_ATTR) || chipEl.getAttribute('data-file-path') || chipEl.textContent || '')
-
+    const rawTarget = cfcLiveTarget(chipEl)
+    if (chipEl.hasAttribute(CFC_ORIG_PATH_ATTR)) cfcClearMissing(chipEl)
     const { path: parsedPath, line } = parseChipFileTarget(rawTarget)
     if (!parsedPath || !isSafeChipPath(parsedPath)) return false
 
     const sessionId = resolveChipSessionId(chipEl)
     if (!sessionId || !prismOwnsNode(chipEl, sessionId)) return false
 
+    const stillCurrent = () => !destroyed && isEnabled() && chipEl.isConnected !== false
+      && resolveChipSessionId(chipEl) === sessionId && cfcLiveTarget(chipEl) === rawTarget
     const { cwd, hostId } = readSessionWorkspace(getService, sessionId)
     const homeDir = resolveHomeDir(cwd)
     const cleanPath = expandChipHomePath(parsedPath, homeDir)
@@ -1415,7 +1402,7 @@ export function createChatFileChipsController(store, options = {}) {
     if (isAbsoluteWorkspacePath(cleanPath)) {
       if (hasStatApi) {
         const ok = await statRegularFile(workspaceFiles, sessionId, cleanPath, hostId)
-        if (destroyed) return false
+        if (!stillCurrent()) return false
         if (ok === false) return flashMissingChip(chipEl, rawTarget)
       }
       return openResolvedFileInSidebar({ sessionId, resolvedPath: cleanPath, cwd, hostId, line })
@@ -1428,7 +1415,7 @@ export function createChatFileChipsController(store, options = {}) {
       let cacheValid = true
       if (hasStatApi && cachedStatVerified) {
         const ok = await statRegularFile(workspaceFiles, sessionId, cached, hostId)
-        if (destroyed) return false
+        if (!stillCurrent()) return false
         if (ok === false) cacheValid = false
       }
       if (cacheValid) {
@@ -1446,7 +1433,7 @@ export function createChatFileChipsController(store, options = {}) {
     if (domMatch && isSafeChipPath(domMatch)) {
       const domStat = hasStatApi ? await statRegularFile(workspaceFiles, sessionId, domMatch, hostId) : null
       if (domStat !== false) {
-        if (destroyed) return false
+        if (!stillCurrent()) return false
         cachePut(cacheKey, domMatch, domStat === true)
         return openResolvedFileInSidebar({ sessionId, resolvedPath: domMatch, cwd, hostId, line })
       }
@@ -1488,7 +1475,7 @@ export function createChatFileChipsController(store, options = {}) {
           memoryHints,
           signal: abortCtrl?.signal,
         })
-        if (destroyed || abortCtrl?.signal?.aborted) return false
+        if (!stillCurrent() || abortCtrl?.signal?.aborted) return false
         confirmedMissing = Boolean(remoteRes?.confirmedMissing)
         if (remoteRes?.path && isSafeChipPath(remoteRes.path)) {
           cachePut(cacheKey, remoteRes.path, Boolean(remoteRes.statVerified))
@@ -1507,7 +1494,7 @@ export function createChatFileChipsController(store, options = {}) {
     }
 
     // Tier 3: Direct workspace `cwd` join fallback (for DSH 0.2.x / hosts without `workspaceFiles.stat`)
-    if (destroyed) return false
+    if (!stillCurrent()) return false
     const fallbackPath = resolveChipWorkspacePath(cwd, cleanPath, homeDir)
     if (!fallbackPath || !isSafeChipPath(fallbackPath)) return false
     const sr = getService('sidebarRight')

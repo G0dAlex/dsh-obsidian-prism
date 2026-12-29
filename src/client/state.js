@@ -79,12 +79,17 @@ export function loadStoredConfig() {
     if (!raw) return { ...DEFAULT_CONFIG }
     const parsed = JSON.parse(raw)
     const cfg = normalizeConfig(parsed)
-    // One-time upgrade from legacy 4px default blur to upstream's 0px sharp cinema default
-    if (typeof localStorage !== 'undefined' && !localStorage.getItem(BLUR_MIGRATION_KEY)) {
-      localStorage.setItem(BLUR_MIGRATION_KEY, '1')
-      if (parsed && parsed.wallpaperBlur === 4) {
-        cfg.wallpaperBlur = 0
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)) } catch { /* ignore */ }
+    // Profiles with wallpaperParallax (v1.2.12+) already use the sharp default.
+    // A missing marker alone must not erase a deliberate 4px choice on first reload.
+    if (parsed?.wallpaperBlur === 4 && !Object.hasOwn(parsed, 'wallpaperParallax')) {
+      try {
+        if (!localStorage.getItem(BLUR_MIGRATION_KEY)) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...parsed, wallpaperBlur: DEFAULT_CONFIG.wallpaperBlur }))
+          cfg.wallpaperBlur = DEFAULT_CONFIG.wallpaperBlur
+          localStorage.setItem(BLUR_MIGRATION_KEY, '1')
+        }
+      } catch {
+        // Readable storage can still reject writes. Keep the last readable settings.
       }
     }
     return cfg
@@ -97,6 +102,7 @@ export function saveStoredConfig(cfg) {
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg))
+      if (!localStorage.getItem(BLUR_MIGRATION_KEY)) localStorage.setItem(BLUR_MIGRATION_KEY, '1')
     }
   } catch {
     // Storage quota or private mode: keep live state in memory.

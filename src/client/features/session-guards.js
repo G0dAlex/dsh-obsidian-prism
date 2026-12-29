@@ -210,6 +210,7 @@ export function createSessionGuardsController(store, ctx) {
   let restoringEditor = null
   let submitTimer = null
   let submitWatchSid = null
+  let finishSubmitWatch = null
   let restoreTimer = null
   let pollTimer = null
   let lastSessionId = null
@@ -477,12 +478,15 @@ export function createSessionGuardsController(store, ctx) {
       }
       const editor = findPrismComposer(document, sid)
       if (!editor) return
-      restoredForSession.add(sid)
       const currentText = sgReadEditorText(editor).trim()
-      if (currentText.length > 0) return
+      if (currentText.length > 0) {
+        restoredForSession.add(sid)
+        return
+      }
       const active = document.activeElement
       const userBusyElsewhere = active && active !== document.body && active !== document.documentElement && active !== editor
       if (userBusyElsewhere) return
+      restoredForSession.add(sid)
       // The synthetic input is for the host. It is not another user edit to debounce.
       restoringEditor = editor
       try {
@@ -501,6 +505,7 @@ export function createSessionGuardsController(store, ctx) {
     clearTimeout(submitTimer)
     submitTimer = null
     submitWatchSid = null
+    finishSubmitWatch = null
   }
 
   const flushDraft = () => {
@@ -587,6 +592,8 @@ export function createSessionGuardsController(store, ctx) {
         probe(nextIdx)
       }, Math.max(50, delta))
     }
+    // On teardown, use the same acceptance and editor-ownership checks as the final probe.
+    finishSubmitWatch = () => probe(SG_SUBMIT_PROBE_DELAYS.length - 1)
     submitTimer = setTimeout(() => {
       submitTimer = null
       probe(0)
@@ -654,7 +661,11 @@ export function createSessionGuardsController(store, ctx) {
     checkContextGuard()
   }
 
-  window.addEventListener('pagehide', flushDraft)
+  const flushOnExit = () => {
+    finishSubmitWatch?.()
+    flushDraft()
+  }
+  window.addEventListener('pagehide', flushOnExit)
   document.addEventListener('input', onInput, true)
   document.addEventListener('keydown', onKeyDown, true)
   document.addEventListener('click', onClick, true)
@@ -693,9 +704,9 @@ export function createSessionGuardsController(store, ctx) {
   return {
     checkNow: syncAll,
     dispose() {
+      window.removeEventListener('pagehide', flushOnExit)
+      flushOnExit()
       disposed = true
-      window.removeEventListener('pagehide', flushDraft)
-      flushDraft()
       cancelSubmitWatch()
       if (restoreTimer) clearTimeout(restoreTimer)
       if (pollTimer) clearInterval(pollTimer)

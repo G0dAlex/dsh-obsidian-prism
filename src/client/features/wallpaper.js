@@ -300,6 +300,29 @@ function idbGetAllKeys() {
   return wpTransaction('readonly', (store) => store.getAllKeys())
 }
 
+// Read the latest index and commit the new selection, blobs and legacy copy together.
+async function idbRemoveWallpaperItems(wanted) {
+  let result = null
+  await wpTransaction('readwrite', (store) => {
+    const request = store.get(WP_LIBRARY_KEY)
+    request.onsuccess = () => {
+      const lib = request.result
+      if (!Array.isArray(lib?.items)) return
+      const removed = lib.items.filter(item => item?.id && wanted.has(item.id))
+      if (!removed.length) return
+      const items = lib.items.filter(item => !wanted.has(item?.id))
+      const reselect = wanted.has(lib.activeId)
+      const activeId = reselect ? (items[0]?.id || null) : lib.activeId
+      store.put({ ...lib, items, activeId }, WP_LIBRARY_KEY)
+      for (const { id } of removed) store.delete(`item:${id}`)
+      if (reselect || !items.length) store.delete(WP_RECORD_KEY)
+      result = { items, activeId, count: removed.length }
+    }
+    return request
+  })
+  return result
+}
+
 async function idbCleanupOrphans() {
   const db = await openWallpaperDb()
   try {
@@ -892,7 +915,7 @@ export function createWallpaperController(store) {
     }
     syncParallaxListener()
     if (!mediaEl || mediaEl.tagName !== 'VIDEO') return
-    const shouldPlay = cfg.enabled && cfg.wallpaperEnabled && !document.hidden && !blurred && !reducedMotion() && !batterySaverActive()
+    const shouldPlay = cfg.enabled && cfg.wallpaperEnabled && !document.hidden && !blurred && !reducedMotion() && !batterySaverActive() && !isExternalWallpaperActive()
     try {
       if (shouldPlay) {
         const p = mediaEl.play()
@@ -1081,20 +1104,25 @@ export function createWallpaperController(store) {
         if (libraryItems.length > 0) {
           await cleanupLibraryOrphans()
           if (!canApplyHydratedMedia(gen)) return
-          const targetId = lastActiveId || (libraryItems[0] && libraryItems[0].id)
-          if (targetId) {
+          // An older index may point at a removed item or a blob that no longer exists.
+          const ids = libraryItems.map(item => item?.id).filter(Boolean)
+          const candidates = ids.includes(lastActiveId) ? [lastActiveId, ...ids.filter(id => id !== lastActiveId)] : ids
+          for (const targetId of candidates) {
             const rec = await idbGetKey(`item:${targetId}`)
             if (!canApplyHydratedMedia(gen)) return
             if (rec && rec.blob) {
               revokeUrl()
               currentObjectUrl = URL.createObjectURL(rec.blob)
+              lastActiveId = targetId
               mountMedia(currentObjectUrl, rec.kind || 'image', rec.name, targetId)
               return
             }
           }
         }
-        // Seamless migration from legacy v1 single 'active' key
-        const legacy = await idbGetKey(WP_RECORD_KEY)
+        // A missing selection (or an intentionally empty v2 library) is not a legacy install.
+        const legacy = !libraryItems.length && (await idbGetKey(WP_LIBRARY_KEY)) === null
+          ? await idbGetKey(WP_RECORD_KEY)
+          : null
         if (!canApplyHydratedMedia(gen)) return
         if (legacy && legacy.blob) {
           const migratedId = `wp-${legacy.savedAt || Date.now()}`
@@ -1209,40 +1237,31 @@ export function createWallpaperController(store) {
   }
 
   const removeFromLibrary = async (id) => {
-    if (!id) return
-    await ensureLibraryIndex()
-    if (destroyed) return
-    libraryItems = libraryItems.filter((x) => x.id !== id)
-    try { await idbDeleteKey(`item:${id}`) } catch { /* ignore */ }
-    if (currentMeta && currentMeta.id === id) {
-      if (libraryItems.length > 0) {
-        await selectFromLibrary(libraryItems[0].id)
-        return
-      }
-      await clearMedia()
-      return
-    }
-    await persistLibraryIndex()
+    if (id) await removeManyFromLibrary([id])
   }
 
   const removeManyFromLibrary = async (ids) => {
     await ensureLibraryIndex()
     if (destroyed) return 0
     const wanted = new Set((Array.isArray(ids) ? ids : []).filter(Boolean))
-    const removedIds = libraryItems.filter((item) => item && wanted.has(item.id)).map((item) => item.id)
-    if (removedIds.length === 0) return 0
-    const activeId = currentMeta && currentMeta.id
-    libraryItems = libraryItems.filter((item) => !wanted.has(item?.id))
-    for (const id of removedIds) {
-      try { await idbDeleteKey(`item:${id}`) } catch { /* ignore */ }
+    if (!wanted.size) return 0
+    let result
+    try { result = await idbRemoveWallpaperItems(wanted) } catch { return 0 }
+    if (!result || destroyed) return 0
+    libraryItems = prioritizePinnedWallpaperItems(result.items.slice(0, WP_MAX_LIBRARY))
+    lastActiveId = result.activeId || null
+    if (wanted.has(currentMeta?.id) || (!currentMeta && hydrateInFlight)) {
+      const gen = ++mediaGen
+      unmountMedia()
+      if (canApplyHydratedMedia(gen)) {
+        if (libraryItems.length) {
+          store.update({ wallpaperSwatchIndex: 0 })
+          if (!currentMeta) await hydrateFromStorage()
+        } else store.update({ wallpaperEnabled: false })
+      }
+      if (!destroyed) applyVisualVars()
     }
-    if (activeId && wanted.has(activeId)) {
-      if (libraryItems.length > 0) await selectFromLibrary(libraryItems[0].id)
-      else await clearMedia()
-    } else {
-      await persistLibraryIndex()
-    }
-    return removedIds.length
+    return result.count
   }
 
   const moveInLibrary = async (id, delta) => {
@@ -1265,18 +1284,12 @@ export function createWallpaperController(store) {
     return true
   }
 
-  const clearMedia = async () => {
-    const gen = ++mediaGen
-    await ensureLibraryIndex()
-    if (destroyed || gen !== mediaGen) return
-    try { await idbDeleteKey(WP_RECORD_KEY) } catch { /* ignore */ }
-    if (destroyed || gen !== mediaGen) return
+  const unmountMedia = () => {
     revokeUrl()
     clearVideoResampleTimer()
     currentDna = null
     currentDnaKey = ''
     currentMeta = null
-    lastActiveId = null
     clearMicaVars()
     exitAdmire()
     if (mediaEl && mediaEl.parentNode) {
@@ -1286,6 +1299,16 @@ export function createWallpaperController(store) {
       mediaEl.parentNode.removeChild(mediaEl)
       mediaEl = null
     }
+  }
+
+  const clearMedia = async () => {
+    const gen = ++mediaGen
+    await ensureLibraryIndex()
+    if (destroyed || gen !== mediaGen) return
+    try { await idbDeleteKey(WP_RECORD_KEY) } catch { /* ignore */ }
+    if (destroyed || gen !== mediaGen) return
+    unmountMedia()
+    lastActiveId = null
     await persistLibraryIndex()
     if (destroyed || gen !== mediaGen) return
     store.update({ wallpaperEnabled: false, wallpaperBuiltin: 'none' })

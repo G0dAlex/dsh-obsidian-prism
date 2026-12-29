@@ -3096,9 +3096,16 @@ export function createStudioPanel(store, services = {}) {
     }
     if (!bodyThemeObs && document.body && typeof MutationObserver === 'function') {
       try {
-        bodyThemeObs = new MutationObserver(() => {
+        bodyThemeObs = new MutationObserver((records) => {
           if (!isOpen || !backdrop) return
           syncBackdropAttrs()
+          // Only the preview uses inline theme colors. Keep the focused controls intact.
+          if (activeTab === 'appearance' && records.some(r => r.attributeName === 'data-ds-dark-theme')) {
+            const cfg = store.get()
+            backdrop.querySelector('.specimen')?.replaceWith(
+              buildSpecimenCard(cfg, backdrop.dataset.light === '1', createTranslator(cfg.language).t)
+            )
+          }
         })
         bodyThemeObs.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
         if (document.documentElement) {

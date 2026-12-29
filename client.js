@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
 
     const MODULE_ID = "dsh-obsidian-prism"
     const VERSION = "1.2.13"
-    const BUILD_HASH = "e16a49956f0a"
+    const BUILD_HASH = "f649e7c4a7ae"
 
     let React = null
     try {
@@ -1649,12 +1649,17 @@ function loadStoredConfig() {
     if (!raw) return { ...DEFAULT_CONFIG }
     const parsed = JSON.parse(raw)
     const cfg = normalizeConfig(parsed)
-    // One-time upgrade from legacy 4px default blur to upstream's 0px sharp cinema default
-    if (typeof localStorage !== 'undefined' && !localStorage.getItem(BLUR_MIGRATION_KEY)) {
-      localStorage.setItem(BLUR_MIGRATION_KEY, '1')
-      if (parsed && parsed.wallpaperBlur === 4) {
-        cfg.wallpaperBlur = 0
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)) } catch { /* ignore */ }
+    // Profiles with wallpaperParallax (v1.2.12+) already use the sharp default.
+    // A missing marker alone must not erase a deliberate 4px choice on first reload.
+    if (parsed?.wallpaperBlur === 4 && !Object.hasOwn(parsed, 'wallpaperParallax')) {
+      try {
+        if (!localStorage.getItem(BLUR_MIGRATION_KEY)) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...parsed, wallpaperBlur: DEFAULT_CONFIG.wallpaperBlur }))
+          cfg.wallpaperBlur = DEFAULT_CONFIG.wallpaperBlur
+          localStorage.setItem(BLUR_MIGRATION_KEY, '1')
+        }
+      } catch {
+        // Readable storage can still reject writes. Keep the last readable settings.
       }
     }
     return cfg
@@ -1667,6 +1672,7 @@ function saveStoredConfig(cfg) {
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg))
+      if (!localStorage.getItem(BLUR_MIGRATION_KEY)) localStorage.setItem(BLUR_MIGRATION_KEY, '1')
     }
   } catch {
     // Storage quota or private mode: keep live state in memory.
@@ -4604,15 +4610,33 @@ function cfcSetAttr(el, name, val) {
   if (el.getAttribute(name) !== val) el.setAttribute(name, val)
 }
 
+// A missing-file tooltip belongs to one target, not to the lifetime of the DOM node.
+function cfcHostTitle(el) {
+  const title = el.getAttribute?.('title')
+  return title && title !== el.getAttribute?.(CFC_AUTOTITLE_ATTR) ? title : ''
+}
+
+function cfcClearMissing(el) {
+  el.removeAttribute(CFC_ORIG_PATH_ATTR)
+  el.removeAttribute(CFC_MISS_ATTR)
+  if (el.hasAttribute(CFC_AUTOTITLE_ATTR)) {
+    if (el.getAttribute('title') === el.getAttribute(CFC_AUTOTITLE_ATTR)) el.removeAttribute('title')
+    el.removeAttribute(CFC_AUTOTITLE_ATTR)
+  }
+}
+
+function cfcLiveTarget(el) {
+  const path = el.getAttribute('data-file-path')
+  if (path) return path
+  if (String(el.tagName).toUpperCase() === 'CODE') return el.textContent || ''
+  return el.getAttribute('href') || cfcHostTitle(el) || el.textContent || ''
+}
+
 function cfcClearClickableAttrs(el) {
   if (!el || typeof el.removeAttribute !== 'function') return
   el.removeAttribute(CFC_CLICK_ATTR)
   el.removeAttribute(CFC_BUSY_ATTR)
-  el.removeAttribute(CFC_MISS_ATTR)
-  if (el.getAttribute(CFC_AUTOTITLE_ATTR) === '1') {
-    el.removeAttribute(CFC_AUTOTITLE_ATTR)
-    el.removeAttribute('title')
-  }
+  cfcClearMissing(el)
   if (el.getAttribute(CFC_TAB_ATTR) === '1') {
     el.removeAttribute(CFC_TAB_ATTR)
     el.removeAttribute('tabindex')
@@ -4621,6 +4645,8 @@ function cfcClearClickableAttrs(el) {
 }
 
 function cfcApplyClickableAttrs(el, makeKeyboardFocusable) {
+  const missed = el.getAttribute(CFC_ORIG_PATH_ATTR)
+  if (missed && missed !== cfcLiveTarget(el)) cfcClearMissing(el)
   cfcSetAttr(el, CFC_CLICK_ATTR, '1')
   if (makeKeyboardFocusable && !el.hasAttribute('tabindex')) {
     el.setAttribute('tabindex', '0')
@@ -4636,7 +4662,6 @@ function cfcRemoveChipAttrs(el) {
   el.removeAttribute(CFC_LANG_ATTR)
   el.removeAttribute(CFC_TONE_ATTR)
   el.removeAttribute(CFC_WRAP_ATTR)
-  el.removeAttribute(CFC_ORIG_PATH_ATTR)
   cfcClearClickableAttrs(el)
 }
 
@@ -4656,25 +4681,7 @@ function decorateChatMarkdownChips(root, options = {}) {
     const refChipKind = el.getAttribute?.('data-ref-chip')
     if (refChipKind && refChipKind !== 'file') continue
     if (!el.closest?.(CFC_MARKDOWN_SEL)) continue
-    const isLinkWithHref = String(el.tagName || '').toUpperCase() === 'A' || Boolean(el.getAttribute('href'))
-    const safeTitle = el.getAttribute(CFC_AUTOTITLE_ATTR) === '1' ? '' : (el.getAttribute('title') || '')
-    const rawTarget = isLinkWithHref
-      ? (
-        el.getAttribute(CFC_ORIG_PATH_ATTR)
-        || el.getAttribute('data-file-path')
-        || el.getAttribute('href')
-        || safeTitle
-        || el.textContent
-        || ''
-      )
-      : (
-        el.getAttribute(CFC_ORIG_PATH_ATTR)
-        || el.getAttribute('data-file-path')
-        || safeTitle
-        || el.getAttribute('href')
-        || el.textContent
-        || ''
-      )
+    const rawTarget = cfcLiveTarget(el)
     const info = resolveFileLanguageBadge(rawTarget) || resolveFileLanguageBadge(el.textContent || '')
     if (info) {
       cfcSetAttr(el, CFC_FILE_ATTR, 'link')
@@ -4828,21 +4835,19 @@ function findKnownPathInSessionContext(doc, chipEl, cleanPath, sessionId, cwd, h
       if (!prismOwnsNode(n, sessionId)) continue
       const isCodeChip = String(n.tagName || '').toUpperCase() === 'CODE'
       const isLinkNode = String(n.tagName || '').toUpperCase() === 'A' || Boolean(n.getAttribute?.('href'))
-      const safeTitle = n.getAttribute?.(CFC_AUTOTITLE_ATTR) === '1' ? '' : (n.getAttribute?.('title') || '')
+      const safeTitle = cfcHostTitle(n)
       const cand = isCodeChip
-        ? (n.getAttribute?.(CFC_ORIG_PATH_ATTR) || n.getAttribute?.('data-file-path') || n.textContent || '')
+        ? (n.getAttribute?.('data-file-path') || n.textContent || '')
         : isLinkNode
           ? (
-            n.getAttribute?.(CFC_ORIG_PATH_ATTR)
-            || n.getAttribute?.('data-file-path')
+            n.getAttribute?.('data-file-path')
             || n.getAttribute?.('data-presented-file')
             || n.getAttribute?.('href')
             || safeTitle
             || ''
           )
           : (
-            n.getAttribute?.(CFC_ORIG_PATH_ATTR)
-            || n.getAttribute?.('data-file-path')
+            n.getAttribute?.('data-file-path')
             || n.getAttribute?.('data-presented-file')
             || safeTitle
             || n.getAttribute?.('href')
@@ -5316,17 +5321,7 @@ function createChatFileChipsController(store, options = {}) {
   const flashMissingChip = (chipEl, origPath = '') => {
     if (destroyed || !chipEl || typeof chipEl.setAttribute !== 'function') return false
     try {
-      if (!chipEl.hasAttribute(CFC_ORIG_PATH_ATTR)) {
-        const preserved = String(
-          origPath
-          || chipEl.getAttribute('data-file-path')
-          || chipEl.getAttribute('href')
-          || (chipEl.getAttribute(CFC_AUTOTITLE_ATTR) === '1' ? '' : chipEl.getAttribute('title'))
-          || chipEl.textContent
-          || ''
-        ).trim()
-        if (preserved) chipEl.setAttribute(CFC_ORIG_PATH_ATTR, preserved)
-      }
+      chipEl.setAttribute(CFC_ORIG_PATH_ATTR, origPath)
       chipEl.setAttribute(CFC_MISS_ATTR, '1')
       if (!chipEl.hasAttribute('title')) {
         const isZh = String(createTranslator(store?.get?.()?.language || 'auto').locale || '').startsWith('zh')
@@ -5334,7 +5329,7 @@ function createChatFileChipsController(store, options = {}) {
           'title',
           isZh ? '未在当前会话或关联项目目录中找到该文件' : 'File not found in active session or referenced project directories',
         )
-        chipEl.setAttribute(CFC_AUTOTITLE_ATTR, '1')
+        chipEl.setAttribute(CFC_AUTOTITLE_ATTR, chipEl.getAttribute('title'))
       }
       const tid = setTimeout(() => {
         missingTimers.delete(tid)
@@ -5484,18 +5479,16 @@ function createChatFileChipsController(store, options = {}) {
     if (destroyed || !chipEl || !hasPreviewOpener()) return false
     if (chipEl.getAttribute(CFC_BUSY_ATTR) === '1') return false
 
-    const isAnchor = String(chipEl.tagName || '').toUpperCase() === 'A'
-    const safeTitle = chipEl.getAttribute(CFC_AUTOTITLE_ATTR) === '1' ? '' : (chipEl.getAttribute('title') || '')
-    const rawTarget = isAnchor
-      ? (chipEl.getAttribute(CFC_ORIG_PATH_ATTR) || chipEl.getAttribute('data-file-path') || chipEl.getAttribute('href') || safeTitle || '')
-      : (chipEl.getAttribute(CFC_ORIG_PATH_ATTR) || chipEl.getAttribute('data-file-path') || chipEl.textContent || '')
-
+    const rawTarget = cfcLiveTarget(chipEl)
+    if (chipEl.hasAttribute(CFC_ORIG_PATH_ATTR)) cfcClearMissing(chipEl)
     const { path: parsedPath, line } = parseChipFileTarget(rawTarget)
     if (!parsedPath || !isSafeChipPath(parsedPath)) return false
 
     const sessionId = resolveChipSessionId(chipEl)
     if (!sessionId || !prismOwnsNode(chipEl, sessionId)) return false
 
+    const stillCurrent = () => !destroyed && isEnabled() && chipEl.isConnected !== false
+      && resolveChipSessionId(chipEl) === sessionId && cfcLiveTarget(chipEl) === rawTarget
     const { cwd, hostId } = readSessionWorkspace(getService, sessionId)
     const homeDir = resolveHomeDir(cwd)
     const cleanPath = expandChipHomePath(parsedPath, homeDir)
@@ -5509,7 +5502,7 @@ function createChatFileChipsController(store, options = {}) {
     if (isAbsoluteWorkspacePath(cleanPath)) {
       if (hasStatApi) {
         const ok = await statRegularFile(workspaceFiles, sessionId, cleanPath, hostId)
-        if (destroyed) return false
+        if (!stillCurrent()) return false
         if (ok === false) return flashMissingChip(chipEl, rawTarget)
       }
       return openResolvedFileInSidebar({ sessionId, resolvedPath: cleanPath, cwd, hostId, line })
@@ -5522,7 +5515,7 @@ function createChatFileChipsController(store, options = {}) {
       let cacheValid = true
       if (hasStatApi && cachedStatVerified) {
         const ok = await statRegularFile(workspaceFiles, sessionId, cached, hostId)
-        if (destroyed) return false
+        if (!stillCurrent()) return false
         if (ok === false) cacheValid = false
       }
       if (cacheValid) {
@@ -5540,7 +5533,7 @@ function createChatFileChipsController(store, options = {}) {
     if (domMatch && isSafeChipPath(domMatch)) {
       const domStat = hasStatApi ? await statRegularFile(workspaceFiles, sessionId, domMatch, hostId) : null
       if (domStat !== false) {
-        if (destroyed) return false
+        if (!stillCurrent()) return false
         cachePut(cacheKey, domMatch, domStat === true)
         return openResolvedFileInSidebar({ sessionId, resolvedPath: domMatch, cwd, hostId, line })
       }
@@ -5582,7 +5575,7 @@ function createChatFileChipsController(store, options = {}) {
           memoryHints,
           signal: abortCtrl?.signal,
         })
-        if (destroyed || abortCtrl?.signal?.aborted) return false
+        if (!stillCurrent() || abortCtrl?.signal?.aborted) return false
         confirmedMissing = Boolean(remoteRes?.confirmedMissing)
         if (remoteRes?.path && isSafeChipPath(remoteRes.path)) {
           cachePut(cacheKey, remoteRes.path, Boolean(remoteRes.statVerified))
@@ -5601,7 +5594,7 @@ function createChatFileChipsController(store, options = {}) {
     }
 
     // Tier 3: Direct workspace `cwd` join fallback (for DSH 0.2.x / hosts without `workspaceFiles.stat`)
-    if (destroyed) return false
+    if (!stillCurrent()) return false
     const fallbackPath = resolveChipWorkspacePath(cwd, cleanPath, homeDir)
     if (!fallbackPath || !isSafeChipPath(fallbackPath)) return false
     const sr = getService('sidebarRight')
@@ -9903,6 +9896,29 @@ function idbGetAllKeys() {
   return wpTransaction('readonly', (store) => store.getAllKeys())
 }
 
+// Read the latest index and commit the new selection, blobs and legacy copy together.
+async function idbRemoveWallpaperItems(wanted) {
+  let result = null
+  await wpTransaction('readwrite', (store) => {
+    const request = store.get(WP_LIBRARY_KEY)
+    request.onsuccess = () => {
+      const lib = request.result
+      if (!Array.isArray(lib?.items)) return
+      const removed = lib.items.filter(item => item?.id && wanted.has(item.id))
+      if (!removed.length) return
+      const items = lib.items.filter(item => !wanted.has(item?.id))
+      const reselect = wanted.has(lib.activeId)
+      const activeId = reselect ? (items[0]?.id || null) : lib.activeId
+      store.put({ ...lib, items, activeId }, WP_LIBRARY_KEY)
+      for (const { id } of removed) store.delete(`item:${id}`)
+      if (reselect || !items.length) store.delete(WP_RECORD_KEY)
+      result = { items, activeId, count: removed.length }
+    }
+    return request
+  })
+  return result
+}
+
 async function idbCleanupOrphans() {
   const db = await openWallpaperDb()
   try {
@@ -10495,7 +10511,7 @@ function createWallpaperController(store) {
     }
     syncParallaxListener()
     if (!mediaEl || mediaEl.tagName !== 'VIDEO') return
-    const shouldPlay = cfg.enabled && cfg.wallpaperEnabled && !document.hidden && !blurred && !reducedMotion() && !batterySaverActive()
+    const shouldPlay = cfg.enabled && cfg.wallpaperEnabled && !document.hidden && !blurred && !reducedMotion() && !batterySaverActive() && !isExternalWallpaperActive()
     try {
       if (shouldPlay) {
         const p = mediaEl.play()
@@ -10684,20 +10700,25 @@ function createWallpaperController(store) {
         if (libraryItems.length > 0) {
           await cleanupLibraryOrphans()
           if (!canApplyHydratedMedia(gen)) return
-          const targetId = lastActiveId || (libraryItems[0] && libraryItems[0].id)
-          if (targetId) {
+          // An older index may point at a removed item or a blob that no longer exists.
+          const ids = libraryItems.map(item => item?.id).filter(Boolean)
+          const candidates = ids.includes(lastActiveId) ? [lastActiveId, ...ids.filter(id => id !== lastActiveId)] : ids
+          for (const targetId of candidates) {
             const rec = await idbGetKey(`item:${targetId}`)
             if (!canApplyHydratedMedia(gen)) return
             if (rec && rec.blob) {
               revokeUrl()
               currentObjectUrl = URL.createObjectURL(rec.blob)
+              lastActiveId = targetId
               mountMedia(currentObjectUrl, rec.kind || 'image', rec.name, targetId)
               return
             }
           }
         }
-        // Seamless migration from legacy v1 single 'active' key
-        const legacy = await idbGetKey(WP_RECORD_KEY)
+        // A missing selection (or an intentionally empty v2 library) is not a legacy install.
+        const legacy = !libraryItems.length && (await idbGetKey(WP_LIBRARY_KEY)) === null
+          ? await idbGetKey(WP_RECORD_KEY)
+          : null
         if (!canApplyHydratedMedia(gen)) return
         if (legacy && legacy.blob) {
           const migratedId = `wp-${legacy.savedAt || Date.now()}`
@@ -10812,40 +10833,31 @@ function createWallpaperController(store) {
   }
 
   const removeFromLibrary = async (id) => {
-    if (!id) return
-    await ensureLibraryIndex()
-    if (destroyed) return
-    libraryItems = libraryItems.filter((x) => x.id !== id)
-    try { await idbDeleteKey(`item:${id}`) } catch { /* ignore */ }
-    if (currentMeta && currentMeta.id === id) {
-      if (libraryItems.length > 0) {
-        await selectFromLibrary(libraryItems[0].id)
-        return
-      }
-      await clearMedia()
-      return
-    }
-    await persistLibraryIndex()
+    if (id) await removeManyFromLibrary([id])
   }
 
   const removeManyFromLibrary = async (ids) => {
     await ensureLibraryIndex()
     if (destroyed) return 0
     const wanted = new Set((Array.isArray(ids) ? ids : []).filter(Boolean))
-    const removedIds = libraryItems.filter((item) => item && wanted.has(item.id)).map((item) => item.id)
-    if (removedIds.length === 0) return 0
-    const activeId = currentMeta && currentMeta.id
-    libraryItems = libraryItems.filter((item) => !wanted.has(item?.id))
-    for (const id of removedIds) {
-      try { await idbDeleteKey(`item:${id}`) } catch { /* ignore */ }
+    if (!wanted.size) return 0
+    let result
+    try { result = await idbRemoveWallpaperItems(wanted) } catch { return 0 }
+    if (!result || destroyed) return 0
+    libraryItems = prioritizePinnedWallpaperItems(result.items.slice(0, WP_MAX_LIBRARY))
+    lastActiveId = result.activeId || null
+    if (wanted.has(currentMeta?.id) || (!currentMeta && hydrateInFlight)) {
+      const gen = ++mediaGen
+      unmountMedia()
+      if (canApplyHydratedMedia(gen)) {
+        if (libraryItems.length) {
+          store.update({ wallpaperSwatchIndex: 0 })
+          if (!currentMeta) await hydrateFromStorage()
+        } else store.update({ wallpaperEnabled: false })
+      }
+      if (!destroyed) applyVisualVars()
     }
-    if (activeId && wanted.has(activeId)) {
-      if (libraryItems.length > 0) await selectFromLibrary(libraryItems[0].id)
-      else await clearMedia()
-    } else {
-      await persistLibraryIndex()
-    }
-    return removedIds.length
+    return result.count
   }
 
   const moveInLibrary = async (id, delta) => {
@@ -10868,18 +10880,12 @@ function createWallpaperController(store) {
     return true
   }
 
-  const clearMedia = async () => {
-    const gen = ++mediaGen
-    await ensureLibraryIndex()
-    if (destroyed || gen !== mediaGen) return
-    try { await idbDeleteKey(WP_RECORD_KEY) } catch { /* ignore */ }
-    if (destroyed || gen !== mediaGen) return
+  const unmountMedia = () => {
     revokeUrl()
     clearVideoResampleTimer()
     currentDna = null
     currentDnaKey = ''
     currentMeta = null
-    lastActiveId = null
     clearMicaVars()
     exitAdmire()
     if (mediaEl && mediaEl.parentNode) {
@@ -10889,6 +10895,16 @@ function createWallpaperController(store) {
       mediaEl.parentNode.removeChild(mediaEl)
       mediaEl = null
     }
+  }
+
+  const clearMedia = async () => {
+    const gen = ++mediaGen
+    await ensureLibraryIndex()
+    if (destroyed || gen !== mediaGen) return
+    try { await idbDeleteKey(WP_RECORD_KEY) } catch { /* ignore */ }
+    if (destroyed || gen !== mediaGen) return
+    unmountMedia()
+    lastActiveId = null
     await persistLibraryIndex()
     if (destroyed || gen !== mediaGen) return
     store.update({ wallpaperEnabled: false, wallpaperBuiltin: 'none' })
@@ -21524,10 +21540,11 @@ function createPixelMascotsController(store, hostCtx = null, options = {}) {
     if (!c || !c.isConnected || c.hidden || c.style?.display === 'none' || c.style?.visibility === 'hidden') return false
     if (c.closest?.('[hidden], [inert], [aria-hidden="true"], [role="dialog"], [data-content-phase="settling"], [data-phase="settling"]')) return false
     // DSH right sidebar keeps docked panes mounted off-screen (`visibility: hidden`) when collapsed
-    // (`[data-sidebar-right-panel]` without `[data-sidebar-right-open]`). Floating panes stay visible.
+    // (missing, `0` or `false` open flag). Floating panes stay visible.
     const rightPanel = c.closest?.('[data-sidebar-right-panel]')
     if (rightPanel && !c.closest?.('[data-dockkit-float]')) {
-      if (!rightPanel.hasAttribute?.('data-sidebar-right-open')) return false
+      const open = rightPanel.getAttribute('data-sidebar-right-open')
+      if (open === null || open === '0' || open === 'false') return false
     }
     if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
       try {
@@ -21724,7 +21741,7 @@ function createPixelMascotsController(store, hostCtx = null, options = {}) {
     if (!running) {
       try {
         running = Boolean(scope.querySelector?.(
-          '[data-chat-running], [data-streaming="true"], [data-streaming="1"], [data-running="true"], [data-dsh-prism-codex-state="running"], button[aria-label*="Stop"], button[aria-label*="停止"], button[aria-label*="取消生成"]'
+          '[data-chat-running]:not([data-chat-running="0"]):not([data-chat-running="false"]), [data-streaming="true"], [data-streaming="1"], [data-running="true"], [data-dsh-prism-codex-state="running"], button[aria-label*="Stop"], button[aria-label*="停止"], button[aria-label*="取消生成"]'
         ))
       } catch { /* ignore */ }
     }
@@ -31900,7 +31917,7 @@ function createOmniPreviewController(ctx, store, options = {}) {
   let timer = null
   let observer = null
   let modalEl = null
-  const mounted = new Set()
+  const mounted = new Map()
   const boundWbBtns = new WeakMap()
   const translate = () => createTranslator(store?.get?.().language || 'auto').t
 
@@ -32032,8 +32049,14 @@ function createOmniPreviewController(ctx, store, options = {}) {
     }
   }
 
+  const releasePreview = (entry) => {
+    clearTimeout(entry.resetTimer)
+    entry.button.remove()
+  }
+
   const cleanup = () => {
     closeModal()
+    for (const entry of mounted.values()) releasePreview(entry)
     try {
       for (const node of doc.querySelectorAll(`[${OMNI_OWN_BUTTON}="1"], [${OMNI_WB_BTN_ATTR}="1"]`)) node.remove()
       for (const pre of doc.querySelectorAll(`[${OMNI_WB_BOUND_ATTR}]`)) pre.removeAttribute(OMNI_WB_BOUND_ATTR)
@@ -32041,14 +32064,23 @@ function createOmniPreviewController(ctx, store, options = {}) {
     mounted.clear()
   }
 
-  const attachNative = (node, provider) => {
-    if (!node || node.closest?.(`[${OMNI_OWN_BUTTON}="1"]`)) return
+  const fileRow = (node) => {
     const rawRow = node.closest?.('[data-ag-tool-row="1"], [data-presented-file], [data-file-row], [data-omni-file]') || node.parentElement
-    const row = String(rawRow?.tagName || '').toUpperCase() === 'A' ? rawRow.parentElement : rawRow
-    if (!row || row.querySelector?.(`[${OMNI_OWN_BUTTON}="1"]`)) return
+    return String(rawRow?.tagName || '').toUpperCase() === 'A' ? rawRow.parentElement : rawRow
+  }
+
+  const attachNative = (node, liveRows) => {
+    if (!node || node.closest?.(`[${OMNI_OWN_BUTTON}="1"]`)) return
+    const row = fileRow(node)
+    if (!row || liveRows.has(row)) return
     const payload = extractOmniPreviewPayload(node, win)
     if (!payload.sessionId || !isOmniPreviewablePath(payload.uri, payload)) return
+    liveRows.add(row)
+    const previous = mounted.get(row)
+    if (previous?.node === node && previous.button.parentElement === row && previous.uri === payload.uri) return
+    if (previous) releasePreview(previous)
     const button = doc.createElement('button')
+    const entry = { node, button, uri: payload.uri, resetTimer: null }
     button.type = 'button'
     button.className = 'op-omni-preview-btn'
     button.setAttribute(OMNI_OWN_BUTTON, '1')
@@ -32060,11 +32092,15 @@ function createOmniPreviewController(ctx, store, options = {}) {
     button.addEventListener('click', event => {
       event.preventDefault()
       event.stopPropagation()
+      if (destroyed || !isActive() || !button.isConnected || button.parentElement !== row ||
+          !node.isConnected || !node.matches(FILE_SELECTOR) || fileRow(node) !== row) return
+      clearTimeout(entry.resetTimer)
       try {
-        openOmniPreview(provider, payload)
+        // A virtualized row may change between a scan and the actual click.
+        openOmniPreview(findOmniPreviewProvider(get), extractOmniPreviewPayload(node, win))
         button.dataset.previewState = 'opened'
         button.textContent = translate()('omniPreviewOpened')
-        setTimeout(() => {
+        entry.resetTimer = setTimeout(() => {
           if (!button.isConnected) return
           button.textContent = translate()('omniPreviewOpen')
           delete button.dataset.previewState
@@ -32072,7 +32108,7 @@ function createOmniPreviewController(ctx, store, options = {}) {
       } catch { button.textContent = translate()('omniPreviewFailed'); delete button.dataset.previewState }
     })
     row.appendChild(button)
-    mounted.add(button)
+    mounted.set(row, entry)
   }
 
   const attachWorkbenchTriggers = () => {
@@ -32165,7 +32201,11 @@ function createOmniPreviewController(ctx, store, options = {}) {
           }
         })
       }
-      observer.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-streaming'] })
+      observer.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: [
+        'data-streaming', 'data-file-path', 'data-file', 'data-uri', 'data-path', 'data-omni-file',
+        'data-presented-file', 'data-file-row', 'data-file-type', 'data-mime-type',
+        'href', 'data-session-id', 'data-cascade-session', 'data-conversation-id', 'data-file-size', 'data-size-bytes', 'data-size',
+      ] })
       observing = true
     } catch { observer = null; observing = false }
   }
@@ -32173,9 +32213,14 @@ function createOmniPreviewController(ctx, store, options = {}) {
     if (destroyed) return
     if (!isActive()) { stopObserving(); cleanup(); return }
     startObserving()
-    const provider = findOmniPreviewProvider(get)
-    if (provider) {
-      try { for (const node of doc.querySelectorAll(FILE_SELECTOR)) attachNative(node, provider) } catch { /* host DOM may be transient */ }
+    const liveRows = new Set()
+    if (findOmniPreviewProvider(get)) {
+      try { for (const node of doc.querySelectorAll(FILE_SELECTOR)) attachNative(node, liveRows) } catch { /* host DOM may be transient */ }
+    }
+    for (const [row, entry] of mounted) {
+      if (liveRows.has(row)) continue
+      releasePreview(entry)
+      mounted.delete(row)
     }
     try { attachWorkbenchTriggers() } catch { /* optional DOM */ }
   }
@@ -33061,14 +33106,16 @@ function createSidePanelVtabsController(store, options = {}) {
         observer = new MutationObserver((records) => {
           if (destroyed) return
           for (let i = 0; i < records.length; i += 1) {
-            const t = records[i]?.target
+            const record = records[i]
+            const t = record.type === 'characterData' ? record.target.parentElement : record.target
+            if (record.type !== 'childList' && !t?.closest?.(`[${VTABS_ROOT}]`)) continue
             if (t?.getAttribute?.(VTABS_OWNED) === '1' || t?.closest?.(`[${VTABS_OWNED}="1"]`)) continue
             schedule()
             break
           }
         })
       }
-      observer.observe(target, { childList: true, subtree: true })
+      observer.observe(target, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-label'] })
       observing = true
     } catch { observer = null; observing = false }
   }
@@ -33082,7 +33129,8 @@ function createSidePanelVtabsController(store, options = {}) {
     if (toggleBtn) {
       toggleBtn.setAttribute('aria-pressed', compactMode ? 'true' : 'false')
       toggleBtn.setAttribute('title', compactMode ? 'Expand vertical tabs' : 'Collapse to icon rail')
-      toggleBtn.textContent = compactMode ? '»' : '«'
+      const glyph = compactMode ? '»' : '«'
+      if (toggleBtn.textContent !== glyph) toggleBtn.textContent = glyph
     }
   }
 
@@ -33176,31 +33224,36 @@ function createSidePanelVtabsController(store, options = {}) {
     }
   }
 
+  // Restore only titles we still own. The host can change a title while reusing a tab.
+  const releaseTab = (tab) => {
+    const owned = ownedTitles.get(tab)
+    if (owned && tab.getAttribute('title') === owned.label) {
+      if (owned.original === null) tab.removeAttribute('title')
+      else tab.setAttribute('title', owned.original)
+    }
+    ownedTitles.delete(tab)
+    tab.removeAttribute(VTABS_INDEX)
+    ownedTabs.delete(tab)
+  }
+  const releaseList = (list) => {
+    for (const child of Array.from(list.children || [])) {
+      if (child.getAttribute?.(VTABS_OWNED) !== '1') continue
+      if (child.hasAttribute('data-dragging')) cancelActiveDrag?.()
+      child.remove()
+    }
+    list.removeAttribute(VTABS_ROOT)
+    list.removeAttribute(VTABS_COMPACT)
+    list.style?.removeProperty?.('--op-vtabs-width')
+    ownedLists.delete(list)
+  }
+
   const cleanup = () => {
     if (cancelActiveDrag) {
       try { cancelActiveDrag() } catch { /* ignore */ }
       cancelActiveDrag = null
     }
-    try {
-      for (const node of doc.querySelectorAll(`[${VTABS_OWNED}="1"]`)) node.remove()
-    } catch { /* optional DOM */ }
-    for (const [tab, prevTitle] of ownedTitles.entries()) {
-      try {
-        if (prevTitle === null) tab.removeAttribute('title')
-        else tab.setAttribute('title', prevTitle)
-      } catch { /* detached */ }
-    }
-    ownedTitles.clear()
-    for (const tab of ownedTabs) { try { tab.removeAttribute(VTABS_INDEX) } catch { /* detached */ } }
-    for (const list of ownedLists) {
-      try {
-        list.removeAttribute(VTABS_ROOT)
-        list.removeAttribute(VTABS_COMPACT)
-        list.style?.removeProperty?.('--op-vtabs-width')
-      } catch { /* detached */ }
-    }
-    ownedLists.clear()
-    ownedTabs.clear()
+    for (const tab of ownedTabs) releaseTab(tab)
+    for (const list of ownedLists) releaseList(list)
   }
 
   const scan = () => {
@@ -33222,33 +33275,21 @@ function createSidePanelVtabsController(store, options = {}) {
       candidates.forEach((tab, index) => {
         const idx = String(index + 1)
         if (tab.getAttribute?.(VTABS_INDEX) !== idx) tab.setAttribute(VTABS_INDEX, idx)
-        if (!tab.getAttribute?.('title')) {
-          const label = String(tab.getAttribute?.('aria-label') || tab.textContent || '').replace(/\s+/g, ' ').trim()
-          if (label) {
-            if (!ownedTitles.has(tab)) ownedTitles.set(tab, null)
-            tab.setAttribute('title', label.slice(0, 64))
+        const title = tab.getAttribute('title')
+        const owned = ownedTitles.get(tab)
+        if (!title || title === owned?.label) {
+          const label = String(tab.getAttribute('aria-label') || tab.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 64)
+          if (label !== (title || '')) {
+            ownedTitles.set(tab, { original: owned ? owned.original : title, label })
+            tab.setAttribute('title', label)
           }
-        }
+        } else ownedTitles.delete(tab)
         liveTabs.add(tab)
         ownedTabs.add(tab)
       })
     }
-    for (const tab of [...ownedTabs]) {
-      if (!liveTabs.has(tab)) {
-        try { tab.removeAttribute(VTABS_INDEX) } catch { /* detached */ }
-        ownedTabs.delete(tab)
-      }
-    }
-    for (const list of [...ownedLists]) {
-      if (!liveLists.has(list)) {
-        try {
-          list.removeAttribute(VTABS_ROOT)
-          list.removeAttribute(VTABS_COMPACT)
-          list.style?.removeProperty?.('--op-vtabs-width')
-        } catch { /* detached */ }
-        ownedLists.delete(list)
-      }
-    }
+    for (const tab of ownedTabs) if (!liveTabs.has(tab)) releaseTab(tab)
+    for (const list of ownedLists) if (!liveLists.has(list)) releaseList(list)
     return liveLists.size
   }
   const schedule = () => {
@@ -41917,6 +41958,7 @@ function createSessionGuardsController(store, ctx) {
   let restoringEditor = null
   let submitTimer = null
   let submitWatchSid = null
+  let finishSubmitWatch = null
   let restoreTimer = null
   let pollTimer = null
   let lastSessionId = null
@@ -42184,12 +42226,15 @@ function createSessionGuardsController(store, ctx) {
       }
       const editor = findPrismComposer(document, sid)
       if (!editor) return
-      restoredForSession.add(sid)
       const currentText = sgReadEditorText(editor).trim()
-      if (currentText.length > 0) return
+      if (currentText.length > 0) {
+        restoredForSession.add(sid)
+        return
+      }
       const active = document.activeElement
       const userBusyElsewhere = active && active !== document.body && active !== document.documentElement && active !== editor
       if (userBusyElsewhere) return
+      restoredForSession.add(sid)
       // The synthetic input is for the host. It is not another user edit to debounce.
       restoringEditor = editor
       try {
@@ -42208,6 +42253,7 @@ function createSessionGuardsController(store, ctx) {
     clearTimeout(submitTimer)
     submitTimer = null
     submitWatchSid = null
+    finishSubmitWatch = null
   }
 
   const flushDraft = () => {
@@ -42294,6 +42340,8 @@ function createSessionGuardsController(store, ctx) {
         probe(nextIdx)
       }, Math.max(50, delta))
     }
+    // On teardown, use the same acceptance and editor-ownership checks as the final probe.
+    finishSubmitWatch = () => probe(SG_SUBMIT_PROBE_DELAYS.length - 1)
     submitTimer = setTimeout(() => {
       submitTimer = null
       probe(0)
@@ -42361,7 +42409,11 @@ function createSessionGuardsController(store, ctx) {
     checkContextGuard()
   }
 
-  window.addEventListener('pagehide', flushDraft)
+  const flushOnExit = () => {
+    finishSubmitWatch?.()
+    flushDraft()
+  }
+  window.addEventListener('pagehide', flushOnExit)
   document.addEventListener('input', onInput, true)
   document.addEventListener('keydown', onKeyDown, true)
   document.addEventListener('click', onClick, true)
@@ -42400,9 +42452,9 @@ function createSessionGuardsController(store, ctx) {
   return {
     checkNow: syncAll,
     dispose() {
+      window.removeEventListener('pagehide', flushOnExit)
+      flushOnExit()
       disposed = true
-      window.removeEventListener('pagehide', flushDraft)
-      flushDraft()
       cancelSubmitWatch()
       if (restoreTimer) clearTimeout(restoreTimer)
       if (pollTimer) clearInterval(pollTimer)
@@ -49699,9 +49751,16 @@ function createStudioPanel(store, services = {}) {
     }
     if (!bodyThemeObs && document.body && typeof MutationObserver === 'function') {
       try {
-        bodyThemeObs = new MutationObserver(() => {
+        bodyThemeObs = new MutationObserver((records) => {
           if (!isOpen || !backdrop) return
           syncBackdropAttrs()
+          // Only the preview uses inline theme colors. Keep the focused controls intact.
+          if (activeTab === 'appearance' && records.some(r => r.attributeName === 'data-ds-dark-theme')) {
+            const cfg = store.get()
+            backdrop.querySelector('.specimen')?.replaceWith(
+              buildSpecimenCard(cfg, backdrop.dataset.light === '1', createTranslator(cfg.language).t)
+            )
+          }
         })
         bodyThemeObs.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
         if (document.documentElement) {
