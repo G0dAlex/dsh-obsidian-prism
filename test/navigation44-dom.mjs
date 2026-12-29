@@ -213,8 +213,14 @@ for (const mode of ['stable', 'turnReused', 'messageReused', 'staleRow', 'staleC
 }
 
 for (const key of ['ArrowDown', 'L']) {
-  for (const mode of ['composing', 'legacy', 'normal']) {
+  for (const mode of ['composing', 'legacy', 'menu-open', 'normal']) {
     exercise('outline hotkey: ' + key + '/' + mode, ({ w, d, q, scrolls }) => {
+      const menu = q('.op-pe-menu')
+      assert.equal(menu.hidden, true)
+      if (mode === 'menu-open') {
+        q('.op-pe-ear').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+        assert.equal(menu.hidden, false)
+      }
       d.documentElement.getBoundingClientRect = () => ({ top: 0 })
       const event = new w.KeyboardEvent('keydown', {
         key, altKey: true, shiftKey: key === 'L', bubbles: true, cancelable: true,

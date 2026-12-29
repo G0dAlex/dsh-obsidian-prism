@@ -59,6 +59,18 @@ function check(mode) {
       other.dispatchEvent(new w.Event('input', { bubbles: true }))
       tick()
     }
+    if (mode === 'rejected' || mode === 'delayed') {
+      current.value = 'latest edit'
+      current.dispatchEvent(new w.Event('input', { bubbles: true }))
+      current.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      tick()
+      if (mode === 'delayed') {
+        // Simulate acceptance after the first probe, as in #8.
+        current.value = ''
+        w.localStorage.setItem('dsh.conversation.active', JSON.stringify({ draft: { text: '' } }))
+      }
+      for (let i = 0; i < 5; ++i) tick()
+    }
     if (mode === 'foreign-submit' || mode === 'submit') {
       current.value = ''
       other.value = ''
@@ -71,7 +83,8 @@ function check(mode) {
     if (!observe) {
       const expected = rich || mode === 'ambiguous' ? '' : 'saved'
       assert.deepEqual(restored, ['', expected, mode === 'rich' ? 1 : 0])
-      assert.equal(saved, mode === 'input' ? 'new' : mode === 'submit' ? '' : 'saved')
+      const expectedDraft = { input: 'new', submit: '', delayed: '', rejected: 'latest edit' }
+      assert.equal(saved, expectedDraft[mode] ?? 'saved')
     }
   } finally {
     controller?.dispose()
@@ -80,4 +93,4 @@ function check(mode) {
 }
 
 for (const mode of ['foreign', 'hidden', 'inert', 'readonly', 'ambiguous', 'input',
-  'foreign-submit', 'submit', 'switch', 'blocked', 'rich']) check(mode)
+  'rejected', 'delayed', 'foreign-submit', 'submit', 'switch', 'blocked', 'rich']) check(mode)

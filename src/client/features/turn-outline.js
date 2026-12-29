@@ -184,7 +184,7 @@ export function createTurnOutline(store, reading) {
       || ev.ctrlKey || ev.metaKey || !ev.altKey || ev.repeat) return
     const source = ev.composedPath?.()[0] || ev.target
     if (source?.closest?.('textarea,input,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="menu"],[role="combobox"],[role="listbox"],[data-terminal],.xterm,.monaco-editor,.cm-editor') ||
-        document.querySelector('dialog[open],[role="dialog"]:not([aria-hidden="true"]),[role="menu"]:not([aria-hidden="true"]),#dsh-prism-studio-host[data-open="1"]')) return
+        document.querySelector('dialog[open],[role="dialog"]:not([hidden],[aria-hidden="true"]),[role="menu"]:not([hidden],[aria-hidden="true"]),#dsh-prism-studio-host[data-open="1"]')) return
     if (ev.shiftKey && ev.key.toLowerCase() === 'l') {
       ev.preventDefault()
       open()

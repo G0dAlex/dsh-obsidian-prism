@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
 
     const MODULE_ID = "dsh-obsidian-prism"
     const VERSION = "1.2.8"
-    const BUILD_HASH = "6b763a47f632"
+    const BUILD_HASH = "c568180f241d"
 
     let React = null
     try {
@@ -12191,6 +12191,11 @@ function createPixelMascotsController(store, hostCtx = null) {
   let rigMod = null
   let bondMod = null
   let codexUiMod = null
+  let codexDialog = null
+  const closeCodex = () => {
+    try { codexDialog?.dispose?.() } catch { /* already detached */ }
+    codexDialog = null
+  }
   let pollTimer = 0
   let domObs = null
   let destroyed = false
@@ -12395,7 +12400,9 @@ function createPixelMascotsController(store, hostCtx = null) {
     const targetHost = card || document.body
     const isFallback = !card
 
-    if (!stageEl || !stageEl.isConnected) {
+    // The rig owns canvases and listeners on this exact node. Move it together
+    // with its children when DSH replaces the composer card.
+    if (!stageEl) {
       const existing = document.getElementById(MASCOT_STAGE_ID)
       if (existing && existing.parentNode) existing.parentNode.removeChild(existing)
       stageEl = document.createElement('div')
@@ -12533,6 +12540,7 @@ function createPixelMascotsController(store, hostCtx = null) {
   window.addEventListener('dsh-prism-rim-light', onRimLightEvent)
 
   const unsub = store.subscribe((cfg) => {
+    if (!cfg?.enabled) closeCodex()
     if (!isEnabled()) {
       unmountStage()
       return
@@ -12608,16 +12616,20 @@ function createPixelMascotsController(store, hostCtx = null) {
       return { lv, done, total }
     },
     openCodex(selectedPet) {
+      if (destroyed || !store.get().enabled) return false
       ensureUpstreamModules()
       if (!codexUiMod || typeof codexUiMod.openCodex !== 'function') return false
       try {
         const lang = store.get().language === 'en' ? 'en' : 'zh-CN'
-        return Boolean(codexUiMod.openCodex({
+        closeCodex()
+        codexDialog = codexUiMod.openCodex({
           doc: document,
           win: window,
           selectedPet: selectedPet || undefined,
           getLang: () => lang,
-        }))
+          onClose: () => { codexDialog = null },
+        })
+        return Boolean(codexDialog?.ok)
       } catch {
         return false
       }
@@ -12635,6 +12647,7 @@ function createPixelMascotsController(store, hostCtx = null) {
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('dsh-prism-battery-saver-change', onBatterySaver)
       window.removeEventListener('dsh-prism-rim-light', onRimLightEvent)
+      closeCodex()
       unmountStage()
       syncAgPrismBridge(false)
       try { rigMod?.dispose?.(document) } catch { /* ignore */ }
@@ -22784,6 +22797,7 @@ function createSidePanelVtabsController(store, options = {}) {
  * on-demand MutationObserver (disconnected when disabled), and 100% lossless teardown.
  */
 
+
 const PE_OWN_ATTR = 'data-op-pe-owned'
 const PE_PRESET_KEY = 'dsh.obsidianPrism.pePreset.v1'
 const PE_CTX_KEY = 'dsh.obsidianPrism.peIncludeCtx.v1'
@@ -22817,12 +22831,14 @@ function peReadEditorText(ed) {
   if (!ed) return ''
   if (typeof ed.value === 'string') return ed.value
   if (typeof ed.__lexicalTextContent === 'string') return ed.__lexicalTextContent
-  return String(ed.textContent || '').replace(/\u00a0/g, ' ')
+  // textContent concatenates adjacent paragraphs and ignores <br>.
+  return String(ed.innerText ?? ed.textContent ?? '').replace(/\u00a0/g, ' ')
 }
 
-function peWriteEditorText(doc, win, ed, text) {
+function peWriteEditorText(doc, win, ed, text, stillCurrent = () => true) {
   if (!ed || typeof text !== 'string') return false
   try { ed.focus?.() } catch { /* ignore */ }
+  if (!stillCurrent()) return false
   // 1. Native textarea / input (use prototype value setter so React controlled inputs sync)
   if (typeof ed.value === 'string') {
     try {
@@ -22857,27 +22873,28 @@ function peWriteEditorText(doc, win, ed, text) {
     if (lex?._commands && typeof lex.dispatchCommand === 'function') {
       const cmds = {}
       for (const c of lex._commands.keys()) cmds[c?.type] = c
-      if (cmds.CONTROLLED_TEXT_INSERTION_COMMAND) {
+      if (cmds.SELECT_ALL_COMMAND && cmds.CONTROLLED_TEXT_INSERTION_COMMAND) {
         try { lex.focus?.() } catch { /* ignore */ }
-        selAll()
+        if (!stillCurrent()) return false
         let handled
         const run = () => {
-          if (cmds.SELECT_ALL_COMMAND) lex.dispatchCommand(cmds.SELECT_ALL_COMMAND, undefined)
-          if (cmds.REMOVE_TEXT_COMMAND) lex.dispatchCommand(cmds.REMOVE_TEXT_COMMAND, undefined)
-          handled = lex.dispatchCommand(cmds.CONTROLLED_TEXT_INSERTION_COMMAND, text)
+          // Replace the selection atomically. A declined insertion must not delete the draft.
+          if (lex.dispatchCommand(cmds.SELECT_ALL_COMMAND, undefined)) {
+            handled = lex.dispatchCommand(cmds.CONTROLLED_TEXT_INSERTION_COMMAND, text)
+          }
         }
         if (typeof lex.update === 'function') lex.update(run, { discrete: true })
         else run()
-        if (handled !== false && peNormCmp(peReadEditorText(ed)) === peNormCmp(text)) return true
+        if (handled) return true
       }
     }
   } catch { /* fallback */ }
   try {
-    if (typeof doc?.execCommand === 'function' && selAll()) {
-      try { doc.execCommand('selectAll', false) } catch { /* ignore */ }
+    if (typeof doc?.execCommand === 'function' && stillCurrent() && selAll() && stillCurrent()) {
       if (doc.execCommand('insertText', false, text)) return true
     }
   } catch { /* fallback */ }
+  if (ed.__lexicalEditor || ed.hasAttribute?.('data-lexical-editor') || !stillCurrent()) return false
   try {
     ed.textContent = text
     const Ev = win?.InputEvent || win?.Event || (typeof Event !== 'undefined' ? Event : null)
@@ -22888,7 +22905,7 @@ function peWriteEditorText(doc, win, ed, text) {
   }
 }
 
-function peExtractRecentContext(doc, scopeEl = null, limit = 3) {
+function peExtractRecentContext(doc, scopeEl = null, limit = 3, session = null) {
   if (!doc || limit <= 0) return { files: [], summary: '' }
   const view = scopeEl?.closest?.('[data-conversation-content]') || doc.querySelector?.('[data-conversation-content]') || doc
   if (!view || typeof view.querySelectorAll !== 'function') return { files: [], summary: '' }
@@ -22897,6 +22914,7 @@ function peExtractRecentContext(doc, scopeEl = null, limit = 3) {
   try {
     const cards = view.querySelectorAll('[data-changed-files], [data-file-path]')
     for (let i = cards.length - 1; i >= 0 && files.length < 6; i -= 1) {
+      if (session && !prismOwnsNode(cards[i], session)) continue
       const raw = `${cards[i].getAttribute?.('data-file-path') || ''} ${cards[i].textContent || ''}`
       for (const m of raw.matchAll(PE_FILE_TOKEN_RE)) {
         const f = m[0].replace(/\\/g, '/')
@@ -22913,6 +22931,7 @@ function peExtractRecentContext(doc, scopeEl = null, limit = 3) {
     const bubbles = view.querySelectorAll('[data-message-bubble]')
     const start = Math.max(0, bubbles.length - limit)
     for (let i = start; i < bubbles.length; i += 1) {
+      if (session && !prismOwnsNode(bubbles[i], session)) continue
       const txt = String(bubbles[i].textContent || '').replace(/\s+/g, ' ').trim()
       if (txt) prompts.push(txt.length > 72 ? `${txt.slice(0, 70)}…` : txt)
     }
@@ -23061,7 +23080,16 @@ function createPromptEnhancerController(store, options = {}) {
   }
 
   const getUndoKey = () => {
+    const sid = prismSessionId(options.ctx)
+    if (sid) return `session:${sid}`
     try { return String(win?.location?.pathname || 'default') } catch { return 'default' }
+  }
+
+  const writeDraft = (editor, key, previous, text) => {
+    const current = () => !destroyed && isEnabled() && editor === activeEditor &&
+      key === getUndoKey() && findPrimaryComposer()?.editor === editor
+    if (!current()) return false
+    return peWriteEditorText(doc, win, editor, text, () => current() && peReadEditorText(editor) === previous)
   }
 
   const syncDraftAndUndoUi = () => {
@@ -23163,16 +23191,19 @@ function createPromptEnhancerController(store, options = {}) {
       showToast(t('peTooLong'))
       return false
     }
-    const ctxData = includeCtx ? peExtractRecentContext(doc, anchorCard, 3) : null
+    const key = getUndoKey()
+    const ctxData = includeCtx ? peExtractRecentContext(doc, anchorCard, 3, prismSessionId(options.ctx)) : null
     const enhanced = peEnhancePromptDraft(orig, curPreset, ctxData, store?.get?.().language || 'auto')
     if (!enhanced || peNormCmp(enhanced) === peNormCmp(orig)) return false
-    if (peWriteEditorText(doc, win, activeEditor, enhanced)) {
-      const key = getUndoKey()
+    if (writeDraft(activeEditor, key, orig, enhanced)) {
+      // Chromium may render a blank line as a block containing a placeholder <br>.
+      const written = peReadEditorText(activeEditor)
+      if (peNormCmp(written).replace(/\n+/g, '\n') !== peNormCmp(enhanced).replace(/\n+/g, '\n')) return false
       if (undoMap.size >= PE_MAX_UNDO) {
         const firstKey = undoMap.keys().next().value
         if (firstKey !== undefined) undoMap.delete(firstKey)
       }
-      undoMap.set(key, { original: orig, enhanced, at: Date.now() })
+      undoMap.set(key, { original: orig, enhanced: written, at: Date.now() })
       syncDraftAndUndoUi()
       showToast(t('peReplaced'))
       return true
@@ -23193,7 +23224,7 @@ function createPromptEnhancerController(store, options = {}) {
       showToast(t('peRestoreConflict'))
       return false
     }
-    if (peWriteEditorText(doc, win, activeEditor, entry.original)) {
+    if (writeDraft(activeEditor, key, cur, entry.original)) {
       undoMap.delete(key)
       syncDraftAndUndoUi()
       showToast(t('peRestored'))
@@ -23229,14 +23260,20 @@ function createPromptEnhancerController(store, options = {}) {
   }
 
   const findPrimaryComposer = () => {
+    const session = prismSessionId(options.ctx)
     const eds = doc.querySelectorAll(PE_EDITOR_SEL)
+    let found = null
     for (let i = 0; i < eds.length; i += 1) {
       const ed = eds[i]
-      if (!ed || ed.closest?.('[hidden], [inert], [aria-hidden="true"], [role="dialog"], [data-conversation-variant="embedded"]')) continue
+      if (!ed || (session && !prismOwnsNode(ed, session)) || ed.readOnly || ed.matches?.(':disabled') ||
+          ed.closest?.('[hidden], [inert], [aria-hidden="true"], [aria-readonly="true"], [aria-disabled="true"], [role="dialog"], [data-conversation-variant="embedded"]') ||
+          ed.checkVisibility?.({ visibilityProperty: true }) === false) continue
       const card = ed.closest?.('[data-composer-card]') || ed.parentElement
-      if (card) return { card, editor: ed }
+      if (!card) continue
+      if (found) return null
+      found = { card, editor: ed }
     }
-    return null
+    return found
   }
 
   const sync = () => {
@@ -23402,9 +23439,14 @@ function createPromptEnhancerController(store, options = {}) {
   }
 
   const onKeyDown = (ev) => {
-    if (destroyed || !isEnabled() || !ev) return
+    if (destroyed || !isEnabled() || !ev || ev.defaultPrevented || ev.repeat || ev.isComposing || ev.keyCode === 229) return
     if (ev.key === 'Escape' && menuOpen) { closeMenu(); return }
     if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && String(ev.key || '').toLowerCase() === 'e') {
+      const target = ev.composedPath?.()[0] || ev.target
+      const input = target?.closest?.('textarea, input, [contenteditable="true"], [role="textbox"]')
+      const found = findPrimaryComposer()
+      if (!found || (input && input !== found.editor)) return
+      if (found.editor !== activeEditor) sync()
       ev.preventDefault()
       ev.stopPropagation()
       runEnhance()
@@ -23425,6 +23467,12 @@ function createPromptEnhancerController(store, options = {}) {
   win?.addEventListener?.('resize', onResize, { passive: true })
 
   const unsub = store?.subscribe?.(() => sync())
+  let unsubSession
+  try {
+    const ctx = options.ctx
+    const sidebar = typeof ctx?.get === 'function' ? ctx.get('sidebarRight') : ctx?.sidebarRight
+    unsubSession = sidebar?.mounted?.subscribe?.(sync)
+  } catch { /* optional desktop service */ }
   sync()
 
   return {
@@ -23439,6 +23487,7 @@ function createPromptEnhancerController(store, options = {}) {
       doc.removeEventListener?.('pointerdown', onPointerDown, true)
       win?.removeEventListener?.('resize', onResize)
       try { unsub?.() } catch { /* ignore */ }
+      try { unsubSession?.() } catch { /* ignore */ }
       observer = null
       undoMap.clear()
       unmountSuite()
@@ -28800,7 +28849,6 @@ const HOME_DASH_METRIC_KEY = 'dsh.obsidianPrism.homeTokenScope.v1'
 
 const HD_HERO_ATTR = 'data-dsh-prism-hero-active'
 const HD_SVG_NS = 'http://www.w3.org/2000/svg'
-const HD_DAY_MS = 86400000
 const HD_COMPACT_WIDTH = 520
 const HD_MODEL_ROWS = 6
 const HD_EXPAND_MS = 240
@@ -29150,6 +29198,17 @@ function hdExtractSessionBilledTokens(raw, metrics) {
   return Math.max(0, (metrics.inputTotal - metrics.cacheRead) + metrics.outputTokens)
 }
 
+function hdSumBuckets(buckets) {
+  let inputTotal = 0, outputTokens = 0, cacheRead = 0, billedTokens = 0
+  for (const b of buckets) {
+    inputTotal += b.inputTotal
+    outputTokens += b.output
+    cacheRead += b.cacheRead
+    billedTokens += b.billed
+  }
+  return { inputTotal, outputTokens, cacheRead, billedTokens }
+}
+
 function hdBuildHeatmap(dailyMap, nowMs, weeks) {
   const safeWeeks = weeks === 36 ? 36 : (weeks === 24 ? 24 : 26)
   const nowDate = new Date(nowMs)
@@ -29216,12 +29275,12 @@ function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
   const lang = options.lang === 'en' ? 'en' : 'zh-CN'
   const bookPick = typeof options.bookPick === 'number' && Number.isFinite(options.bookPick) ? options.bookPick : 0.07
 
-  const cutoff = rangeDays > 0 ? nowMs - rangeDays * HD_DAY_MS : 0
   const chartDays = rangeDays > 0 && rangeDays < 30 ? rangeDays : 30
   const chartCutoffDate = new Date(nowMs)
   chartCutoffDate.setHours(0, 0, 0, 0)
   chartCutoffDate.setDate(chartCutoffDate.getDate() - chartDays + 1)
   const chartStartKey = hdLocalDateKey(chartCutoffDate.getTime())
+  const cutoff = rangeDays > 0 ? chartCutoffDate.getTime() : 0
 
   const wsIndex = hdNormalizeWorkspaces(workspaces)
   const rangeRows = []
@@ -29248,28 +29307,18 @@ function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
         latestQuotaTs = ts
       }
 
-      if (cutoff > 0 && ts > 0 && ts < cutoff) continue
       const proj = hdResolveProject(raw, wsIndex, lang)
       const isSubagent = Boolean(raw.parentSessionId || raw.parentId || raw.origin === 'subagent')
-      if (!isSubagent && ts >= latestProjectTs && proj.id !== '__default__') {
-        latestProjectTs = ts
-        latestProjectId = proj.id
-      }
 
       const projVals = raw.projectionValues || raw.projections || null
-      const tu = projVals && typeof projVals.tokenUsage === 'object' ? projVals.tokenUsage : null
-      const uncachedIn = hdFiniteNonNeg(tu?.uncachedInputTokens) || 0
-      const cacheWrite = hdFiniteNonNeg(tu?.cacheWriteTokens) || 0
-      const totalTokens = m.inputTotal + m.outputTokens
-      const billedTokens = hdExtractSessionBilledTokens(raw, m)
-      const displayTokens = metric === 'billed' ? billedTokens : totalTokens
-      const messages = m.turns !== null
+      const sessionBilled = hdExtractSessionBilledTokens(raw, m)
+      let messages = m.turns !== null
         ? m.turns
         : (m.steps !== null ? m.steps : (hdFiniteNonNeg(raw.messageCount) || 0))
 
       // Extract per-request breakdown if contextTimeline.requests carries timestamps + usage
       const tlReqs = Array.isArray(projVals?.contextTimeline?.requests) ? projVals.contextTimeline.requests : null
-      const reqBuckets = []
+      let reqBuckets = []
       if (tlReqs && tlReqs.length > 0) {
         for (let ri = 0; ri < tlReqs.length; ri += 1) {
           const rq = tlReqs[ri]
@@ -29281,22 +29330,47 @@ function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
           const rOut = hdFiniteNonNeg(u.outputTokens ?? u.output_tokens) || 0
           const rTot = rIn + rCr + rCw + rOut
           if (rTot <= 0) continue
-          const rBil = rIn + rCw + rOut
-          const rTs = hdToMs(rq.timestamp ?? rq.createdAt ?? rq.startedAt ?? rq.time) || ts
-          const rModel = hdShortModelLabel(rq.model || m.model)
+          const rBil = hdFiniteNonNeg(u.billedTokens) ?? (rIn + rCw + rOut)
+          const rTs = hdToMs(rq.timestamp ?? rq.createdAt ?? rq.startedAt ?? rq.time)
           reqBuckets.push({
             ts: rTs,
-            dateKey: rTs > 0 ? hdLocalDateKey(rTs) : '',
-            model: rModel,
-            tokens: metric === 'billed' ? rBil : rTot,
-            input: rIn,
+            modelRaw: rq.model || m.model,
+            inputTotal: rIn + rCr + rCw,
             cacheRead: rCr,
-            cacheWrite: rCw,
             output: rOut,
+            billed: rBil,
           })
         }
       }
 
+      // A truncated timeline cannot partition the host's totals reliably. Use
+      // one session bucket for every view in that case, including CSV export.
+      const totals = hdSumBuckets(reqBuckets)
+      const consistent = !projVals?.tokenUsage || (
+        totals.inputTotal === m.inputTotal && totals.outputTokens === m.outputTokens &&
+        totals.cacheRead === m.cacheRead && totals.billedTokens === sessionBilled
+      )
+      const complete = consistent && reqBuckets.length > 0 && reqBuckets.every(b => b.ts > 0)
+      if (!complete) {
+        reqBuckets = [{
+          ts, modelRaw: m.model,
+          inputTotal: projVals?.tokenUsage ? m.inputTotal : totals.inputTotal,
+          cacheRead: projVals?.tokenUsage ? m.cacheRead : totals.cacheRead,
+          output: projVals?.tokenUsage ? m.outputTokens : totals.outputTokens,
+          billed: projVals?.tokenUsage ? sessionBilled : totals.billedTokens,
+        }]
+      }
+      if (cutoff) {
+        reqBuckets = reqBuckets.filter(b => b.ts >= cutoff && b.ts <= nowMs)
+        if (!reqBuckets.length) continue
+        if (complete && m.turns === null && messages === tlReqs.length) messages = reqBuckets.length
+      }
+      if (!isSubagent && ts >= latestProjectTs && proj.id !== '__default__') {
+        latestProjectTs = ts
+        latestProjectId = proj.id
+      }
+      const { inputTotal, outputTokens, cacheRead, billedTokens } = hdSumBuckets(reqBuckets)
+      const totalTokens = inputTotal + outputTokens
       rangeRows.push({
         id,
         ts,
@@ -29306,14 +29380,9 @@ function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
         messages,
         totalTokens,
         billedTokens,
-        displayTokens,
-        inputTotal: m.inputTotal,
-        uncachedIn,
-        cacheRead: m.cacheRead,
-        cacheWrite,
-        outputTokens: m.outputTokens,
-        modelRaw: m.model || '',
-        modelLabel: hdShortModelLabel(m.model),
+        displayTokens: metric === 'billed' ? billedTokens : totalTokens,
+        inputTotal,
+        cacheRead,
         reqBuckets,
       })
     }
@@ -29417,23 +29486,22 @@ function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
     totalInput += r.inputTotal
     totalCacheRead += r.cacheRead
 
-    if (r.reqBuckets.length > 0) {
-      const seenDays = new Set()
-      for (let ri = 0; ri < r.reqBuckets.length; ri += 1) {
-        const rb = r.reqBuckets[ri]
-        const sessInc = rb.dateKey && !seenDays.has(rb.dateKey) ? (seenDays.add(rb.dateKey), 1) : 0
-        addDayBucket(rb.dateKey, rb.tokens, sessInc, rb.model || r.modelLabel)
+    const seenDays = new Set()
+    const seenModels = new Set()
+    for (const rb of r.reqBuckets) {
+      const model = hdShortModelLabel(rb.modelRaw)
+      const tokens = metric === 'billed' ? rb.billed : rb.inputTotal + rb.output
+      if (rb.ts > 0) {
+        const day = hdLocalDateKey(rb.ts)
+        addDayBucket(day, tokens, seenDays.has(day) ? 0 : 1, model)
+        seenDays.add(day)
       }
-    } else if (r.ts > 0) {
-      addDayBucket(hdLocalDateKey(r.ts), r.displayTokens, 1, r.modelLabel)
-    }
-
-    if (r.modelLabel) {
-      let mb = modelMap.get(r.modelLabel)
+      if (!model) continue
+      let mb = modelMap.get(model)
       if (!mb) {
         mb = {
-          model: r.modelLabel,
-          rawModel: r.modelRaw,
+          model,
+          rawModel: rb.modelRaw,
           tokens: 0,
           subagentTokens: 0,
           sessions: 0,
@@ -29442,15 +29510,16 @@ function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
           output: 0,
           cacheRead: 0,
         }
-        modelMap.set(r.modelLabel, mb)
+        modelMap.set(model, mb)
       }
-      mb.tokens += r.displayTokens
-      if (r.isSubagent) mb.subagentTokens += r.displayTokens
-      mb.sessions += 1
-      mb.inputTotal += r.inputTotal
-      mb.inputBilled += Math.max(0, r.inputTotal - r.cacheRead)
-      mb.output += r.outputTokens
-      mb.cacheRead += r.cacheRead
+      mb.tokens += tokens
+      if (r.isSubagent) mb.subagentTokens += tokens
+      if (!seenModels.has(model)) mb.sessions += 1
+      seenModels.add(model)
+      mb.inputTotal += rb.inputTotal
+      mb.inputBilled += Math.max(0, rb.inputTotal - rb.cacheRead)
+      mb.output += rb.output
+      mb.cacheRead += rb.cacheRead
     }
 
     let pb = projectMap.get(r.projectId)
@@ -31235,6 +31304,7 @@ function createSessionGuardsController(store, ctx) {
   let disposed = false
   let saveTimer = null
   let pendingDraft = null
+  let restoringEditor = null
   let submitTimer = null
   let submitWatchSid = null
   let restoreTimer = null
@@ -31478,10 +31548,16 @@ function createSessionGuardsController(store, ctx) {
       const active = document.activeElement
       const userBusyElsewhere = active && active !== document.body && active !== document.documentElement && active !== editor
       if (userBusyElsewhere) return
-      sgWriteEditorText(document, editor, saved, {
-        preserveFocus: true,
-        stillCurrent: () => !disposed && readActiveSessionId() === sid && findPrismComposer(document, sid) === editor,
-      })
+      // The synthetic input is for the host. It is not another user edit to debounce.
+      restoringEditor = editor
+      try {
+        sgWriteEditorText(document, editor, saved, {
+          preserveFocus: true,
+          stillCurrent: () => !disposed && readActiveSessionId() === sid && findPrismComposer(document, sid) === editor,
+        })
+      } finally {
+        restoringEditor = null
+      }
     }, 280)
   }
 
@@ -31529,7 +31605,8 @@ function createSessionGuardsController(store, ctx) {
   const confirmSubmit = (editor, sid) => {
     if (!sid || !editor) return
     // Cancel any debounced save from pre-submit keystrokes so it cannot resurrect after send.
-    if (pendingDraft?.sid === sid) {
+    const submittedDraft = pendingDraft?.sid === sid ? pendingDraft : null
+    if (submittedDraft) {
       pendingDraft = null
       clearTimeout(saveTimer)
       saveTimer = null
@@ -31560,6 +31637,12 @@ function createSessionGuardsController(store, ctx) {
       }
       const nextIdx = stepIdx + 1
       if (nextIdx >= SG_SUBMIT_PROBE_DELAYS.length) {
+        // An attempted submit can be rejected. On hosts without a native draft,
+        // keep the last edit only if it is still in the same live composer.
+        if (submittedDraft && !native.present && sameSession && findPrismComposer(document, sid) === editor &&
+            sgReadEditorText(editor).slice(0, SG_MAX_DRAFT_CHARS) === submittedDraft.text) {
+          saveComposerDraft(storage, sid, submittedDraft.text)
+        }
         cancelSubmitWatch(sid)
         return
       }
@@ -31582,7 +31665,7 @@ function createSessionGuardsController(store, ctx) {
     if (!t) return
     const sid = readActiveSessionId()
     const editor = sid && findPrismComposer(document, sid)
-    if (editor && (t === editor || (typeof editor.contains === 'function' && editor.contains(t)))) {
+    if (editor && editor !== restoringEditor && (t === editor || (typeof editor.contains === 'function' && editor.contains(t)))) {
       scheduleDraftSave(editor, sid)
     }
   }
@@ -34704,7 +34787,7 @@ function createTurnOutline(store, reading) {
       || ev.ctrlKey || ev.metaKey || !ev.altKey || ev.repeat) return
     const source = ev.composedPath?.()[0] || ev.target
     if (source?.closest?.('textarea,input,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="menu"],[role="combobox"],[role="listbox"],[data-terminal],.xterm,.monaco-editor,.cm-editor') ||
-        document.querySelector('dialog[open],[role="dialog"]:not([aria-hidden="true"]),[role="menu"]:not([aria-hidden="true"]),#dsh-prism-studio-host[data-open="1"]')) return
+        document.querySelector('dialog[open],[role="dialog"]:not([hidden],[aria-hidden="true"]),[role="menu"]:not([hidden],[aria-hidden="true"]),#dsh-prism-studio-host[data-open="1"]')) return
     if (ev.shiftKey && ev.key.toLowerCase() === 'l') {
       ev.preventDefault()
       open()
@@ -38425,7 +38508,7 @@ function createClientPlugin(React, bundledCss, version, buildHash = (typeof BUIL
           const sideStage = createSideStageController(store)
           const codexFlow = createCodexFlowController(store)
           const sidePanelVtabs = createSidePanelVtabsController(store)
-          const promptEnhancer = createPromptEnhancerController(store)
+          const promptEnhancer = createPromptEnhancerController(store, { ctx })
           const promptHints = createPromptHintsController(store)
           const stopTelemetry = attachSessionTelemetryController(ctx, React, store)
           const sessionGuards = createSessionGuardsController(store, ctx)
