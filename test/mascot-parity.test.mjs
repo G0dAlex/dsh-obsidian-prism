@@ -5,9 +5,14 @@ import { CONFIG_SCHEMA, DEFAULT_CONFIG, normalizeConfig, validateEntry } from '.
 import { initMascotWinterDecor } from '../src/client/features/mascot-winter-decor.js'
 import { initMascotHopTransition } from '../src/client/features/mascot-hop-transition.js'
 import { initDualMascotRig } from '../src/client/features/dual-mascot-rig.js'
+import { initMascotTavernAtlas } from '../src/client/features/mascot-tavern-atlas.js'
+import { initMascotTavernWebGL } from '../src/client/features/mascot-tavern-webgl.js'
+import { initMascotTavernStage } from '../src/client/features/mascot-tavern-stage.js'
 import {
   normalizeMascotSlashCmd,
   resolveMascotWinter,
+  parseMascotRoster,
+  encodeMascotRoster,
   detectSessionModelSignals,
   findQueuedRoofAnchor,
   measureRoofReserveWidths,
@@ -418,4 +423,35 @@ test('pixel-mascots pure host-bridge detectors: slash cmds, model signals, roof 
   const nearState = shouldMascotPeekForOverlays(docNearMenu, {}, stageNode, null)
   assert.equal(nearState.peek, true)
   assert.equal(nearState.modelMenuOpen, true)
+})
+
+test('Star Tavern modules: atlas, WebGL2 stage alias, panel factory, and roster parser/encoder parity', () => {
+  const g = {}
+  const atlas = initMascotTavernAtlas(g)
+  assert.ok(atlas && atlas.version === 1 && atlas.wallW === 512 && atlas.wallH === 288)
+  assert.equal(g.__agStarTavernAtlas, atlas)
+
+  const glMod = initMascotTavernWebGL(g)
+  assert.ok(glMod && typeof glMod.createStage === 'function')
+  assert.equal(glMod.STAGE_W, 640)
+  assert.equal(glMod.STAGE_H, 360)
+  assert.equal(glMod.SLOT_WORLD_POS.length, 5)
+  assert.equal(glMod.isRealWebGL2Context(null), false)
+  assert.equal(g.__agStarTavernStageWebGL, glMod)
+  assert.equal(g.__agStarTavernStage, glMod, 'WebGL stage must also alias __agStarTavernStage for dock-mascot-stage')
+
+  const panelMod = initMascotTavernStage(g)
+  assert.ok(panelMod && typeof panelMod.openStage === 'function')
+  assert.equal(g.__agStarTavernPanel, panelMod)
+
+  // Roster parser/encoder roundtrip parity
+  assert.deepEqual(parseMascotRoster('off'), { c: 0, k: 0, d: 0, w: 0, minis: false })
+  assert.deepEqual(parseMascotRoster('crab'), { c: 1, k: 1, d: 0, w: 0, minis: false })
+  assert.deepEqual(parseMascotRoster('minis'), { c: 1, k: 1, d: 0, w: 0, minis: true })
+  assert.deepEqual(parseMascotRoster('quad'), { c: 1, k: 1, d: 1, w: 1, minis: false })
+  assert.deepEqual(parseMascotRoster('quad-minis'), { c: 1, k: 1, d: 1, w: 1, minis: true })
+  assert.deepEqual(parseMascotRoster('deepy'), { c: 0, k: 0, d: 0, w: 1, minis: false })
+  assert.equal(encodeMascotRoster({ c: 1, k: 1, d: 0, w: 0, minis: false }), 'crab')
+  assert.equal(encodeMascotRoster({ c: 1, k: 0, d: 1, w: 0, minis: true }), 'r:c1,d1+m')
+  assert.equal(encodeMascotRoster({ c: 0, k: 0, d: 0, w: 0, minis: false }), 'off')
 })

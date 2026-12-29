@@ -381,17 +381,20 @@ try {
   }
   assert.equal(isCodexUnlocked('chroma_cat'), true, 'Secret #chroma_cat must unlock naturally after tuned + forged + stacked 4x click!')
 
-  // 6. Studio Panel `companions` tab: `mountDockSummaryCard`, winter toggle, and live `ag-prism:mascot-bond-updated` refresh
+  // 6. Studio Panel `companions` tab: Swiss Status Bar, 5 Preset Cards, `mountDockSummaryCard`, Pixel Tavern, Quiet Disable Strip
   api.openStudio()
   const studioHost = d.getElementById('dsh-prism-studio-host')
   const shadow = studioHost.shadowRoot
   shadow.querySelectorAll('.nav-btn')[4].click() // Tab 5: Companions
 
+  const statusBar = shadow.querySelector('[data-testid="prism-mascot-status-bar"]')
+  const presetCards = shadow.querySelectorAll('[data-testid="prism-mascot-preset-grid"] .mascot-preset-card')
   const lineupEl = shadow.querySelector('[data-testid="prism-mascot-lineup"]')
   const statusPill = shadow.querySelector('[data-testid="prism-mascot-status-pill"]')
   const summaryEl = shadow.querySelector('[data-testid="prism-mascot-codex-summary"]')
   const petBtns = shadow.querySelectorAll('.prism-codex-pet-btn')
-  assert.ok(lineupEl && statusPill && summaryEl, 'Studio companions tab must mount lineup badge and mountDockSummaryCard')
+  assert.ok(statusBar && lineupEl && statusPill && summaryEl, 'Studio companions tab must mount Swiss status bar, lineup, and mountDockSummaryCard')
+  assert.equal(presetCards.length, 5, 'Studio companions tab must render all 5 Swiss mascot preset cards')
   assert.equal(petBtns.length, 4, 'mountDockSummaryCard must render 4 species cards inside Shadow DOM')
 
   const beforeText = statusPill.textContent
@@ -401,7 +404,29 @@ try {
   assert.notEqual(statusPill.textContent, beforeText, 'Studio status pill must auto-refresh live on ag-prism:mascot-bond-updated')
   assert.match(shadow.querySelector('[data-testid="prism-mascot-codex-summary"]').textContent, /Lv\.\d+/)
 
-  // Toggle Clawd Winter Decor in Studio (`Always On` -> `Off`)
+  // Clicking a 3x2 preset card (`crab`) updates config and Swiss status bar immediately
+  shadow.querySelector('[data-mascot-preset="crab"]').click()
+  assert.equal(api.getConfig().mascot, 'crab')
+  assert.match(shadow.querySelector('[data-testid="prism-mascot-status-bar"]').textContent, /经典双宠/)
+
+  // Open Star Tavern («像素酒馆») modal, toggle GPT Dragon spotlight slot live, then Escape closes Tavern without closing Studio!
+  shadow.querySelector('[data-testid="prism-mascot-tavern-open"]').click()
+  const tavernModal = d.querySelector('[data-ag-mascot-tavern-modal="1"]')
+  assert.ok(tavernModal, 'Clicking Open Tavern must mount Star Tavern modal')
+  assert.ok(d.getElementById('dsh-prism-tavern-css'), 'Star Tavern stylesheet must mount when Tavern is open')
+  assert.ok(tavernModal.querySelector('[data-testid="prism-star-tavern-canvas"]'), 'Star Tavern must render stage canvas')
+  const dragonSlotBtn = tavernModal.querySelector('[data-testid="prism-tavern-slot-d"]')
+  assert.ok(dragonSlotBtn, 'Star Tavern must expose all 5 clickable spotlight slot buttons')
+  dragonSlotBtn.click()
+  assert.equal(api.getConfig().mascot, 'r:c1,k1,d1', 'Toggling GPT Dragon spotlight in Star Tavern must update live roster')
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  assert.equal(d.querySelector('[data-ag-mascot-tavern-modal="1"]'), null, 'Escape must close Star Tavern modal')
+  assert.equal(d.getElementById('dsh-prism-tavern-css'), null, 'Closing Star Tavern must remove its stylesheet')
+  assert.equal(studioHost.getAttribute('data-open'), '1', 'Studio stays open behind Star Tavern modal on Escape')
+
+  // Switch back to quad-minis and toggle Clawd Winter Decor in Studio
+  shadow.querySelector('[data-mascot-preset="quad-minis"]').click()
+  assert.equal(api.getConfig().mascot, 'quad-minis')
   const winterOffBtn = [...shadow.querySelectorAll('.seg button')].find((b) => b.textContent === '关闭')
   assert.ok(winterOffBtn)
   api.updateConfig({ mascotWinter: 'off' })
@@ -421,6 +446,13 @@ try {
   assert.equal(d.querySelector('[data-ag-mascot-codex-modal="1"]'), null, 'First Escape closes Bond Codex modal')
   assert.equal(studioHost.getAttribute('data-open'), '1', 'Studio stays open behind Codex modal on first Escape')
 
+  // Quiet Disable button («停用桌宠») sets mascot to `off` cleanly, then re-enable for coexistence check
+  shadow.querySelector('[data-testid="prism-mascot-disable"]').click()
+  assert.equal(api.getConfig().mascot, 'off', 'Clicking Disable Mascot must set mascot to off')
+  assert.equal(stage(), null, 'Disabling mascot must unmount composer stage')
+  shadow.querySelector('[data-mascot-preset="quad-minis"]').click()
+  assert.ok(stage(), 'Selecting quad-minis preset re-mounts composer stage')
+
   // Verify coexistence with installed `dsh-pet` (`petApi7340`): active in default `smart` mode, yields only in `host-first`
   api.updateConfig({ conflictMode: 'host-first' })
   assert.equal(stage(), null, 'host-first conflictMode must yield composer-roof mascots when dsh-pet is installed')
@@ -428,10 +460,14 @@ try {
   assert.ok(stage(), 'smart conflictMode must display user-selected composer-roof mascots alongside installed dsh-pet')
 
   // 7. Full teardown flushes Bond snapshot to localStorage and leaves zero leaked DOM nodes, styles, or html attributes
+  shadow.querySelector('[data-testid="prism-mascot-tavern-open"]').click()
+  assert.ok(d.querySelector('[data-ag-mascot-tavern-modal="1"]'))
   fakeCtx._teardown()
   const persisted = JSON.parse(w.localStorage.getItem('ag-prism:mascot-bond-v1') || '{}')
   assert.ok(persisted?.codex?.chroma_cat?.n > 0, 'dispose() must flush unlocked Codex progress to localStorage')
   assert.equal(stage(), null)
+  assert.equal(d.querySelector('[data-ag-mascot-tavern-modal="1"]'), null)
+  assert.equal(d.getElementById('dsh-prism-tavern-css'), null)
   assert.equal(d.getElementById('ag-prism-mascot-hop-style'), null)
   assert.equal(d.getElementById('ag-prism-mascot-codex-css'), null)
   assert.equal(d.getElementById('ag-prism-habitat-light-css'), null)
@@ -439,7 +475,7 @@ try {
   assert.equal(d.documentElement.hasAttribute('data-ag-cs-has-crab'), false)
   assert.equal(d.documentElement.hasAttribute('data-ag-cs-theme'), false)
   assert.equal(d.documentElement.hasAttribute('data-ag-cs-light-preset'), false)
-  console.log('PASS mascot-parity-dom: session ownership, hop/roof physics, winter decor, all NOTIFY events, secret #chroma_cat, Studio live summary card, and zero-leak dispose')
+  console.log('PASS mascot-parity-dom: session ownership, hop/roof physics, winter decor, all NOTIFY events, secret #chroma_cat, Star Tavern, Swiss Studio UI, and zero-leak dispose')
 } finally {
   try { fakeCtx._teardown?.() } catch { /* ignore */ }
   w.close()

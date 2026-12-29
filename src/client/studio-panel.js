@@ -837,6 +837,210 @@ const SHADOW_CSS = `
   --swiss-baseline: rgba(37, 99, 235, 0.35);
   --hairline-strong: rgba(15, 23, 42, 0.22);
 }
+.mascot-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 38px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--sw-sep);
+  background: rgba(255, 255, 255, 0.032);
+}
+.backdrop[data-light="1"] .mascot-status-bar {
+  background: #FFFFFF;
+}
+.mascot-status-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+.mascot-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round !important;
+  flex: none;
+  background: #64748B;
+}
+.mascot-status-dot[data-active="1"] {
+  background: #22C55E;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.55);
+}
+.mascot-status-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mascot-status-meta {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  flex: none;
+}
+.mascot-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mascot-group-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.mascot-beta-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: rgba(245, 158, 11, 0.16);
+  color: #F59E0B;
+}
+.backdrop[data-light="1"] .mascot-beta-badge {
+  background: rgba(217, 119, 6, 0.12);
+  color: #B45309;
+}
+.mascot-reset-btn {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  corner-shape: round !important;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  transition: color 140ms ease, background-color 140ms ease, transform 180ms ease;
+}
+.mascot-reset-btn:hover {
+  color: var(--ink-primary);
+  background: var(--sw-trk);
+  transform: rotate(-24deg);
+}
+.mascot-reset-btn[hidden] {
+  display: none;
+}
+.mascot-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.mascot-preset-card {
+  appearance: none;
+  padding: 11px 8px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--sw-sep);
+  background: rgba(255, 255, 255, 0.026);
+  color: var(--ink-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  cursor: pointer;
+  font: inherit;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+.backdrop[data-light="1"] .mascot-preset-card {
+  background: #FFFFFF;
+}
+.mascot-preset-card:hover {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: var(--hairline-strong);
+}
+.backdrop[data-light="1"] .mascot-preset-card:hover {
+  background: #F8FAFC;
+}
+.mascot-preset-card[data-active="1"],
+.mascot-preset-card[aria-checked="true"] {
+  background: rgba(255, 255, 255, 0.078);
+  border-color: rgba(255, 255, 255, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.backdrop[data-light="1"] .mascot-preset-card[data-active="1"],
+.backdrop[data-light="1"] .mascot-preset-card[aria-checked="true"] {
+  background: #EEF2FF;
+  border-color: #2563EB;
+}
+.mascot-preset-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.25;
+}
+.mascot-preset-sub {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--ink-muted);
+}
+.mascot-tavern-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mascot-tavern-btn {
+  min-width: 82px;
+}
+.mascot-quiet-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 2px 4px;
+  border-top: 1px solid var(--sw-sep);
+}
+.mascot-quiet-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+.mascot-disable-btn {
+  appearance: none;
+  width: 100%;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.24);
+  background: rgba(239, 68, 68, 0.11);
+  color: #F87171;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+.backdrop[data-light="1"] .mascot-disable-btn {
+  border-color: rgba(220, 38, 38, 0.22);
+  background: rgba(220, 38, 38, 0.08);
+  color: #DC2626;
+}
+.mascot-disable-btn:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.42);
+}
+.mascot-disable-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .mascot-lineup {
   display: flex;
   flex-direction: column;
@@ -846,7 +1050,211 @@ const SHADOW_CSS = `
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.028);
 }
-.backdrop[data-light="1"] .mascot-lineup {
+.backdrop[data-light="1"] .mascot-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 38px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--sw-sep);
+  background: rgba(255, 255, 255, 0.032);
+}
+.backdrop[data-light="1"] .mascot-status-bar {
+  background: #FFFFFF;
+}
+.mascot-status-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+.mascot-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round !important;
+  flex: none;
+  background: #64748B;
+}
+.mascot-status-dot[data-active="1"] {
+  background: #22C55E;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.55);
+}
+.mascot-status-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mascot-status-meta {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  flex: none;
+}
+.mascot-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mascot-group-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.mascot-beta-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: rgba(245, 158, 11, 0.16);
+  color: #F59E0B;
+}
+.backdrop[data-light="1"] .mascot-beta-badge {
+  background: rgba(217, 119, 6, 0.12);
+  color: #B45309;
+}
+.mascot-reset-btn {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  corner-shape: round !important;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  transition: color 140ms ease, background-color 140ms ease, transform 180ms ease;
+}
+.mascot-reset-btn:hover {
+  color: var(--ink-primary);
+  background: var(--sw-trk);
+  transform: rotate(-24deg);
+}
+.mascot-reset-btn[hidden] {
+  display: none;
+}
+.mascot-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.mascot-preset-card {
+  appearance: none;
+  padding: 11px 8px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--sw-sep);
+  background: rgba(255, 255, 255, 0.026);
+  color: var(--ink-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  cursor: pointer;
+  font: inherit;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+.backdrop[data-light="1"] .mascot-preset-card {
+  background: #FFFFFF;
+}
+.mascot-preset-card:hover {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: var(--hairline-strong);
+}
+.backdrop[data-light="1"] .mascot-preset-card:hover {
+  background: #F8FAFC;
+}
+.mascot-preset-card[data-active="1"],
+.mascot-preset-card[aria-checked="true"] {
+  background: rgba(255, 255, 255, 0.078);
+  border-color: rgba(255, 255, 255, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.backdrop[data-light="1"] .mascot-preset-card[data-active="1"],
+.backdrop[data-light="1"] .mascot-preset-card[aria-checked="true"] {
+  background: #EEF2FF;
+  border-color: #2563EB;
+}
+.mascot-preset-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.25;
+}
+.mascot-preset-sub {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--ink-muted);
+}
+.mascot-tavern-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mascot-tavern-btn {
+  min-width: 82px;
+}
+.mascot-quiet-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 2px 4px;
+  border-top: 1px solid var(--sw-sep);
+}
+.mascot-quiet-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+.mascot-disable-btn {
+  appearance: none;
+  width: 100%;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.24);
+  background: rgba(239, 68, 68, 0.11);
+  color: #F87171;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+.backdrop[data-light="1"] .mascot-disable-btn {
+  border-color: rgba(220, 38, 38, 0.22);
+  background: rgba(220, 38, 38, 0.08);
+  color: #DC2626;
+}
+.mascot-disable-btn:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.42);
+}
+.mascot-disable-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.mascot-lineup {
   border-color: rgba(15, 23, 42, 0.09);
   background: #FFFFFF;
 }
@@ -1986,18 +2394,39 @@ export function createStudioPanel(store, services = {}) {
       const dshPetYielded = dshPetActive && cfg.conflictMode === 'host-first'
       const mascotActive = cfg.mascot !== 'off' && !dshPetYielded
 
-      // Active Squad Geometric Pip Badge & Species Lineup Chips (mirrors upstream dock-tab-mascot.js)
-      const activeSpeciesSlots = customSlots.slice(0, 4).filter(([k]) => curRoster[k] > 0)
-      const geoPips = activeSpeciesSlots.length === 0 && !curRoster.minis
-        ? [dockEl('span', { className: 'mascot-geo-pip', 'data-off': '1', style: 'background:#64748b' })]
-        : [
-            ...activeSpeciesSlots.map(([, , hex]) => dockEl('span', { className: 'mascot-geo-pip', style: `background:${hex}` })),
-            ...(curRoster.minis ? [0, 1, 2].map(() => dockEl('span', { className: 'mascot-geo-mini' })) : []),
-          ]
+      const buildPresetGeo = (presetId) => {
+        const pips = (
+          presetId === 'off'
+            ? [dockEl('span', { className: 'mascot-geo-pip', 'data-off': '1', style: 'background:#64748b' })]
+            : (presetId.startsWith('quad')
+                ? ['#d97757', '#947fd6', '#d7dfef', '#4e6fff']
+                : ['#d97757', '#947fd6']
+              ).map((hx) => dockEl('span', { className: 'mascot-geo-pip', style: `background:${hx}` }))
+        )
+        if (presetId.includes('minis')) {
+          pips.push(
+            dockEl('span', { className: 'mascot-geo-mini' }),
+            dockEl('span', { className: 'mascot-geo-mini' }),
+            dockEl('span', { className: 'mascot-geo-mini' }),
+          )
+        }
+        return dockEl('div', { className: 'mascot-geo', 'aria-hidden': 'true' }, pips)
+      }
+
+      const presetDefs = [
+        ['crab', t('masCrabTitle'), t('masCrabSub')],
+        ['minis', t('masMinisTitle'), t('masMinisSub')],
+        ['quad', t('masQuadTitle'), t('masQuadSub')],
+        ['quad-minis', t('masQuadMinisTitle'), t('masQuadMinisSub')],
+        ['off', t('masOffTitle'), t('masOffSub')],
+      ]
+
       const lineupChips = []
+      const activeNames = []
       for (const [k, label, hex] of customSlots) {
         const on = k === 'm' ? curRoster.minis : curRoster[k] > 0
         if (!on) continue
+        activeNames.push(label)
         lineupChips.push(dockEl('span', {
           className: 'mascot-chip',
           'data-mascot-role': k,
@@ -2009,26 +2438,79 @@ export function createStudioPanel(store, services = {}) {
         lineupChips.push(dockEl('span', {
           className: 'mascot-chip',
           'data-mascot-role': 'off',
-          text: t('optMascotOff'),
+          text: t('masOffTitle'),
         }))
       }
+
+      const normalizedMode = cfg.mascot === 'dual' ? 'crab' : (cfg.mascot || 'off')
+      const matchedPreset = presetDefs.find(([pid]) => pid === normalizedMode)
+      const stageLabel = matchedPreset ? matchedPreset[1] : (activeNames.length ? activeNames.join(' + ') : t('masOffTitle'))
+
+      // 1. Swiss Status Header (`● 桌宠舞台 · 经典双宠   Lv.X · done/18`)
       const bondPillEl = dockEl('span', {
-        className: 'mascot-bond-pill',
+        className: 'mascot-status-meta',
         'data-testid': 'prism-mascot-status-pill',
         text: `Lv.${bondInfo.lv} · ${bondInfo.done}/${bondInfo.total}`,
       })
+      const statusBar = dockEl('div', { className: 'mascot-status-bar', 'data-testid': 'prism-mascot-status-bar' }, [
+        dockEl('div', { className: 'mascot-status-left' }, [
+          dockEl('span', { className: 'mascot-status-dot', 'data-active': mascotActive ? '1' : '0', 'aria-hidden': 'true' }),
+          dockEl('span', { className: 'mascot-status-text', text: `${t('masTabStatusReady')} · ${stageLabel}` }),
+        ]),
+        bondPillEl,
+      ])
+
+      // 2. Roster Card (`桌宠阵容 Beta` + reset button + `登场角色` chips + 5-card 3x2 preset grid)
+      const rosterResetBtn = dockEl('button', {
+        type: 'button',
+        className: 'mascot-reset-btn',
+        title: t('masResetRoster'),
+        'aria-label': t('masResetRoster'),
+        'data-testid': 'prism-mascot-reset',
+        text: '↺',
+        onClick: () => {
+          mascotSvc?.closeTavern?.()
+          store.update({ mascot: 'off' })
+          setToast(t('masDisabledToast'))
+        },
+      })
+      if (normalizedMode === 'off') rosterResetBtn.hidden = true
+
       const lineupCard = dockEl('div', { className: 'mascot-lineup', 'data-testid': 'prism-mascot-lineup' }, [
         dockEl('div', { className: 'mascot-lineup-head' }, [
           dockEl('div', { className: 'mascot-lineup-left' }, [
-            dockEl('div', { className: 'mascot-geo', 'aria-hidden': 'true' }, geoPips),
             dockEl('span', { className: 'lbl', text: t('lblMascotLineup') }),
           ]),
-          bondPillEl,
         ]),
         dockEl('div', { className: 'mascot-chips' }, lineupChips),
       ])
 
-      // Mount upstream `mountDockSummaryCard` inside Shadow DOM + subscribe live to `ag-prism:mascot-bond-updated`
+      const presetGrid = dockEl('div', {
+        className: 'mascot-preset-grid',
+        role: 'radiogroup',
+        'aria-label': t('masGrpRoster'),
+        'data-testid': 'prism-mascot-preset-grid',
+      }, presetDefs.map(([pid, title, sub]) => {
+        const active = normalizedMode === pid
+        return dockEl('button', {
+          type: 'button',
+          className: 'mascot-preset-card',
+          role: 'radio',
+          'aria-checked': active ? 'true' : 'false',
+          'data-mascot-preset': pid,
+          'data-active': active ? '1' : '0',
+          onClick: () => {
+            if (pid === 'off') mascotSvc?.closeTavern?.()
+            store.update({ mascot: pid })
+          },
+        }, [
+          buildPresetGeo(pid),
+          dockEl('span', { className: 'mascot-preset-title', text: title }),
+          dockEl('span', { className: 'mascot-preset-sub', text: sub }),
+        ])
+      }))
+
+      // 3. Mount upstream `mountDockSummaryCard` inside Shadow DOM + subscribe live to `ag-prism:mascot-bond-updated`
       const codexHost = dockEl('div', { className: 'mascot-codex-host', 'data-testid': 'prism-mascot-codex-card' })
       const codexTr = (key, vars) => {
         if (key === 'masCodexBtn') return t('btnOpenCodex')
@@ -2068,7 +2550,10 @@ export function createStudioPanel(store, services = {}) {
         fallbackCodexLabel = dockEl('div', {
           className: 'lbl',
           'data-testid': 'prism-mascot-codex-summary',
-          text: `${t('lblMascotCodex')} · Lv.${bondInfo.lv} (${bondInfo.done}/${bondInfo.total})`,
+          text: t('masCodexSummary')
+            .replaceAll('{lv}', String(bondInfo.lv))
+            .replaceAll('{done}', String(bondInfo.done))
+            .replaceAll('{total}', String(bondInfo.total)),
         })
         codexHost.appendChild(dockEl('div', { className: 'row-inline' }, [
           fallbackCodexLabel,
@@ -2088,7 +2573,10 @@ export function createStudioPanel(store, services = {}) {
         bondInfo = nextBond
         bondPillEl.textContent = `Lv.${nextBond.lv} · ${nextBond.done}/${nextBond.total}`
         if (fallbackCodexLabel) {
-          fallbackCodexLabel.textContent = `${t('lblMascotCodex')} · Lv.${nextBond.lv} (${nextBond.done}/${nextBond.total})`
+          fallbackCodexLabel.textContent = t('masCodexSummary')
+            .replaceAll('{lv}', String(nextBond.lv))
+            .replaceAll('{done}', String(nextBond.done))
+            .replaceAll('{total}', String(nextBond.total))
         }
       }
       window.addEventListener('ag-prism:mascot-bond-updated', onBondUpdated)
@@ -2098,81 +2586,142 @@ export function createStudioPanel(store, services = {}) {
         stopCompanions = null
       }
 
-      sections.push(dockEl('section', { className: 'group' }, [
-        dockEl('div', { className: 'group-title', text: t('secCompanions') }),
-        renderToggle(t('lblVialEnabled'), t('descVialEnabled'), cfg.vialEnabled, (v) => store.update({ vialEnabled: v })),
-        renderToggle(t('lblCapsuleSkin'), t('descCapsuleSkin'), cfg.capsuleSkin !== false, (v) => store.update({ capsuleSkin: v })),
-        renderSegmented(t('lblVialCeiling'), t('descVialCeiling'), cfg.vialCeilingK, [
-          ['128', '128K'],
-          ['200', '200K'],
-          ['512', '512K'],
-        ], (v) => store.update({ vialCeilingK: v })),
-        dockEl('div', { className: 'desc', text: dshPetActive ? (dshPetYielded ? t('dshPetYielded') : t('dshPetDetected')) : t('dshPetHint') }),
-        lineupCard,
-        renderSegmented(t('lblMascot'), t('descMascot'), cfg.mascot, [
-          ['off', t('optMascotOff')],
-          ['crab', t('optMascotCrab')],
-          ['minis', t('optMascotMinis')],
-          ['deepy', t('optMascotDeepy')],
-          ['quad', t('optMascotQuad')],
-          ['quad-minis', t('optMascotQuadMinis')],
-        ], (v) => store.update({ mascot: v })),
-        dockEl('div', { className: 'row' }, [
-          dockEl('div', { className: 'lbl', text: t('lblMascotCustom') }),
-          dockEl('div', { className: 'desc', text: t('descMascotCustom') }),
-          dockEl('div', { className: 'seg' }, customSlots.map(([k, label, hex]) => {
-            const on = k === 'm' ? curRoster.minis : curRoster[k] > 0
-            return dockEl('button', {
-              type: 'button',
-              'aria-pressed': on ? 'true' : 'false',
-              'data-active': on ? '1' : '0',
-              'data-tavern-slot': k,
-              text: label,
-              style: on ? `box-shadow:inset 0 0 0 1px ${hex};` : '',
-              onClick: () => {
-                const next = { ...curRoster }
-                if (k === 'm') next.minis = !next.minis
-                else next[k] = next[k] > 0 ? 0 : 1
-                store.update({ mascot: encodeLocalRoster(next) })
-              },
-            })
-          })),
+      // 4. Pixel Tavern (Star Tavern HD-2D WebGL2 Stage) Card
+      const tavernOpenNow = Boolean(mascotSvc?.isTavernOpen?.())
+      const tavernBtn = dockEl('button', {
+        type: 'button',
+        className: 'btn mascot-tavern-btn',
+        'data-testid': 'prism-mascot-tavern-open',
+        'data-dock-action': 'open-star-tavern',
+        'aria-pressed': tavernOpenNow ? 'true' : 'false',
+        text: tavernOpenNow ? t('masTavernClose') : t('masTavernOpen'),
+      })
+      const syncTavernBtn = () => {
+        const on = Boolean(mascotSvc?.isTavernOpen?.())
+        tavernBtn.textContent = on ? t('masTavernClose') : t('masTavernOpen')
+        tavernBtn.setAttribute('aria-pressed', on ? 'true' : 'false')
+      }
+      tavernBtn.addEventListener('click', () => {
+        if (mascotSvc?.isTavernOpen?.()) {
+          mascotSvc.closeTavern()
+          syncTavernBtn()
+          return
+        }
+        mascotSvc?.openTavern?.({
+          onClose: () => { if (tavernBtn.isConnected) syncTavernBtn() },
+        })
+        syncTavernBtn()
+      })
+
+      // 5. Quiet Disable Footer (`随时可停...` + `停用桌宠`)
+      const disableBtn = dockEl('button', {
+        type: 'button',
+        className: 'mascot-disable-btn',
+        'data-prism-action': 'disable-mascot',
+        'data-testid': 'prism-mascot-disable',
+        text: t('masDisableBtn'),
+        onClick: () => {
+          mascotSvc?.closeTavern?.()
+          store.update({ mascot: 'off' })
+          setToast(t('masDisabledToast'))
+        },
+      })
+      if (normalizedMode === 'off') disableBtn.disabled = true
+
+      sections.push(
+        statusBar,
+        dockEl('section', { className: 'group', 'data-setting': 'lblMascot', 'data-testid': 'prism-mascot-roster-section' }, [
+          dockEl('div', { className: 'mascot-group-head' }, [
+            dockEl('div', { className: 'mascot-group-left' }, [
+              dockEl('div', { className: 'group-title', text: t('masGrpRoster') }),
+              dockEl('span', { className: 'mascot-beta-badge', text: 'Beta' }),
+            ]),
+            rosterResetBtn,
+          ]),
+          lineupCard,
+          presetGrid,
         ]),
-        renderSegmented(t('lblMascotWinter'), t('descMascotWinter'), cfg.mascotWinter || 'auto', [
-          ['auto', t('optWinterAuto')],
-          ['on', t('optWinterOn')],
-          ['off', t('optWinterOff')],
-        ], (v) => store.update({ mascotWinter: v })),
-        dockEl('div', { className: 'row' }, [
-          dockEl('div', { className: 'lbl', text: t('lblMascotHabitat') }),
-          dockEl('div', { className: 'desc', text: t('descMascotHabitat') }),
-          dockEl('div', { className: 'seg' }, habChoices.map(([id, label]) => {
-            const on = (cfg.mascotHabitat || 'auto') === id
-            return dockEl('button', {
-              type: 'button',
-              'aria-pressed': on ? 'true' : 'false',
-              'data-active': on ? '1' : '0',
-              text: label,
-              onClick: () => {
-                store.update({ mascotHabitat: id })
-                mascotSvc?.setHabitatPreview?.(id)
-              },
-            })
-          })),
+        dockEl('section', { className: 'group' }, [
+          dockEl('div', { className: 'group-title', text: t('lblMascotCodex') }),
+          codexHost,
         ]),
-        mascotActive ? dockEl('div', { className: 'row' }, [
-          dockEl('div', { className: 'lbl', text: t('lblMascotActions') }),
-          dockEl('div', { className: 'desc', text: t('descMascotActions') }),
-          dockEl('div', { className: 'seg' }, demoButtons.map(([act, label]) => (
-            dockEl('button', {
-              type: 'button',
-              text: label,
-              onClick: () => mascotSvc?.triggerDemo?.(act),
-            })
-          ))),
-        ]) : null,
-        codexHost,
-      ].filter(Boolean)))
+        dockEl('section', { className: 'group', 'data-testid': 'prism-mascot-tavern-card' }, [
+          dockEl('div', { className: 'group-title', text: t('masTavernTitle') }),
+          dockEl('div', { className: 'mascot-tavern-row' }, [
+            dockEl('div', { className: 'desc', text: t('masTavernHint') }),
+            tavernBtn,
+          ]),
+        ]),
+        dockEl('div', { className: 'mascot-quiet-strip', 'data-testid': 'prism-mascot-footer' }, [
+          dockEl('p', { className: 'mascot-quiet-note', text: t('masFooterNote') }),
+          disableBtn,
+        ]),
+        dockEl('section', { className: 'group' }, [
+          dockEl('div', { className: 'group-title', text: t('lblMascotExtra') }),
+          dockEl('div', { className: 'desc', text: dshPetActive ? (dshPetYielded ? t('dshPetYielded') : t('dshPetDetected')) : t('dshPetHint') }),
+          dockEl('div', { className: 'row' }, [
+            dockEl('div', { className: 'lbl', text: t('lblMascotCustom') }),
+            dockEl('div', { className: 'desc', text: t('descMascotCustom') }),
+            dockEl('div', { className: 'seg' }, customSlots.map(([k, label, hex]) => {
+              const on = k === 'm' ? curRoster.minis : curRoster[k] > 0
+              return dockEl('button', {
+                type: 'button',
+                'aria-pressed': on ? 'true' : 'false',
+                'data-active': on ? '1' : '0',
+                'data-tavern-slot': k,
+                text: label,
+                style: on ? `box-shadow:inset 0 0 0 1px ${hex};` : '',
+                onClick: () => {
+                  const next = { ...curRoster }
+                  if (k === 'm') next.minis = !next.minis
+                  else next[k] = next[k] > 0 ? 0 : 1
+                  store.update({ mascot: encodeLocalRoster(next) })
+                },
+              })
+            })),
+          ]),
+          renderSegmented(t('lblMascotWinter'), t('descMascotWinter'), cfg.mascotWinter || 'auto', [
+            ['auto', t('optWinterAuto')],
+            ['on', t('optWinterOn')],
+            ['off', t('optWinterOff')],
+          ], (v) => store.update({ mascotWinter: v })),
+          dockEl('div', { className: 'row' }, [
+            dockEl('div', { className: 'lbl', text: t('lblMascotHabitat') }),
+            dockEl('div', { className: 'desc', text: t('descMascotHabitat') }),
+            dockEl('div', { className: 'seg' }, habChoices.map(([id, label]) => {
+              const on = (cfg.mascotHabitat || 'auto') === id
+              return dockEl('button', {
+                type: 'button',
+                'aria-pressed': on ? 'true' : 'false',
+                'data-active': on ? '1' : '0',
+                text: label,
+                onClick: () => {
+                  store.update({ mascotHabitat: id })
+                  mascotSvc?.setHabitatPreview?.(id)
+                },
+              })
+            })),
+          ]),
+          mascotActive ? dockEl('div', { className: 'row' }, [
+            dockEl('div', { className: 'lbl', text: t('lblMascotActions') }),
+            dockEl('div', { className: 'desc', text: t('descMascotActions') }),
+            dockEl('div', { className: 'seg' }, demoButtons.map(([act, label]) => (
+              dockEl('button', {
+                type: 'button',
+                text: label,
+                onClick: () => mascotSvc?.triggerDemo?.(act),
+              })
+            ))),
+          ]) : null,
+          renderToggle(t('lblVialEnabled'), t('descVialEnabled'), cfg.vialEnabled, (v) => store.update({ vialEnabled: v })),
+          renderToggle(t('lblCapsuleSkin'), t('descCapsuleSkin'), cfg.capsuleSkin !== false, (v) => store.update({ capsuleSkin: v })),
+          renderSegmented(t('lblVialCeiling'), t('descVialCeiling'), cfg.vialCeilingK, [
+            ['128', '128K'],
+            ['200', '200K'],
+            ['512', '512K'],
+          ], (v) => store.update({ vialCeilingK: v })),
+        ].filter(Boolean)),
+      )
     } else {
       const cgList = dockEl('div', { className: 'cg-list' }, cgReport.entries.length === 0
         ? [dockEl('div', { className: 'desc', text: t('cgEmptyEnv') })]
@@ -2432,7 +2981,7 @@ export function createStudioPanel(store, services = {}) {
     if (!isOpen || ev.defaultPrevented || ev.isComposing || ev.keyCode === 229 || ev.repeat || captureCancel) return
     const target = ev.composedPath?.()[0] || ev.target
     if (ev.key === 'Escape') {
-      if (document.querySelector('[data-ag-mascot-codex-modal="1"]')) return
+      if (document.querySelector('[data-ag-mascot-codex-modal="1"], [data-ag-mascot-tavern-modal="1"]')) return
       if (backdrop.dataset.side === '1' && !shadow.contains(target)) return
       ev.preventDefault()
       ev.stopPropagation()

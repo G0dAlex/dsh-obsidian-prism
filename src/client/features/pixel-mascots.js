@@ -29,12 +29,154 @@ import { initMascotBondI18n } from './mascot-bond-i18n.js'
 import { initMascotBondCore } from './mascot-bond-core.js'
 import { initMascotCodexTheme } from './mascot-codex-theme.js'
 import { initMascotCodexUi } from './mascot-codex-ui.js'
+import { initMascotTavernAtlas } from './mascot-tavern-atlas.js'
+import { initMascotTavernWebGL } from './mascot-tavern-webgl.js'
+import { initMascotTavernStage } from './mascot-tavern-stage.js'
 
 const MASCOT_STAGE_ID = 'dsh-prism-mascot-stage'
+const TAVERN_STYLE_ID = 'dsh-prism-tavern-css'
+const TAVERN_MODAL_ATTR = 'data-ag-mascot-tavern-modal'
 const PULSE_POPOVER_ID = 'dsh-prism-pulse-popover'
 const ANCHOR_ATTR = 'data-ag-cs-crab-anchor'
 const HAS_CRAB_ATTR = 'data-ag-cs-has-crab'
 const LONG_TASK_AURA_MS = 15000
+
+const TAVERN_MODAL_CSS = `
+[${TAVERN_MODAL_ATTR}="1"] {
+  --ink-primary: #F1F5F9;
+  --ink-muted: #94A3B8;
+  --hairline-strong: rgba(148, 163, 184, 0.24);
+  --recessed: rgba(148, 163, 184, 0.08);
+  position: fixed;
+  inset: 0;
+  z-index: 2147483641;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(7, 8, 12, 0.68);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink-primary);
+}
+[${TAVERN_MODAL_ATTR}="1"][data-light="1"] {
+  --ink-primary: #0F172A;
+  --ink-muted: #64748B;
+  --hairline-strong: rgba(15, 23, 42, 0.16);
+  --recessed: rgba(15, 23, 42, 0.05);
+  background: rgba(15, 23, 42, 0.42);
+}
+.dsh-prism-tavern-dialog {
+  width: min(740px, 95vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(18, 20, 28, 0.96);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+[${TAVERN_MODAL_ATTR}="1"][data-light="1"] .dsh-prism-tavern-dialog {
+  border-color: rgba(15, 23, 42, 0.12);
+  background: rgba(248, 250, 252, 0.97);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.dsh-prism-tavern-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--hairline-strong);
+}
+.dsh-prism-tavern-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.dsh-prism-tavern-close {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--recessed);
+  color: var(--ink-primary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 1;
+}
+.dsh-prism-tavern-close:hover {
+  background: rgba(148, 163, 184, 0.18);
+}
+.dsh-prism-tavern-body {
+  padding: 14px 16px 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dsh-prism-tavern-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 11px 16px;
+  border-top: 1px solid var(--hairline-strong);
+}
+[${TAVERN_MODAL_ATTR}="1"] .prism-row-desc {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+[${TAVERN_MODAL_ATTR}="1"] .dock-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+[${TAVERN_MODAL_ATTR}="1"] .dock-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--recessed);
+  color: var(--ink-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+[${TAVERN_MODAL_ATTR}="1"] .dock-btn:hover {
+  background: rgba(148, 163, 184, 0.16);
+}
+[${TAVERN_MODAL_ATTR}="1"] .dock-btn.is-sm {
+  height: 27px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+[${TAVERN_MODAL_ATTR}="1"] .dock-btn.is-primary {
+  background: #2563EB;
+  border-color: #3B82F6;
+  color: #FFFFFF;
+}
+[${TAVERN_MODAL_ATTR}="1"] .dock-btn.is-primary:hover {
+  background: #1D4ED8;
+}
+`
 
 const MIRRORED_HTML_ATTRS = Object.freeze([
   'data-ag-cs-theme',
@@ -72,6 +214,36 @@ export function toUpstreamMascotSpec(mode) {
   if (m === 'crab' || m === 'minis' || m === 'quad' || m === 'quad-minis') return m
   if (/^r:(?:[ckdw][0-4](?:,[ckdw][0-4])*)?(?:\+m)?$/.test(m)) return m
   return 'off'
+}
+
+export function parseMascotRoster(raw) {
+  const spec = toUpstreamMascotSpec(raw)
+  if (spec === 'off') return { c: 0, k: 0, d: 0, w: 0, minis: false }
+  if (spec === 'crab') return { c: 1, k: 1, d: 0, w: 0, minis: false }
+  if (spec === 'minis') return { c: 1, k: 1, d: 0, w: 0, minis: true }
+  if (spec === 'quad') return { c: 1, k: 1, d: 1, w: 1, minis: false }
+  if (spec === 'quad-minis') return { c: 1, k: 1, d: 1, w: 1, minis: true }
+  const out = { c: 0, k: 0, d: 0, w: 0, minis: spec.endsWith('+m') }
+  const body = spec.slice(2).replace(/\+m$/, '')
+  if (body) {
+    for (const tok of body.split(',')) {
+      if ('ckdw'.includes(tok[0]) && Number(tok.slice(1)) > 0) out[tok[0]] = 1
+    }
+  }
+  return out
+}
+
+export function encodeMascotRoster(spec = {}) {
+  const c = spec.c > 0 ? 1 : 0
+  const k = spec.k > 0 ? 1 : 0
+  const d = spec.d > 0 ? 1 : 0
+  const w = spec.w > 0 ? 1 : 0
+  const m = Boolean(spec.minis)
+  if (!c && !k && !d && !w && !m) return 'off'
+  if (c && k && !d && !w) return m ? 'minis' : 'crab'
+  if (c && k && d && w) return m ? 'quad-minis' : 'quad'
+  const parts = [['c1', c], ['k1', k], ['d1', d], ['w1', w]].filter((p) => p[1]).map((p) => p[0])
+  return `r:${parts.join(',')}${m ? '+m' : ''}`
 }
 
 export function getMascotRoster(mode) {
@@ -593,6 +765,9 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
       feed() { return false },
       setHabitatPreview() { return 'auto' },
       openCodex() { return false },
+      openTavern() { return false },
+      closeTavern() {},
+      isTavernOpen: () => false,
       getBondSummary: () => ({ lv: 1, done: 0, total: 18 }),
       getDebugState: () => null,
       dispose() {},
@@ -610,9 +785,31 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
   let bondMod = null
   let codexUiMod = null
   let codexDialog = null
+  let tavernPanelMod = null
+  let tavernSession = null
   const closeCodex = () => {
     try { codexDialog?.dispose?.() } catch { /* already detached */ }
     codexDialog = null
+  }
+  const removeTavernStyle = () => {
+    try { document.getElementById(TAVERN_STYLE_ID)?.remove?.() } catch { /* ignore */ }
+  }
+  const closeTavern = () => {
+    const sess = tavernSession
+    tavernSession = null
+    if (sess) {
+      try { sess.dispose() } catch { /* ignore */ }
+    }
+    removeTavernStyle()
+  }
+  const ensureTavernModules = () => {
+    const g = typeof globalThis !== 'undefined' ? globalThis : window
+    try { initMascotTavernAtlas(g) } catch { /* optional WebP atlas */ }
+    try { initMascotTavernWebGL(g) } catch { /* optional WebGL2 stage */ }
+    if (!tavernPanelMod) {
+      try { tavernPanelMod = initMascotTavernStage(g) } catch { tavernPanelMod = null }
+    }
+    return Boolean(tavernPanelMod && typeof tavernPanelMod.openStage === 'function')
   }
   let pollTimer = 0
   let domObs = null
@@ -1546,7 +1743,10 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
   window.addEventListener('dsh-prism-rim-light', onRimLightEvent)
 
   const unsub = store.subscribe((cfg) => {
-    if (!cfg?.enabled) closeCodex()
+    if (!cfg?.enabled) {
+      closeCodex()
+      closeTavern()
+    }
     if (!isEnabled()) {
       unmountStage()
       return
@@ -1682,6 +1882,182 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
         return false
       }
     },
+    isTavernOpen() {
+      return Boolean(tavernSession)
+    },
+    closeTavern,
+    openTavern(opts = {}) {
+      if (destroyed || !store.get().enabled) return false
+      if (tavernSession) {
+        closeTavern()
+        return false
+      }
+      ensureUpstreamModules()
+      if (!ensureTavernModules()) return false
+      try {
+        const cfg0 = store.get()
+        const trFn = createTranslator(cfg0.language).t
+        const tavernTr = (key) => {
+          const map = {
+            masTavernTitle: 'masTavernTitle',
+            masTavernHint: 'masTavernHint',
+            masTavernClose: 'masTavernClose',
+            masTavernOn: 'masTavernOn',
+            masTavernOff: 'masTavernOff',
+            masTavern2dNote: 'masTavern2dNote',
+            masRoleCrab: 'masRoleClawd',
+            masRoleCat: 'masRoleCat',
+            masRoleDragon: 'masRoleDragon',
+            masRoleWhale: 'masRoleWhale',
+            masRoleMinis: 'masRoleMinis',
+            masCrab: 'masCrabTitle',
+            masQuad: 'masQuadTitle',
+            masQuadMinis: 'masQuadMinisTitle',
+            masOff: 'masOffTitle',
+          }
+          return trFn(map[key] || key)
+        }
+
+        if (!document.getElementById(TAVERN_STYLE_ID)) {
+          const st = document.createElement('style')
+          st.id = TAVERN_STYLE_ID
+          st.textContent = TAVERN_MODAL_CSS
+          ;(document.head || document.documentElement).appendChild(st)
+        }
+
+        let overlay = null
+        let stageHandle = null
+        let keyListener = null
+        let sessionDisposed = false
+
+        const cleanupSession = () => {
+          if (sessionDisposed) return
+          sessionDisposed = true
+          if (keyListener) {
+            document.removeEventListener('keydown', keyListener, true)
+            keyListener = null
+          }
+          const h = stageHandle
+          stageHandle = null
+          if (h && typeof h.dispose === 'function') {
+            try { h.dispose(false) } catch { /* ignore */ }
+          }
+          if (overlay && overlay.parentNode) {
+            try { overlay.parentNode.removeChild(overlay) } catch { /* ignore */ }
+          }
+          overlay = null
+          removeTavernStyle()
+          if (tavernSession && tavernSession.dispose === cleanupSession) {
+            tavernSession = null
+          }
+          try { opts.onClose?.() } catch { /* ignore */ }
+        }
+
+        const openModal = ({ title, content, actions, onClose, onCancel }) => {
+          const isLight = !document.body?.hasAttribute?.('data-ds-dark-theme')
+          overlay = document.createElement('div')
+          overlay.setAttribute(TAVERN_MODAL_ATTR, '1')
+          overlay.setAttribute('data-ag-owned', '1')
+          if (isLight) overlay.setAttribute('data-light', '1')
+          overlay.setAttribute('role', 'dialog')
+          overlay.setAttribute('aria-modal', 'true')
+          overlay.setAttribute('aria-label', String(title || tavernTr('masTavernTitle')))
+
+          const dialog = document.createElement('div')
+          dialog.className = 'dsh-prism-tavern-dialog'
+          const head = document.createElement('div')
+          head.className = 'dsh-prism-tavern-head'
+          const titleEl = document.createElement('div')
+          titleEl.className = 'dsh-prism-tavern-title'
+          titleEl.textContent = String(title || tavernTr('masTavernTitle'))
+          const xBtn = document.createElement('button')
+          xBtn.type = 'button'
+          xBtn.className = 'dsh-prism-tavern-close'
+          xBtn.setAttribute('aria-label', tavernTr('masTavernClose'))
+          xBtn.textContent = '×'
+          head.appendChild(titleEl)
+          head.appendChild(xBtn)
+
+          const body = document.createElement('div')
+          body.className = 'dsh-prism-tavern-body'
+          if (content) body.appendChild(content)
+
+          const foot = document.createElement('div')
+          foot.className = 'dsh-prism-tavern-foot'
+
+          const closeModal = (cancelled = false) => {
+            if (sessionDisposed) return
+            try { cancelled ? onCancel?.() : onClose?.() } catch { /* ignore */ }
+            cleanupSession()
+          }
+
+          xBtn.addEventListener('click', () => closeModal(true))
+          overlay.addEventListener('click', (ev) => {
+            if (ev.target === overlay) closeModal(true)
+          })
+
+          if (Array.isArray(actions)) {
+            for (const act of actions) {
+              const b = document.createElement('button')
+              b.type = 'button'
+              b.className = act.variant === 'primary' ? 'dock-btn is-primary' : 'dock-btn'
+              b.textContent = String(act.label || tavernTr('masTavernClose'))
+              b.addEventListener('click', () => {
+                if (typeof act.onClick === 'function') act.onClick(() => closeModal(false))
+                else closeModal(false)
+              })
+              foot.appendChild(b)
+            }
+          }
+
+          dialog.appendChild(head)
+          dialog.appendChild(body)
+          dialog.appendChild(foot)
+          overlay.appendChild(dialog)
+          document.body.appendChild(overlay)
+
+          keyListener = (ev) => {
+            if (ev.key === 'Escape') {
+              ev.preventDefault()
+              ev.stopPropagation()
+              closeModal(true)
+            }
+          }
+          document.addEventListener('keydown', keyListener, true)
+          return { close: () => closeModal(false) }
+        }
+
+        const tavernCtx = {
+          win: window,
+          doc: document,
+          state: {
+            get config() { return store.get() },
+            get theme() { return document.body?.hasAttribute?.('data-ds-dark-theme') ? 'dark' : 'light' },
+          },
+          openModal,
+        }
+
+        tavernSession = { dispose: cleanupSession }
+        stageHandle = tavernPanelMod.openStage(tavernCtx, {
+          tr: tavernTr,
+          parseRosterSpec: parseMascotRoster,
+          encodeRosterSpec: encodeMascotRoster,
+          applyMascotConfig: (_c, encoded) => {
+            if (!destroyed) store.update({ mascot: encoded })
+          },
+          onRosterUpdated: (encoded) => {
+            try { opts.onRosterUpdated?.(encoded) } catch { /* ignore */ }
+          },
+          onDispose: () => {
+            if (!sessionDisposed) cleanupSession()
+          },
+        })
+        return Boolean(stageHandle && overlay && overlay.isConnected)
+      } catch {
+        closeTavern()
+        return false
+      }
+    },
     getDebugState() {
       return rigApi?.getDebugState?.() || null
     },
@@ -1705,6 +2081,7 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('dsh-prism-battery-saver-change', onBatterySaver)
       window.removeEventListener('dsh-prism-rim-light', onRimLightEvent)
+      closeTavern()
       closeCodex()
       unmountStage()
       syncAgPrismBridge(false)
