@@ -5,6 +5,7 @@
  */
 import { clearHtmlAttributes, createPrismStore, isForceDisabledByUrl, syncHtmlAttributes } from './state.js'
 import { createStudioPanel } from './studio-panel.js'
+import { isPrismShortcut } from '../shared/config-schema.js'
 import { effectivePrismKey } from './dock-tools.js'
 import { attachSettingsRows } from './settings-rows.js'
 import { createMatrixRippleController } from './features/matrix-ripple.js'
@@ -46,7 +47,7 @@ import { createHostHotReloadBridge, attachPageReloadLifecycle } from './hot-relo
 const STYLE_ELEMENT_ID = 'dsh-obsidian-prism-styles'
 
 function matchCombo(ev, combo) {
-  if (!combo || typeof combo !== 'string') return false
+  if (!isPrismShortcut(combo)) return false
   const parts = combo.toLowerCase().split('+').map((s) => s.trim()).filter(Boolean)
   const key = parts[parts.length - 1]
   const needCtrl = parts.includes('ctrl')
@@ -149,7 +150,7 @@ export function createClientPlugin(React, bundledCss, version, buildHash = (type
           let removePageReloadLifecycle = null
 
           const onGlobalKey = (ev) => {
-            if (ev.defaultPrevented || ev.repeat || ev.isComposing || ev.keyCode === 229) return
+            if (ev.defaultPrevented || ev.repeat || ev.isComposing || ev.keyCode === 229 || ev.getModifierState?.('AltGraph')) return
             const cfg = store.get()
             const effectiveToggle = effectivePrismKey('toggleShortcut', cfg.toggleShortcut)
             if (matchCombo(ev, cfg.panelShortcut)) {

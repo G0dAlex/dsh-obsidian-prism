@@ -183,6 +183,7 @@ for (const mode of ['same', 'permuted', 'spacing', 'distinct']) {
   exercise('import: ' + mode, ({ w, root, tab, config }) => {
     tab(6)
     const toggleShortcut = { same: 'ctrl+alt+k', permuted: 'ALT+CTRL+K', spacing: 'alt + ctrl + k', distinct: 'ctrl+alt+u' }[mode]
+    w.confirm = message => message.includes('panelShortcut') && message.includes('toggleShortcut')
     w.prompt = () => JSON.stringify({ panelShortcut: 'ctrl+alt+k', toggleShortcut })
     ;[...root.querySelectorAll('button')].find(button => button.textContent === 'Import JSON').click()
     return [config().panelShortcut, config().toggleShortcut]

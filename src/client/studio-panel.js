@@ -14,7 +14,7 @@ import { createTranslator } from '../shared/i18n.js'
 import { duplicateWallpaperIds, formatWallpaperCleanupNotice, formatWallpaperSaveNotice } from './features/wallpaper.js'
 import { dockPlacement, effectivePrismKey, prismBindingProblem, prismSettingIndex, prismSettingsSearch } from './dock-tools.js'
 import { bindPrismSearchKeys } from './features/search-keys.js'
-import { THEME_GALLERY_PRESETS, BOREALIS_STUDIO_PRESETS, activeThemePreset, activeBorealisPreset } from './features/theme-gallery.js'
+import { THEME_GALLERY_PRESETS, BOREALIS_STUDIO_PRESETS, activeThemePreset, activeBorealisPreset, prismPaletteState } from './features/theme-gallery.js'
 
 const PANEL_HOST_ID = 'dsh-prism-studio-host'
 const DOCK_SVG_NS = 'http://www.w3.org/2000/svg'
@@ -382,6 +382,7 @@ const SHADOW_CSS = `
 }
 
 /* Live Optical Specimen Card */
+.acc-pill:disabled, .seg button:disabled { cursor: not-allowed; opacity: 0.65; }
 .specimen {
   border-radius: 13px;
   border: 1px solid var(--st-line-2);
@@ -1485,11 +1486,12 @@ export function createStudioPanel(store, services = {}) {
   let undoKey = null
   let returnFocus = null
   let cssDraft = null
+  let keepCssDraft = false
   let stopPlacement = null
   let stopCompanions = null
   let currentTab = activeTab
   let selectedWallpaperIds = new Set()
-  const index = prismSettingIndex(DOCK_TABS)
+  const index = prismSettingIndex(DOCK_TABS, services)
 
   const setToast = (msg) => {
     statusText = msg
@@ -1542,8 +1544,10 @@ export function createStudioPanel(store, services = {}) {
             const el = shadow.querySelector('[data-setting="' + item.key + '"]')
             if (!el) return
             el.classList.add('search-mark')
-            el.tabIndex = -1
-            el.focus({ preventScroll: true })
+            const focusable = 'button:not(:disabled), input:not([type="file"]), textarea, select'
+            const target = el.matches(focusable) ? el : el.querySelector('[aria-pressed="true"]:not(:disabled)') || el.querySelector(focusable)
+            if (!target) el.tabIndex = -1
+            ;(target || el).focus({ preventScroll: true })
             el.scrollIntoView?.({ block: 'center' })
           },
         }, [dockEl('span', { text: t(item.key) }), dockEl('small', { text: t(item.labelKey) })])
@@ -1761,11 +1765,12 @@ export function createStudioPanel(store, services = {}) {
     document.body.appendChild(host)
   }
 
-  const renderSegmented = (label, desc, currentVal, options, onSelect) => {
+  const renderSegmented = (label, desc, currentVal, options, onSelect, locked = false) => {
     const group = dockEl('div', { className: 'seg', role: 'group', 'aria-label': label },
       options.map(([val, text]) => dockEl('button', {
         type: 'button',
         text,
+        disabled: locked ? '' : null,
         'aria-pressed': currentVal === val ? 'true' : 'false',
         onClick: () => onSelect(val),
       }))
@@ -1836,34 +1841,25 @@ export function createStudioPanel(store, services = {}) {
   }
 
   const buildSpecimenCard = (cfg, isLight, t) => {
-    const accentMap = {
-      follow: cfg.palette === 'warm' ? '#D97757' : (isLight ? '#2563EB' : '#669DF6'),
-      cobalt: isLight ? '#2563EB' : '#4B8BF5',
-      iris: isLight ? '#7C3AED' : '#9D7CFA',
-      amber: isLight ? '#D97706' : '#E3A441',
-      mono: isLight ? '#334155' : '#CBD5E1',
-    }
-    const accent = accentMap[cfg.accentTone] || accentMap.follow
-    const bg = isLight
-      ? (cfg.palette === 'warm' || cfg.lightPreset === 'alabaster' ? '#F6F3EC' : '#F4F7FC')
-      : (cfg.palette === 'warm' ? '#171614' : '#0E0F14')
-    const bubBg = isLight
-      ? (cfg.bubbleStyle === 'aura' ? `linear-gradient(135deg, ${accent}20, #FFFFFF)` : '#FFFFFF')
-      : (cfg.bubbleStyle === 'aura' ? `linear-gradient(135deg, ${accent}24, #14161D)` : '#171921')
-    const radius = cfg.cornerStyle === 'sharp' ? '6px' : cfg.cornerStyle === 'soft' ? '15px' : '10px'
-    const ink = isLight ? '#0F172A' : '#F1F5F9'
-
+    // CSS custom properties inherit across the shadow root, including host
+    // and wallpaper overrides. Fallbacks keep the preview legible when off.
+    const bg = 'var(--op-surface-0, ' + (isLight ? '#F4F7FB' : '#0B0B0E') + ')'
+    const bubble = 'var(--op-bubble, var(--st-elevated-bg))'
+    const bubBg = cfg.bubbleStyle === 'classic' ? bubble : 'var(--op-bub-' + cfg.bubbleStyle + '-fill, ' + bubble + ')'
+    const label = { classic: 'optBubbleClassic', prism: 'optBubblePrism', aura: 'optBubbleAura' }
+    const theme = prismPaletteState(cfg)
     const card = dockEl('div', {
       className: 'specimen',
-      style: `background:${bg};color:${ink};--sp-acc:${accent};border-radius:${radius}`,
+      style: 'background-color:' + bg + ';color:var(--op-ink-1, var(--st-ink-1));--sp-acc:var(--op-accent, var(--st-accent));border-radius:var(--op-r-md, 12px)',
     }, [
       dockEl('div', { className: 'specimen-hd' }, [
         dockEl('span', { text: t('dockSpecimenTitle') }),
-        dockEl('span', { text: `${cfg.palette.toUpperCase()} · ${cfg.bubbleStyle.toUpperCase()}` }),
+        dockEl('span', { text: t(theme.name) + ' · ' + t(label[cfg.bubbleStyle]) }),
       ]),
       dockEl('div', {
         className: 'specimen-bub',
-        style: `background:${bubBg};border-radius:${radius};border-color:${cfg.bubbleStyle === 'prism' ? `${accent}55` : 'rgba(148,163,184,0.22)'}`,
+        style: 'background:' + bubBg + ';border-radius:var(--op-r-md, 12px);border-color:' +
+          (cfg.bubbleStyle === 'prism' ? 'var(--op-accent-soft-2, var(--st-accent-line))' : 'var(--st-line-2)'),
         text: t('dockSpecimenUser'),
       }),
       dockEl('div', { className: 'specimen-reply', text: t('dockSpecimenReply') }),
@@ -1969,6 +1965,8 @@ export function createStudioPanel(store, services = {}) {
 
     if (activeTab === 'appearance') {
       const cyreneActive = Boolean(document.documentElement && document.documentElement.getAttribute('data-cyrene') === 'on')
+      const palette = prismPaletteState(cfg)
+      const managedAccent = document.documentElement.getAttribute('data-dsh-prism-ext-theme-yield') === '1'
       sections.push(buildSpecimenCard(cfg, isLight, t))
 
       const palCards = dockEl('div', { className: 'palette-grid', role: 'group', 'aria-label': t('lblPalette') }, [
@@ -1991,7 +1989,8 @@ export function createStudioPanel(store, services = {}) {
         ACCENT_SWATCHES.map((sw) => dockEl('button', {
           type: 'button',
           className: 'acc-pill',
-          'aria-pressed': cfg.accentTone === sw.id ? 'true' : 'false',
+          disabled: managedAccent ? '' : null,
+          'aria-pressed': !managedAccent && cfg.accentTone === sw.id ? 'true' : 'false',
           onClick: () => store.update({ accentTone: sw.id }),
         }, [
           dockEl('span', { className: 'acc-dot', style: `background:${sw.color}` }),
@@ -2004,14 +2003,16 @@ export function createStudioPanel(store, services = {}) {
         cyreneActive ? dockEl('div', { className: 'desc', text: t('cyreneCoexistNotice') }) : null,
         dockEl('div', { className: 'row' }, [
           dockEl('div', { className: 'lbl', text: t('lblPalette') }),
+          dockEl('div', { className: 'desc', text: t('currentPalette').replace('{name}', t(palette.name)) }),
           palCards,
         ]),
-        renderSegmented(t('lblLightPreset'), t('descLightPreset'), cfg.lightPreset, [
+        renderSegmented(t('lblLightPreset'), t('descLightPreset'), palette.light, [
           ['crystal', t('optLightCrystal')],
           ['alabaster', t('optLightAlabaster')],
-        ], (v) => store.update({ lightPreset: v })),
+        ], (v) => store.update({ lightPreset: v }), palette.locked),
         dockEl('div', { className: 'row' }, [
           dockEl('div', { className: 'lbl', text: t('lblAccentTone') }),
+          managedAccent ? dockEl('div', { className: 'desc', text: t('managedAccent') }) : null,
           accentRow,
         ]),
       ]))
@@ -2941,6 +2942,13 @@ export function createStudioPanel(store, services = {}) {
         spellcheck: 'false',
         placeholder: t('phCustomCss'),
       })
+      const saveCss = (clear) => {
+        const message = (clear ? uxSvc?.clearCustomCss?.() : uxSvc?.setCustomCss?.(customCssInput.value)) || 'msgStorageError'
+        keepCssDraft = message === 'msgStorageError' || message === 'msgCustomCssTooLong'
+        cssDraft = keepCssDraft ? customCssInput.value : null
+        if (message === 'msgCustomCssCleared') customCssInput.value = ''
+        setToast(t(message))
+      }
       customCssInput.value = cssDraft ?? uxSvc?.getCustomCss?.() ?? ''
       customCssInput.addEventListener('input', () => { cssDraft = customCssInput.value })
 
@@ -2959,26 +2967,13 @@ export function createStudioPanel(store, services = {}) {
               type: 'button',
               className: 'btn',
               text: t('btnApplyCustomCss'),
-              onClick: () => {
-                if (uxSvc && typeof uxSvc.setCustomCss === 'function') {
-                  uxSvc.setCustomCss(customCssInput.value)
-                  cssDraft = null
-                  setToast(t('msgCustomCssSaved'))
-                }
-              },
+              onClick: () => saveCss(false),
             }),
             dockEl('button', {
               type: 'button',
               className: 'btn',
               text: t('btnClearCustomCss'),
-              onClick: () => {
-                customCssInput.value = ''
-                cssDraft = null
-                if (uxSvc && typeof uxSvc.clearCustomCss === 'function') {
-                  uxSvc.clearCustomCss()
-                  setToast(t('msgCustomCssCleared'))
-                }
-              },
+              onClick: () => saveCss(true),
             }),
           ]),
         ]),
@@ -3010,7 +3005,8 @@ export function createStudioPanel(store, services = {}) {
               const raw = window.prompt(t('btnImport'), '')
               if (raw === null) return
               try {
-                const next = importConfigJson(raw)
+                const current = store.get()
+                const next = importConfigJson(raw, current)
                 if (
                   prismBindingProblem('panelShortcut', next.panelShortcut, next)
                   || prismBindingProblem('toggleShortcut', next.toggleShortcut, next)
@@ -3018,8 +3014,12 @@ export function createStudioPanel(store, services = {}) {
                   setToast(t('shortcutConflict'))
                   return
                 }
+                const changes = Object.keys(next).filter(key => current[key] !== next[key])
+                if (!changes.length) return setToast(t('msgImportUnchanged'))
+                const preview = changes.map(key => key + '   ' + current[key] + ' → ' + next[key])
+                if (!window.confirm(t('msgImportConfirm') + '\n\n' + preview.join('\n'))) return
+                if (!store.replace(next, { requirePersistence: true })) return setToast(t('msgStorageError'))
                 undoKey = null
-                store.replace(next)
                 setToast(t('msgImportOk'))
               } catch {
                 setToast(t('msgImportErr'))
@@ -3041,13 +3041,14 @@ export function createStudioPanel(store, services = {}) {
 
       sections.push(dockEl('section', { className: 'group' }, [
         dockEl('div', { className: 'group-title', text: t('secAbout') }),
-        dockEl('div', { className: 'notice', text: t('phaseNotice') }),
+        dockEl('div', { className: 'notice', text: t('phaseNotice').replace('{version}', services.version ? 'v' + services.version : '') }),
         dockEl('div', { className: 'notice', text: t('aboutText') }),
         hotReloadSvc && typeof hotReloadSvc.reloadHost === 'function'
           ? dockEl('div', { className: 'actions' }, [
             dockEl('button', {
               type: 'button',
               className: 'btn',
+              'data-setting': 'btnHotReloadHost',
               text: t('btnHotReloadHost'),
               onClick: async (event) => {
                 const button = event?.currentTarget
@@ -3138,7 +3139,7 @@ export function createStudioPanel(store, services = {}) {
     const restore = isOpen && document.activeElement === host
     isOpen = false
     syncThemeWatcher()
-    cssDraft = null
+    if (!keepCssDraft) cssDraft = null
     statusText = ''
     render()
     if (restore && returnFocus?.isConnected) returnFocus.focus?.({ preventScroll: true })

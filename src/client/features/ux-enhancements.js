@@ -48,8 +48,8 @@ export function loadCustomCssText(storage) {
 
 export function saveCustomCssText(storage, text) {
   try {
-    if (!storage || typeof storage.setItem !== 'function') return ''
-    const clean = typeof text === 'string' ? text.slice(0, UX_MAX_CUSTOM_CSS) : ''
+    if (!storage || typeof storage.setItem !== 'function' || typeof text !== 'string' || text.length > UX_MAX_CUSTOM_CSS) return null
+    const clean = text
     if (!clean.trim()) {
       if (typeof storage.removeItem === 'function') storage.removeItem(UX_CUSTOM_CSS_KEY)
       else storage.setItem(UX_CUSTOM_CSS_KEY, '')
@@ -58,7 +58,7 @@ export function saveCustomCssText(storage, text) {
     storage.setItem(UX_CUSTOM_CSS_KEY, clean)
     return clean
   } catch {
-    return ''
+    return null
   }
 }
 
@@ -113,8 +113,8 @@ export function createUxEnhancementsController(store) {
   if (typeof document === 'undefined' || typeof window === 'undefined') {
     return {
       getCustomCss: () => '',
-      setCustomCss: () => '',
-      clearCustomCss: () => {},
+      setCustomCss: () => 'msgStorageError',
+      clearCustomCss: () => 'msgStorageError',
       isBatterySaving: () => false,
       dispose() {},
     }
@@ -146,15 +146,16 @@ export function createUxEnhancementsController(store) {
   }
 
   const setCustomCss = (nextText) => {
-    customCss = saveCustomCssText(storage, nextText)
+    if (nextText?.length > UX_MAX_CUSTOM_CSS) return 'msgCustomCssTooLong'
+    const saved = saveCustomCssText(storage, nextText)
+    if (saved === null) return 'msgStorageError'
+    customCss = saved
     syncCustomCss()
-    return customCss
+    if (!saved) return 'msgCustomCssCleared'
+    return store.get().enabled ? 'msgCustomCssSaved' : 'msgCustomCssPending'
   }
 
-  const clearCustomCss = () => {
-    customCss = saveCustomCssText(storage, '')
-    syncCustomCss()
-  }
+  const clearCustomCss = () => setCustomCss('')
 
   // =========================================================================
   // 2. Windows Middle-Click Hold / Cruise Autoscroll

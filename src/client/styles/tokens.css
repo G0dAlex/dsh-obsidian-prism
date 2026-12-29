@@ -462,7 +462,9 @@ html[data-dsh-prism="on"][data-dsh-prism-borealis="deep_night"]:not([data-dsh-pr
 /* --------------------------------------------------------------------------
  * Five Industrial Accent Overrides (Dark & Light)
  * -------------------------------------------------------------------------- */
-html[data-dsh-prism="on"][data-dsh-prism-accent="cobalt"] body[data-ds-dark-theme] {
+/* Match the palette + Borealis selector weight so explicit choices win by
+ * source order. In host-first mode leave all colors to the external theme. */
+html[data-dsh-prism="on"][data-dsh-prism-palette]:not([data-dsh-prism-ext-theme-yield="1"])[data-dsh-prism-accent="cobalt"] body[data-ds-dark-theme] {
   --op-accent: #669DF6;
   --op-accent-deep: #8AB4F8;
   --op-accent-soft: rgba(102, 157, 246, 0.14);
@@ -472,7 +474,7 @@ html[data-dsh-prism="on"][data-dsh-prism-accent="cobalt"] body[data-ds-dark-them
   --op-aura-b: rgba(56, 189, 248, 0.18);
   --op-aura-c: rgba(96, 165, 250, 0.16);
 }
-html[data-dsh-prism="on"][data-dsh-prism-accent="cobalt"] body:not([data-ds-dark-theme]) {
+html[data-dsh-prism="on"][data-dsh-prism-palette]:not([data-dsh-prism-ext-theme-yield="1"])[data-dsh-prism-accent="cobalt"] body:not([data-ds-dark-theme]) {
   --op-accent: #2563EB;
   --op-accent-deep: #1D4ED8;
   --op-accent-soft: rgba(37, 99, 235, 0.10);
@@ -480,7 +482,7 @@ html[data-dsh-prism="on"][data-dsh-prism-accent="cobalt"] body:not([data-ds-dark
   --op-on-accent: #FFFFFF;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-accent="iris"] body[data-ds-dark-theme] {
+html[data-dsh-prism="on"][data-dsh-prism-palette]:not([data-dsh-prism-ext-theme-yield="1"])[data-dsh-prism-accent="iris"] body[data-ds-dark-theme] {
   --op-accent: #A58AF8;
   --op-accent-deep: #BBA6FF;
   --op-accent-soft: rgba(165, 138, 248, 0.15);
@@ -490,7 +492,7 @@ html[data-dsh-prism="on"][data-dsh-prism-accent="iris"] body[data-ds-dark-theme]
   --op-aura-b: rgba(192, 132, 252, 0.18);
   --op-aura-c: rgba(167, 139, 250, 0.16);
 }
-html[data-dsh-prism="on"][data-dsh-prism-accent="iris"] body:not([data-ds-dark-theme]) {
+html[data-dsh-prism="on"][data-dsh-prism-palette]:not([data-dsh-prism-ext-theme-yield="1"])[data-dsh-prism-accent="iris"] body:not([data-ds-dark-theme]) {
   --op-accent: #7C3AED;
   --op-accent-deep: #6D28D9;
   --op-accent-soft: rgba(124, 58, 237, 0.10);
@@ -498,7 +500,7 @@ html[data-dsh-prism="on"][data-dsh-prism-accent="iris"] body:not([data-ds-dark-t
   --op-on-accent: #FFFFFF;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-accent="amber"] body[data-ds-dark-theme] {
+html[data-dsh-prism="on"][data-dsh-prism-palette]:not([data-dsh-prism-ext-theme-yield="1"])[data-dsh-prism-accent="amber"] body[data-ds-dark-theme] {
   --op-accent: #F2B84B;
   --op-accent-deep: #F6CB75;
   --op-accent-soft: rgba(242, 184, 75, 0.15);
@@ -508,7 +510,7 @@ html[data-dsh-prism="on"][data-dsh-prism-accent="amber"] body[data-ds-dark-theme
   --op-aura-b: rgba(234, 88, 12, 0.16);
   --op-aura-c: rgba(251, 191, 36, 0.15);
 }
-html[data-dsh-prism="on"][data-dsh-prism-accent="amber"] body:not([data-ds-dark-theme]) {
+html[data-dsh-prism="on"][data-dsh-prism-palette]:not([data-dsh-prism-ext-theme-yield="1"])[data-dsh-prism-accent="amber"] body:not([data-ds-dark-theme]) {
   --op-accent: #D97706;
   --op-accent-deep: #B45309;
   --op-accent-soft: rgba(217, 119, 6, 0.11);
@@ -516,7 +518,7 @@ html[data-dsh-prism="on"][data-dsh-prism-accent="amber"] body:not([data-ds-dark-
   --op-on-accent: #FFFFFF;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-accent="mono"] body[data-ds-dark-theme] {
+html[data-dsh-prism="on"][data-dsh-prism-palette]:not([data-dsh-prism-ext-theme-yield="1"])[data-dsh-prism-accent="mono"] body[data-ds-dark-theme] {
   --op-accent: #D4D7E0;
   --op-accent-deep: #E2E5EE;
   --op-accent-soft: rgba(212, 215, 224, 0.12);
@@ -527,7 +529,7 @@ html[data-dsh-prism="on"][data-dsh-prism-accent="mono"] body[data-ds-dark-theme]
   --op-aura-b: rgba(148, 163, 184, 0.10);
   --op-aura-c: rgba(203, 213, 225, 0.10);
 }
-html[data-dsh-prism="on"][data-dsh-prism-accent="mono"] body:not([data-ds-dark-theme]) {
+html[data-dsh-prism="on"][data-dsh-prism-palette]:not([data-dsh-prism-ext-theme-yield="1"])[data-dsh-prism-accent="mono"] body:not([data-ds-dark-theme]) {
   --op-accent: #334155;
   --op-accent-deep: #1E293B;
   --op-accent-soft: rgba(51, 65, 85, 0.10);

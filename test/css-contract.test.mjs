@@ -51,7 +51,7 @@ test('Obsidian dark separates the sidebar from the chat canvas without shifting 
   assert.ok(divider)
   assert.match(sidebarAnchor, /position:\s*relative/)
   assert.doesNotMatch(sidebarAnchor, /box-shadow:\s*inset\s+-1px/)
-  for (const marker of ['[data-windows-titlebar]', '[data-dsh-prism-palette="obsidian"]', '[data-dsh-prism-borealis="off"]', 'body[data-ds-dark-theme]', ':not([data-sidebar-drawer])']) {
+  for (const marker of ['[data-windows-titlebar]', '[data-dsh-prism-palette]', ':not([data-dsh-prism-palette="host"]', '[data-dsh-prism-ext-theme-yield="1"]', '[data-dsh-prism-wallpaper="on"]', '[data-dsh-prism-ext-wallpaper="1"]', 'body[data-ds-dark-theme]', ':not([data-sidebar-drawer])']) {
     assert.ok(divider.includes(marker), marker)
   }
   assert.match(divider, /position:\s*absolute/)
@@ -59,7 +59,10 @@ test('Obsidian dark separates the sidebar from the chat canvas without shifting 
   assert.match(divider, /background:\s*var\(--op-line-2\)/)
   assert.match(divider, /pointer-events:\s*none/)
   assert.match(divider, /z-index:\s*3/)
-  assert.match(surfacesCss, /\[data-sidebar-list-area\] \[data-row-key\]\[aria-selected="true"\]\s*\{\s*background-color:/)
+  const selection = surfacesCss.split('}').find(rule => rule.includes('[data-row-key]:is(') && rule.includes('background-color:'))
+  for (const marker of ['[aria-selected="true"]', '[data-active="true"]', '[aria-current="page"]', '[class*="_selected_"]']) {
+    assert.ok(selection?.includes(marker), marker)
+  }
 })
 
 test('CSS includes all 5 accent overrides and 3 corner scales', () => {

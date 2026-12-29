@@ -1,3 +1,4 @@
+import { isPrismShortcut } from '../shared/config-schema.js'
 import { createTranslator } from '../shared/i18n.js'
 
 // Metadata only: never mount dormant tabs (some of them access the wallpaper library).
@@ -6,10 +7,17 @@ const DOCK_INDEX = {
   wallpaper: 'secWallpaper lblWallpaperEnabled lblWallpaperAdaptiveTint lblWallpaperDirectorMood lblWallpaperBuiltin lblWallpaperFit lblWallpaperHomePlaque lblWallpaperMica lblWallpaperParallax lblWallpaperFilmGrain lblWallpaperOpacity lblWallpaperCohesion lblWallpaperBlur lblWallpaperScrim lblWallpaperConvOverlay',
   motion: 'lblMotionLevel lblAnimatedIcons lblStreamFade lblConvAura lblRippleMode lblAmbientIntensity lblPrismRim lblSmoothCaret lblSpringMotion lblBatterySaver',
   workbench: 'lblUnifiedModelPicker lblHomeDashboardMode lblOverviewCardMode lblOverviewLayoutPush lblOverlayScrollbar lblAgHeader lblNavRail lblConvReorder lblContextTools lblInlineDiff lblOmniPreview lblChatFileChips lblSideStage lblCodexFlow lblSidePanelVtabs lblPromptEnhancer lblPromptHints turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus lblSingleTildeGuard',
-  companions: 'lblVialEnabled lblCapsuleSkin lblVialCeiling lblMascot',
-  system: 'dockPlace lblConflictMode lblCustomCss shortcutPanelLabel shortcutToggleLabel secConfig secAbout',
+  companions: 'lblVialEnabled lblCapsuleSkin lblVialCeiling lblMascot lblMascotWinter lblMascotHabitat lblMascotCodex masTavernTitle',
+  system: 'dockPlace lblConflictMode lblCustomCss shortcutPanelLabel shortcutToggleLabel secConfig secAbout lblEnabled btnHotReloadHost',
 }
 const DOCK_TERMS = {
+  lblEnabled: '总开关 主题开关 master switch enable disable',
+  lblWallpaperBlur: '壁纸模糊 壁纸 模糊 wallpaper blur',
+  lblMascotWinter: '冬季 冬装 圣诞 winter decor',
+  lblMascotHabitat: '栖息地 桌宠 habitat',
+  lblMascotCodex: '图鉴 羁绊 codex bond',
+  masTavernTitle: '酒馆 tavern',
+  btnHotReloadHost: '热重载 重载 reload hot reload',
   lblThemeGallery: '画廊 经典 主题 gallery classic obsidian warm crystal alabaster',
   lblBorealisGallery: '极光 陶瓷 陶土 青瓷 丁香 薄荷 深海 borealis ceramic terracotta porcelain lilac mint deep night',
   lblAgHeader: '顶栏 右上角 antigravity topbar header bar',
@@ -49,17 +57,25 @@ const DOCK_TERMS = {
   dockPlace: '停靠 宽度 侧边位置 靠右 resize position docking',
   secConfig: '导出 导入 备份 重置 import export reset',
 }
-export function prismSettingIndex(tabs) {
+export function prismSettingIndex(tabs, services) {
   const zh = createTranslator('zh-CN').t
   const en = createTranslator('en').t
-  return tabs.flatMap(({ id, labelKey }) => DOCK_INDEX[id].split(' ').map(key => ({
+  const available = key => {
+    if (!services) return true
+    if (key === 'btnHotReloadHost') return typeof services.hotReload?.reloadHost === 'function'
+    if (key === 'masTavernTitle') return typeof services.mascots?.openTavern === 'function'
+    if (key === 'lblMascotCodex') return typeof services.mascots?.openCodex === 'function'
+    return true
+  }
+  return tabs.flatMap(({ id, labelKey }) => DOCK_INDEX[id].split(' ').filter(available).map(key => ({
     key, tab: id, labelKey,
     terms: [zh(key), en(key), zh(labelKey), en(labelKey), DOCK_TERMS[key]].join(' ').toLowerCase(),
   })))
 }
 
 export function prismSettingsSearch(index, query) {
-  const terms = query.trim().toLowerCase().split(/\s+/)
+  // Treat a glued Chinese tab prefix like the same words separated by spaces.
+  const terms = query.trim().toLowerCase().replace(/^(壁纸|动效|外观|桌宠|工作台|系统)(?=\p{Script=Han})/u, '$1 ').split(/\s+/)
   return index.filter(entry => terms.every(term => entry.terms.includes(term)))
 }
 
@@ -80,6 +96,7 @@ function prismBindingIdentity(combo) {
 }
 
 export function prismBindingProblem(field, raw, cfg) {
+  if (!isPrismShortcut(raw)) return 'shortcutInvalid'
   const other = field === 'panelShortcut' ? 'toggleShortcut' : 'panelShortcut'
   const value = effectivePrismKey(field, raw)
   if (prismBindingIdentity(value) === prismBindingIdentity(effectivePrismKey(other, cfg[other]))) return 'shortcutConflict'

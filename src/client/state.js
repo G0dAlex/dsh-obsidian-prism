@@ -100,13 +100,15 @@ export function loadStoredConfig() {
 
 export function saveStoredConfig(cfg) {
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg))
-      if (!localStorage.getItem(BLUR_MIGRATION_KEY)) localStorage.setItem(BLUR_MIGRATION_KEY, '1')
-    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg))
   } catch {
-    // Storage quota or private mode: keep live state in memory.
+    return false
   }
+  // The preferences are committed even if writing the legacy marker fails.
+  try {
+    if (!localStorage.getItem(BLUR_MIGRATION_KEY)) localStorage.setItem(BLUR_MIGRATION_KEY, '1')
+  } catch { /* advisory marker only */ }
+  return true
 }
 
 export function syncHtmlAttributes(cfg) {
@@ -189,9 +191,10 @@ export function createPrismStore() {
     return state
   }
 
-  const replace = (fullConfig) => {
-    state = normalizeConfig(fullConfig)
-    saveStoredConfig(state)
+  const replace = (fullConfig, { requirePersistence = false } = {}) => {
+    const next = normalizeConfig(fullConfig)
+    if (!saveStoredConfig(next) && requirePersistence) return null
+    state = next
     syncHtmlAttributes(state)
     notify()
     return state
