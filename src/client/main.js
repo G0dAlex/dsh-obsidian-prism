@@ -10,6 +10,7 @@ import { attachSettingsRows } from './settings-rows.js'
 import { createMatrixRippleController } from './features/matrix-ripple.js'
 import { createConvAuraController } from './features/conv-aura.js'
 import { createMarkdownSingleTildeController } from './features/markdown-st-guard.js'
+import { createChatFileChipsController } from './features/chat-file-chips.js'
 import { createPrismRimController } from './features/prism-rim.js'
 import { createSmoothCaretController } from './features/smooth-caret.js'
 import { createSpringChoreography } from './features/motion-engine.js'
@@ -114,6 +115,7 @@ export function createClientPlugin(React, bundledCss, version, buildHash = (type
           const convReorder = createConvReorderController(store)
           const convAura = createConvAuraController(store, ctx)
           const markdownStGuard = createMarkdownSingleTildeController(store)
+          const chatFileChips = createChatFileChipsController(store, { ctx })
           const ripple = createMatrixRippleController(store)
           const prismRim = createPrismRimController(store)
           const smoothCaret = createSmoothCaretController(store)
@@ -225,6 +227,7 @@ export function createClientPlugin(React, bundledCss, version, buildHash = (type
             try { smoothCaret.dispose() } catch { /* ignore */ }
             try { prismRim.dispose() } catch { /* ignore */ }
             try { ripple.dispose() } catch { /* ignore */ }
+            try { chatFileChips.dispose() } catch { /* ignore */ }
             try { markdownStGuard.dispose() } catch { /* ignore */ }
             try { convAura.dispose() } catch { /* ignore */ }
             try { convReorder.dispose() } catch { /* ignore */ }

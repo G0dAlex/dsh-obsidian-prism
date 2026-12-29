@@ -45,6 +45,7 @@ const HTML_ATTRS = [
   'data-dsh-prism-ov-animating',
   'data-dsh-prism-overlay-scroll',
   'data-dsh-prism-ag-header',
+  'data-dsh-prism-file-chips',
   'data-dsh-prism-conflict-mode',
   'data-dsh-prism-ext-theme',
   'data-dsh-prism-ext-theme-yield',
@@ -121,6 +122,7 @@ export function syncHtmlAttributes(cfg) {
   root.setAttribute('data-dsh-prism-ov-push', cfg.overviewLayoutPush !== false ? '1' : '0')
   root.setAttribute('data-dsh-prism-overlay-scroll', cfg.overlayScrollbar !== false ? '1' : '0')
   root.setAttribute('data-dsh-prism-ag-header', cfg.antigravityHeader !== false ? '1' : '0')
+  root.setAttribute('data-dsh-prism-file-chips', cfg.chatFileChips !== false ? '1' : '0')
   root.setAttribute('data-dsh-prism-conflict-mode', cfg.conflictMode || 'smart')
   root.setAttribute('data-dsh-prism-chrome', cfg.chromeMatch)
 }

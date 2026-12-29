@@ -1,0 +1,272 @@
+/* ============================================================================
+ * Prism Optical for DSH — Antigravity & Obsidian Prism Chat Reference Chips
+ *   1. File Links & Workspace Mentions (`[data-op-file-chip="link"]`)
+ *   2. Inline-Code Filename Pills (`[data-op-file-chip="code"]`)
+ *   3. GitHub PR / Issue / Comment / Release / Commit Chips (`[data-op-gh-chip]`)
+ *   4. Optical Inline Code Pill Polish (`[class*="_markdown"] :not(pre) > code`)
+ *
+ * Pure CSS `::before` badge/icon rendering — zero React DOM child mutations,
+ * zero clipboard/selection text pollution, zero relational pseudo-classes.
+ * ========================================================================== */
+
+html[data-dsh-prism="on"] {
+  --op-chip-bg: color-mix(in srgb, var(--op-surface-2, #1c1f28) 72%, rgba(255, 255, 255, 0.085));
+  --op-chip-border: var(--op-line-2, rgba(224, 232, 255, 0.13));
+  --op-chip-hover-bg: color-mix(in srgb, var(--op-accent, #669df6) 16%, rgba(255, 255, 255, 0.095));
+  --op-chip-hover-border: color-mix(in srgb, var(--op-accent, #669df6) 42%, rgba(255, 255, 255, 0.18));
+  --op-chip-ink: var(--op-ink-1, var(--dsw-alias-label-primary, #f2f4f8));
+  --op-chip-hue: #f5c842;
+  --op-inline-code-bg: rgba(255, 255, 255, 0.068);
+  --op-inline-code-border: var(--op-line-1, rgba(224, 232, 255, 0.10));
+}
+
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) {
+  --op-chip-bg: color-mix(in srgb, var(--op-surface-2, #f1f5f9) 82%, rgba(15, 23, 42, 0.045));
+  --op-chip-border: rgba(15, 23, 42, 0.13);
+  --op-chip-hover-bg: color-mix(in srgb, var(--op-accent, #2563eb) 11%, rgba(15, 23, 42, 0.04));
+  --op-chip-hover-border: color-mix(in srgb, var(--op-accent, #2563eb) 38%, rgba(15, 23, 42, 0.14));
+  --op-chip-ink: var(--op-ink-1, #0f172a);
+  --op-chip-hue: #b47800;
+  --op-inline-code-bg: rgba(15, 23, 42, 0.052);
+  --op-inline-code-border: rgba(15, 23, 42, 0.095);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-palette="host"][data-cyrene="on"],
+html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] {
+  --op-chip-bg: color-mix(in srgb, var(--cy-surface-2, rgba(255, 255, 255, 0.08)) 86%, transparent);
+  --op-chip-border: var(--cy-line-2, rgba(255, 255, 255, 0.14));
+  --op-chip-hover-bg: color-mix(in srgb, var(--cy-accent, #e091c0) 18%, rgba(255, 255, 255, 0.08));
+  --op-chip-hover-border: color-mix(in srgb, var(--cy-accent, #e091c0) 44%, rgba(255, 255, 255, 0.16));
+  --op-chip-ink: var(--cy-ink, var(--dsw-alias-label-primary, #f5f3f7));
+}
+
+/* ── 1. Optical Inline Code Pill Polish (non-filename `<code>` inside chat markdown) ── */
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [class*="_markdown"] :not(pre) > code:not([data-op-file-chip]):not([data-op-chip-wrapper]) {
+  display: inline !important;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  background-color: var(--op-inline-code-bg) !important;
+  border: 1px solid var(--op-inline-code-border) !important;
+  border-radius: 5px !important;
+  padding: 1px 5.5px !important;
+  margin: 0 1px;
+  color: var(--op-chip-ink) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] body:not([data-ds-dark-theme]) [class*="_markdown"] :not(pre) > code:not([data-op-file-chip]):not([data-op-chip-wrapper]) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+/* Prevent nested double-pill if Markdown wraps `<code>` inside/around a file or GitHub chip */
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-file-chip] code,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-gh-chip] code,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] code[data-op-chip-wrapper="1"] {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+  font: inherit !important;
+  color: inherit !important;
+}
+
+/* ── 2. Shared Smoked-Glass Capsule Base for File Chips & GitHub Reference Chips ── */
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-file-chip],
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-gh-chip] {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  vertical-align: baseline;
+  max-width: 100%;
+  padding: 1px 7px 1px 6px !important;
+  margin: 0 1.5px !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--op-chip-border) !important;
+  background-color: var(--op-chip-bg) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  color: var(--op-chip-ink) !important;
+  font-family: var(--op-font-sans, 'Inter', 'Segoe UI Variable', 'PingFang SC', system-ui, sans-serif) !important;
+  font-size: 0.89em !important;
+  font-weight: 540 !important;
+  line-height: 1.42 !important;
+  text-decoration: none !important;
+  box-sizing: border-box !important;
+  transition:
+    background-color 130ms ease,
+    border-color 130ms ease,
+    color 130ms ease,
+    box-shadow 130ms ease !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] body:not([data-ds-dark-theme]) [data-op-file-chip],
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] body:not([data-ds-dark-theme]) [data-op-gh-chip] {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+/* Interactive cursor, hover, active & focus-visible states for clickable file & GitHub chips */
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-file-chip][data-op-chip-clickable="1"] {
+  cursor: pointer !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-file-chip][data-op-chip-opening="1"] {
+  opacity: 0.74;
+  cursor: progress !important;
+}
+
+@keyframes op-chip-missing-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2.5px); }
+  55% { transform: translateX(2.5px); }
+  80% { transform: translateX(-1.5px); }
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-file-chip][data-op-chip-missing="1"] {
+  border-color: rgba(248, 113, 113, 0.52) !important;
+  background-color: color-mix(in srgb, rgba(248, 113, 113, 0.16) 80%, var(--op-chip-bg)) !important;
+  animation: op-chip-missing-shake 280ms ease-in-out 1;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] button[data-op-file-chip]:hover,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] a[data-op-file-chip]:hover,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-file-chip][data-op-chip-clickable="1"]:hover,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] a[data-op-gh-chip]:hover {
+  background-color: var(--op-chip-hover-bg) !important;
+  border-color: var(--op-chip-hover-border) !important;
+  text-decoration: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] button[data-op-file-chip]:active,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] a[data-op-file-chip]:active,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-file-chip][data-op-chip-clickable="1"]:active,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] a[data-op-gh-chip]:active {
+  transform: translateY(0.5px);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] button[data-op-file-chip]:focus,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] a[data-op-file-chip]:focus,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-file-chip][data-op-chip-clickable="1"]:focus,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] a[data-op-gh-chip]:focus {
+  text-decoration: none !important;
+  outline: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-file-chip][data-op-chip-clickable="1"]:focus-visible {
+  border-color: var(--op-chip-hover-border) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--op-accent, #669df6) 42%, transparent) !important;
+}
+
+/* Hide DSH's generic monochrome SVG icon whenever our colored language badge or GitHub icon replaces it */
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-file-chip][data-op-lang] > svg[class*="_linkIcon"],
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-gh-chip] > svg[class*="_linkIcon"] {
+  display: none !important;
+}
+
+/* Keep native SVG icon neatly sized when file link has no extension badge (e.g. directory link) */
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-file-chip]:not([data-op-lang]) > svg[class*="_linkIcon"] {
+  width: 13px !important;
+  height: 13px !important;
+  margin: 0 !important;
+  vertical-align: middle !important;
+  opacity: 0.78;
+}
+
+/* ── 3. Antigravity Language Badge (`JS`, `TS`, `CSS`, `MD`, `PY`, `RS`, `GO`...) ── */
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-file-chip][data-op-lang]::before {
+  content: attr(data-op-lang);
+  flex: 0 0 auto;
+  display: inline-block;
+  font-family: var(--op-font-sans, 'Inter', 'Segoe UI', system-ui, sans-serif);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  color: var(--op-chip-hue);
+  transform: translateY(-0.2px);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Dark-mode semantic language colors (high-contrast optical pigments) */
+html[data-dsh-prism="on"] [data-op-tone="js"]    { --op-chip-hue: #f5c842; }
+html[data-dsh-prism="on"] [data-op-tone="react"] { --op-chip-hue: #58d5f7; }
+html[data-dsh-prism="on"] [data-op-tone="ts"]    { --op-chip-hue: #529dff; }
+html[data-dsh-prism="on"] [data-op-tone="css"]   { --op-chip-hue: #b78eff; }
+html[data-dsh-prism="on"] [data-op-tone="html"]  { --op-chip-hue: #ff7e5f; }
+html[data-dsh-prism="on"] [data-op-tone="vue"]   { --op-chip-hue: #42d392; }
+html[data-dsh-prism="on"] [data-op-tone="json"]  { --op-chip-hue: #f5b642; }
+html[data-dsh-prism="on"] [data-op-tone="md"]    { --op-chip-hue: #6dc8ff; }
+html[data-dsh-prism="on"] [data-op-tone="yml"]   { --op-chip-hue: #f472b6; }
+html[data-dsh-prism="on"] [data-op-tone="cfg"]   { --op-chip-hue: #9cb0c9; }
+html[data-dsh-prism="on"] [data-op-tone="py"]    { --op-chip-hue: #57c7ff; }
+html[data-dsh-prism="on"] [data-op-tone="rs"]    { --op-chip-hue: #fb923c; }
+html[data-dsh-prism="on"] [data-op-tone="go"]    { --op-chip-hue: #38bdf8; }
+html[data-dsh-prism="on"] [data-op-tone="sh"]    { --op-chip-hue: #4ade80; }
+html[data-dsh-prism="on"] [data-op-tone="sql"]   { --op-chip-hue: #c084fc; }
+html[data-dsh-prism="on"] [data-op-tone="java"]  { --op-chip-hue: #f87171; }
+html[data-dsh-prism="on"] [data-op-tone="cpp"]   { --op-chip-hue: #68a4ff; }
+
+/* Light-mode APCA-readable language colors */
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="js"]    { --op-chip-hue: #b47800; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="react"] { --op-chip-hue: #0284c7; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="ts"]    { --op-chip-hue: #1d4ed8; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="css"]   { --op-chip-hue: #6d28d9; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="html"]  { --op-chip-hue: #dc2626; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="vue"]   { --op-chip-hue: #047857; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="json"]  { --op-chip-hue: #b45309; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="md"]    { --op-chip-hue: #0369a1; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="yml"]   { --op-chip-hue: #be185d; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="cfg"]   { --op-chip-hue: #475569; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="py"]    { --op-chip-hue: #0284c7; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="rs"]    { --op-chip-hue: #c2410c; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="go"]    { --op-chip-hue: #0284c7; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="sh"]    { --op-chip-hue: #15803d; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="sql"]   { --op-chip-hue: #7e22ce; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="java"]  { --op-chip-hue: #b91c1c; }
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-tone="cpp"]   { --op-chip-hue: #1d4ed8; }
+
+/* ── 4. Antigravity GitHub PR / Issue / Release / Commit SVG Mask Icons ── */
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-gh-chip]::before {
+  content: "";
+  flex: 0 0 auto;
+  display: inline-block;
+  width: 12.5px;
+  height: 12.5px;
+  background-color: currentColor;
+  opacity: 0.78;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  pointer-events: none;
+}
+
+/* Git Pull Request branch icon (`#10`, `评论` on PR) */
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-gh-chip="pr"]::before,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-gh-chip="pr-comment"]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='4.5' cy='3.5' r='1.75'/%3E%3Ccircle cx='4.5' cy='12.5' r='1.75'/%3E%3Ccircle cx='11.5' cy='12.5' r='1.75'/%3E%3Cpath d='M4.5 5.25v5.5M11.5 10.75V6.5a2 2 0 0 0-2-2H8M9.5 2.75 7.75 4.5 9.5 6.25'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='4.5' cy='3.5' r='1.75'/%3E%3Ccircle cx='4.5' cy='12.5' r='1.75'/%3E%3Ccircle cx='11.5' cy='12.5' r='1.75'/%3E%3Cpath d='M4.5 5.25v5.5M11.5 10.75V6.5a2 2 0 0 0-2-2H8M9.5 2.75 7.75 4.5 9.5 6.25'/%3E%3C/svg%3E");
+}
+
+/* GitHub Octocat mark (`#9` Issue, Repo, general GitHub link) */
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-gh-chip="issue"]::before,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-gh-chip="issue-comment"]::before,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-gh-chip="repo"]::before,
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-gh-chip="github"]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3E%3Cpath d='M8 0.2a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38l-.01-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48l-.01 2.2c0 .21.15.46.55.38A8.01 8.01 0 0 0 8 0.2Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3E%3Cpath d='M8 0.2a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38l-.01-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48l-.01 2.2c0 .21.15.46.55.38A8.01 8.01 0 0 0 8 0.2Z'/%3E%3C/svg%3E");
+}
+
+/* Git Release tag icon */
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-gh-chip="release"]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 8.2V3.3a.8.8 0 0 1 .8-.8h4.9l5.5 5.5a1.1 1.1 0 0 1 0 1.6l-4.1 4.1a1.1 1.1 0 0 1-1.6 0L2.5 8.2Z'/%3E%3Ccircle cx='5.5' cy='5.5' r='1' fill='%23000'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 8.2V3.3a.8.8 0 0 1 .8-.8h4.9l5.5 5.5a1.1 1.1 0 0 1 0 1.6l-4.1 4.1a1.1 1.1 0 0 1-1.6 0L2.5 8.2Z'/%3E%3Ccircle cx='5.5' cy='5.5' r='1' fill='%23000'/%3E%3C/svg%3E");
+}
+
+/* Git Commit node icon */
+html[data-dsh-prism="on"][data-dsh-prism-file-chips="1"] [data-op-gh-chip="commit"]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='2.6'/%3E%3Cpath d='M1.5 8h3.9M10.6 8h3.9'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='2.6'/%3E%3Cpath d='M1.5 8h3.9M10.6 8h3.9'/%3E%3C/svg%3E");
+}

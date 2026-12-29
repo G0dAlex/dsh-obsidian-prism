@@ -30,7 +30,7 @@ import {
   readNativeDshDraftState,
   pruneClearedNativeDrafts,
 } from '../src/client/features/session-guards.js'
-import { computeBottomRightAvoidance } from '../src/client/features/reading-nav.js'
+import { computeBottomRightAvoidance, prismOwnsNode, prismSessionId } from '../src/client/features/reading-nav.js'
 import { evaluateBatterySaving } from '../src/client/features/ux-enhancements.js'
 import { createSidePanelVtabsController, vtabsClampWidth } from '../src/client/features/side-panel-vtabs.js'
 import { createPromptHintsController } from '../src/client/features/prompt-hints.js'
@@ -2324,4 +2324,15 @@ test('Issue #7 regressions (all 8 items): draft poll, vial non-reentrant wake & 
   assert.match(sgSrc, /SG_SUBMIT_PROBE_DELAYS\s*=\s*Object\.freeze\(\[150,\s*400,\s*800,\s*1500,\s*3000\]\)/)
   assert.match(sgSrc, /readNativeDshDraftState\(storage,\s*draft\.sid\)/)
   assert.match(sgSrc, /pruneClearedNativeDrafts\(storage\)/)
+
+  // 16. DSH 0.4.0 native `data-conversation-session` & `data-composer-session` ownership parity
+  const mkOwnedNode = (attr, val) => {
+    const owner = { getAttribute: (k) => (k === attr ? val : null) }
+    return { closest: (sel) => (sel.includes(`[${attr}]`) ? owner : null) }
+  }
+  assert.equal(prismOwnsNode(mkOwnedNode('data-conversation-session', 'sess-b'), 'sess-b'), true)
+  assert.equal(prismOwnsNode(mkOwnedNode('data-conversation-session', 'sess-a'), 'sess-b'), false)
+  assert.equal(prismOwnsNode(mkOwnedNode('data-composer-session', '42'), 42), true)
+  assert.equal(prismOwnsNode(mkOwnedNode('data-composer-session', '42'), null), false)
+  assert.equal(prismSessionId({ sidebarRight: { mounted: { getSnapshot: () => 42 } } }), '42')
 })

@@ -2,6 +2,19 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.9] - 2026-12-29 (对话文件芯片与点击预览、HD-2D 星光酒馆与瑞士伙伴停靠坞、以及 PR #10 生命周期与仪表盘修复)
+
+- **对话内文件徽章芯片、GitHub 引用胶囊与点击直开右侧栏预览（`chat-file-chips.js`, `chat-file-chips.css`, `config-schema.js`, `state.js`, `main.js`）**：
+  - 为 DSH 对话 Markdown 内的原生文件提及/链接、明确的行内代码文件名（如 `reading-nav.js`、`scripts/build.mjs`、`client.js`、`unlag-reload.log`）以及 GitHub PR / Issue / 评论 / Release / Commit 链接渲染烟熏玻璃胶囊与彩色语言徽章（`JS`、`TS`、`CSS`、`MD`、`JSON`、`PY`、`RS`、`GO`、`LOG` 等），同时美化普通行内代码气泡并自动剥离原生 `<code><button class="*_fileMention">` 外层双边框；全程纯属性 + CSS `::before` 渲染，零 React 子节点入侵、零剪贴板污染。
+  - 新增行内代码文件芯片与 `file://` 链接**点击直开右侧栏文档预览**（支持 `#L` / `:line` 行号定位与键盘 `Enter` / `Space` 激活）：内置四级工作区路径解析（会话 DOM / 已开标签即时匹配 → DSH 0.4.0 Cordis `remote:workspaceFiles` `stat` 与原生 `ripgrep` 递归 `search` → `remote:fileReferences` 索引 → 跨项目 `uiConversation` 折叠工具调用与消息历史目录溯源），并具备 `~/` 主目录展开、拖拽/双击选词防误触、缺失文件轻量微抖提示（不再强开红字报错页）及路径穿越 / `.env` / 密钥等敏感文件防护。
+- **HD-2D 星光酒馆 3D 像素舞台与 1:1 上游像素宠物完整对齐（`mascot-tavern-*`, `mascot-hop-transition.js`, `mascot-winter-decor.js`, `pixel-mascots.js`, `studio-panel.js`）**：
+  - 完整移植上游 HD-2D 星光酒馆 WebGL 舞台（`mascot-tavern-webgl.js`、`mascot-tavern-stage.js`、`mascot-tavern-atlas.js`）与 1:1 瑞士光学风格伙伴停靠坞 UI（`Studio` 伙伴分页集成停靠摘要卡与交互控制），并为 4 只主力伙伴明确标注 Claude / Gemini / GPT / DeepSeek 阵营标签。
+  - 补齐上游 `mascot-hop-transition.js` 屋顶跃迁动画、`mascot-winter-decor.js` 冬至节气布景、全部 13 项 `dual-mascot-rig` 互动通知钩子，并完善与第三方 `dsh-pet` 插件的共存避让。
+- **PR #10 与真实 DSH 0.4.0 会话归属修复（fixes #9，感谢 `@TSWMLLL`）**：
+  - **会话归属与多行撤销保护（`reading-nav.js`, `prompt-enhancer.js`, `composer-target.js`）**：在 `prismSessionId` / `prismOwnsNode` 补齐真实 DSH 0.4.0 的 `data-conversation-session` 与 `data-composer-session`（含数字会话 ID）识别，强化多会话边界隔离并保留多行提示词撤销内容。
+  - **草稿、大纲快捷键与宠物/图鉴生命周期（`session-guards.js`, `turn-outline.js`, `pixel-mascots.js`）**：忽略恢复草稿时的回流触发并保留未提交成功的编辑内容；修复隐藏顶部提示词菜单时快捷键失效；修复重载后像素宠物舞台重挂并正确销毁自有图鉴弹窗。
+  - **主页用量仪表盘口径校准（`home-dashboard.js`）**：统一时间范围汇总、每日柱状图分布与按模型归因统计口径。
+
 ## [1.2.8] - 2026-12-28 (上游像素宠物完整移植、输入框边缘贴合、模型/液柱不透明与动效、概览轨迹分屏与按需让路)
 
 - **严格 1:1 移植上游像素宠物与羁绊图鉴系统（`dual-mascot-rig.js`, `mascot-bond-*`, `mascot-codex-*`, `pixel-mascots.js`, `mascots.css`）**：

@@ -7,20 +7,38 @@ export function prismSessionId(ctx) {
     const sidebar = typeof ctx?.get === 'function' ? ctx.get('sidebarRight') : ctx?.sidebarRight
     const mounted = sidebar?.mounted?.getSnapshot?.()
     if (typeof mounted === 'string' && mounted) return mounted
+    if (typeof mounted === 'number' && Number.isFinite(mounted)) return String(mounted)
   } catch { /* optional desktop service */ }
   try {
     const sid = document.querySelector('[data-op-pulse-anchor][data-op-session-id]')?.getAttribute('data-op-session-id')
     if (sid) return sid
+    const convNodes = document.querySelectorAll?.(
+      '[data-conversation-content]:not([data-conversation-variant="embedded"])[data-conversation-session], [data-composer-card][data-composer-session]'
+    ) || []
+    let uniqueSid = ''
+    for (const el of convNodes) {
+      if (el.closest?.('[hidden],[inert],[aria-hidden="true"],[data-conversation-variant="embedded"]')) continue
+      const val = el.getAttribute?.('data-conversation-session') || el.getAttribute?.('data-composer-session') || ''
+      if (!val) continue
+      if (uniqueSid && uniqueSid !== val) { uniqueSid = ''; break }
+      uniqueSid = val
+    }
+    if (uniqueSid) return uniqueSid
     const match = /\/sessions?\/([^/?#]+)/i.exec(window.location.pathname + window.location.hash)
     if (match) return decodeURIComponent(match[1])
   } catch { /* unknown session: no persistent return target */ }
   return null
 }
 
+const PRISM_SESSION_OWNER_SEL = '[data-session-id],[data-op-session-id],[data-conversation-session],[data-composer-session]'
+
 export function prismOwnsNode(node, sid) {
-  const owner = node.closest?.('[data-session-id],[data-op-session-id]')
-  const tagged = owner?.getAttribute('data-session-id') || owner?.getAttribute('data-op-session-id')
-  return !tagged || tagged === sid
+  const owner = node?.closest?.(PRISM_SESSION_OWNER_SEL)
+  const tagged = owner?.getAttribute?.('data-session-id')
+    || owner?.getAttribute?.('data-op-session-id')
+    || owner?.getAttribute?.('data-conversation-session')
+    || owner?.getAttribute?.('data-composer-session')
+  return !tagged || (sid != null && String(tagged) === String(sid))
 }
 
 const READING_ANCHORS = '[data-chat-turn],[data-presented-file],' + OUTLINE_QUESTION

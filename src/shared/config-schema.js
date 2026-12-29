@@ -78,6 +78,7 @@ export const CONFIG_SCHEMA = Object.freeze({
   middleAutoscroll: Object.freeze({ type: 'boolean', default: true }),
   strictInputFocus: Object.freeze({ type: 'boolean', default: false }),
   singleTildeGuard: Object.freeze({ type: 'boolean', default: true }),
+  chatFileChips: Object.freeze({ type: 'boolean', default: true }),
   batterySaver: Object.freeze({ type: 'boolean', default: true }),
   conflictMode: Object.freeze({ type: 'enum', values: Object.freeze(['smart', 'host-first', 'prism-first']), default: 'smart' }),
   chromeMatch: Object.freeze({ type: 'enum', values: Object.freeze(['sidebar', 'canvas']), default: 'sidebar' }),
