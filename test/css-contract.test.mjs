@@ -103,6 +103,27 @@ test('Windows dock and resize handles follow the canvas inset without clipping f
   }
 })
 
+test('Markdown fill tables share space by content and keep the host wide-table scroller', () => {
+  const rules = surfacesCss.split('}').filter(rule => /\[class\*="_table(?:Fill|Scroll)"\] > table/.test(rule))
+  const cells = rules.find(rule => rule.includes('[class*="_tableScroll"]'))
+  const fill = rules.find(rule => rule.includes('[class*="_tableFill"]') && !rule.includes('text-align'))
+  const values = rules.find(rule => rule.includes('[style*="text-align: right"]'))
+  assert.match(cells, /padding-inline:\s*8px;/)
+  assert.doesNotMatch(cells, /(?:min|max)-width:/)
+  assert.match(fill, /box-sizing:\s*content-box;/)
+  assert.match(fill, /min-width:\s*2em;/)
+  assert.match(fill, /max-width:\s*none;/)
+  assert.match(values, /\[class\*="_tableFill"\][^{}]*\{\s*min-width:\s*8ch;/)
+  for (const rule of rules) {
+    for (const guard of ['[data-dsh-prism="on"]', '[data-dsh-prism-native-skin="1"]', ':not([data-dsh-prism-palette="host"])',
+      ':not([data-dsh-prism-ext-theme-yield="1"])', '[data-chat-turn]', ':not([data-markdown-variant="compact"])']) {
+      assert.ok(rule.includes(guard), guard)
+    }
+    assert.match(rule, /> table > :is\(thead, tbody\) > tr > :is\(th, td\)/)
+    assert.doesNotMatch(rule.split('{')[1], /(?:white-space|overflow|display|table-layout|text-align):/)
+  }
+})
+
 test('framed turn status buttons keep the host height and center the label and chevron', () => {
   const rule = surfacesCss.split('}').find(s => /button\[data-turn-process\]\s*\{/.test(s))
   assert.ok(rule)

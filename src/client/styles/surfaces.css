@@ -629,6 +629,25 @@ html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-pa
   overflow: hidden;
 }
 
+/* Framed Markdown tables need breathing room on both edges. Leave compact
+ * previews and the host's keyboard-accessible wide-table scroller alone. */
+html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) :is([data-chat-turn] [class*="_markdown"], .markdown-body):not([data-markdown-variant="compact"]) [class*="_tableScroll"] > table > :is(thead, tbody) > tr > :is(th, td) {
+  padding-inline: 8px;
+}
+
+/* The host caps cells at min(30vw, 320px) and reserves 100px even for a
+ * single letter. Let fill tables size to content. Measure the minimum inside
+ * the padding so short labels fit and right-aligned values retain their units. */
+html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) :is([data-chat-turn] [class*="_markdown"], .markdown-body):not([data-markdown-variant="compact"]) [class*="_tableFill"] > table > :is(thead, tbody) > tr > :is(th, td) {
+  box-sizing: content-box;
+  min-width: 2em;
+  max-width: none;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) :is([data-chat-turn] [class*="_markdown"], .markdown-body):not([data-markdown-variant="compact"]) [class*="_tableFill"] > table > :is(thead, tbody) > tr > :is(th, td)[style*="text-align: right"] {
+  min-width: 8ch;
+}
+
 /* 6. Subtle Animated Micro-Icons & Panel Reveal Transitions */
 html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-motion="off"]) [data-step-process-chevron],
 html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-motion="off"]) [data-section-fold-icon] {
