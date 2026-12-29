@@ -28,7 +28,7 @@
   overflow-x: visible;
 }
 
-[data-op-conv-aura-seat="1"] > :not(.op-conv-aura-host) {
+[data-op-conv-aura-seat="1"] > :not(.op-conv-aura-host):not([class*="_widthHandle"]) {
   position: relative;
   z-index: 1;
 }
@@ -54,7 +54,7 @@ html[data-dsh-prism="on"][data-dsh-prism-ov-push="1"][data-dsh-prism-ov-animatin
 }
 
 [data-op-conv-aura-mode="pane"] > .op-conv-aura-host {
-  height: 32%;
+  height: min(32%, 260px);
 }
 
 .op-conv-aura-canvas {

@@ -2,6 +2,16 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.10] - 2026-12-29 (壁纸光学自适应配色方案移植、新会话底部光效与工作区按钮间距修复)
+
+- **壁纸光学自适应配色方案（OKLCH + APCA + Visual DNA）完整移植（`wallpaper-optics.js`, `wallpaper-optics.css`, `wallpaper.js`, `home-plaque.js`, `conv-aura.js`, `prism-rim.js`, `studio-panel.js`, `dock-tools.js`, `config-schema.js`, `state.js`, `i18n.js`）**：
+  - 1:1 移植上游 `optics-color.js` / `optics-dna.js` / `optics-vision.js` / `optics-tokens.js` 核心算法：切换本地图片、视频或内置程序化壁纸后自动执行 64×36 视觉 DNA 采样与 LRU 缓存，提取 4 组感知主色板、5 类画作人格、4 类画作风格、8 种色系标签、12 宫格眩光热图与主体焦距点。
+  - 引入 OKLCH 脏色手术刀与 APCA-W3（`0.0.98G-4g`）护字底线（暗/浅色模式强制锁定 `|Lc| >= 85`），自动派生 `l0..l4` 五层联动材质、全站强调色、4 阶棱镜光谱与前景/背景分离的破框流光，实时驱动侧栏选中态、输入框玻璃边、概览卡、首页仪表盘、代码块底色与悬浮滚动条，并在「跟随宿主」、宿主优先或外部壁纸引擎激活时自动让位。
+  - 首页画廊铭牌接入真实提取的 4 色点与「色系 · 风格」标签，点击色点可实时切换全站主色并持久化；底部 WebGL2 流光与近场指针边框流光自动跟随壁纸破框高光色；新增 4 档导演气质（自动匹配 / 画册编辑 / 专注护字 / 沉浸展示）、材质融合度、缩放适配与 0fps 静态蓝噪胶片微颗粒，并在「壁纸工坊」提供实时 DNA 色板、APCA 护字徽章与设置检索支持。
+- **新会话页按钮间距与全会话底部光效恢复（`mascots.css`, `conv-aura.js`, `motion.css`）**：
+  - 修复开启桌宠时新会话页工作区/模式栏（`[class*="_heroWorkspaceRow"]`）与下方输入框之间出现 64px 悬空大缝隙的问题，使其紧贴输入框上方同时保留点击层级与队列区留白。
+  - 修复新会话页无底部流光、以及重载或切入新会话/设置页后所有会话底部流光永久消失的缺陷：`conv-aura.js` 现支持 Hero 新会话挂载（`pane` 模式），并将画布卸载与监听卸载分离，切回任意会话即时恢复，同时补充失焦点击自愈与 WebGL 上下文自动重建。
+
 ## [1.2.9] - 2026-12-29 (对话文件芯片与点击预览、HD-2D 星光酒馆与瑞士伙伴停靠坞、以及 PR #10 生命周期与仪表盘修复)
 
 - **对话内文件徽章芯片、GitHub 引用胶囊与点击直开右侧栏预览（`chat-file-chips.js`, `chat-file-chips.css`, `config-schema.js`, `state.js`, `main.js`）**：

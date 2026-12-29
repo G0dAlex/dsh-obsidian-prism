@@ -307,7 +307,37 @@ function caScaleReach(r) {
   return Math.max(0.08, Math.min(0.98, caFx(r / CA_HEIGHT_RATIO)))
 }
 
-function caComputeHorizonUniforms(dark, presence, prism, surge, speed, spectrumCode, semanticCode) {
+function caParseRgbTriplet(raw) {
+  if (!raw || typeof raw !== 'string') return null
+  const parts = raw.split(',').map((s) => Number(s.trim()))
+  if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) return null
+  return [
+    Math.max(0, Math.min(255, parts[0])),
+    Math.max(0, Math.min(255, parts[1])),
+    Math.max(0, Math.min(255, parts[2])),
+  ]
+}
+
+function caReadWallpaperGlow(doc, cfg) {
+  const html = doc?.documentElement
+  if (!html) return null
+  if (cfg?.palette === 'host' || html.getAttribute?.('data-dsh-prism-ext-theme-yield') === '1') return null
+  if (html.getAttribute?.('data-dsh-prism-wallpaper') !== 'on') return null
+  if (html.getAttribute?.('data-dsh-prism-wp-tint') !== '1' || html.getAttribute?.('data-dsh-prism-wp-brand') !== '1') return null
+  const r0 = caParseRgbTriplet(html.style?.getPropertyValue?.('--op-wp-glow-0-rgb'))
+  if (!r0) return null
+  const r1 = caParseRgbTriplet(html.style?.getPropertyValue?.('--op-wp-glow-1-rgb')) || r0
+  const r2 = caParseRgbTriplet(html.style?.getPropertyValue?.('--op-wp-glow-2-rgb')) || r1
+  const norm = (c) => [c[0] / 255, c[1] / 255, c[2] / 255]
+  return {
+    rgb255: [r0, r1, r2],
+    a: norm(r0),
+    b: norm(r1),
+    c: norm(r2),
+  }
+}
+
+function caComputeHorizonUniforms(dark, presence, prism, surge, speed, spectrumCode, semanticCode, wpGlow = null) {
   const sp = surge > 1e-4 ? caClamp01(surge) : 0
   const cp = surge < -1e-4 ? caClamp01(-surge) : 0
   const p1m = sp > 0 ? Math.pow(1 - sp, 1.45) : cp > 0 ? Math.pow(1 - cp, 1.35) : 1
@@ -317,6 +347,7 @@ function caComputeHorizonUniforms(dark, presence, prism, surge, speed, spectrumC
   const pd = CA_H_PRISM_D[sc] || CA_H_PRISM_D[0]
   const ld = CA_H_LIGHT[sc] || CA_H_LIGHT[0]
   const semPair = (dark ? CA_H_SEM_D : CA_H_SEM_L)[semId < 1.5 ? 1 : semId < 2.5 ? 2 : 3]
+  const useWp = Boolean(wpGlow && semId < 0.5)
   return {
     pre0: [
       sp > 0 ? Math.sin(sp * Math.PI) * (1 - 0.32 * sp) : cp > 0 ? Math.sin(cp * Math.PI) * (1 - 0.28 * cp) : 0,
@@ -327,19 +358,19 @@ function caComputeHorizonUniforms(dark, presence, prism, surge, speed, spectrumC
     pre1: [
       semId + 8, // conversation mode (`cv = true`)
       semId > 0.5 ? caClamp01(1 - (semanticCode - semId) / 0.98) : 0,
-      sc === 5 ? prism * 0.28 : prism,
+      !useWp && sc === 5 ? prism * 0.28 : prism,
       0.6 * (1 + 0.08 * (speed - 1)),
     ],
-    modes: [bd[0], pd[0], ld[0], sc === 0 ? 1 : 0],
-    baseA: bd[1],
-    baseB: bd[2],
-    prismA: pd[1],
-    prismB: pd[2],
-    lightA: ld[1],
-    lightB: ld[2],
-    surgeLead: CA_HSL[sc] || CA_HSL[0],
-    chimeLead: CA_HCL[sc] || CA_HCL[0],
-    hotAnchor: CA_HHA[sc] || CA_HHA[0],
+    modes: useWp ? [1, 1, 1, 0] : [bd[0], pd[0], ld[0], sc === 0 ? 1 : 0],
+    baseA: useWp ? wpGlow.a : bd[1],
+    baseB: useWp ? wpGlow.b : bd[2],
+    prismA: useWp ? wpGlow.b : pd[1],
+    prismB: useWp ? wpGlow.c : pd[2],
+    lightA: useWp ? wpGlow.a : ld[1],
+    lightB: useWp ? wpGlow.b : ld[2],
+    surgeLead: useWp ? wpGlow.c : (CA_HSL[sc] || CA_HSL[0]),
+    chimeLead: useWp ? wpGlow.a : (CA_HCL[sc] || CA_HCL[0]),
+    hotAnchor: useWp ? wpGlow.b : (CA_HHA[sc] || CA_HHA[0]),
     semA: semPair[0],
     semB: semPair[1],
   }
@@ -411,7 +442,7 @@ function createHorizonWebGL2Renderer(canvas) {
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
     },
-    draw(w, h, dpr, timeSec, dark, intensity, opt, spectrumCode) {
+    draw(w, h, dpr, timeSec, dark, intensity, opt, spectrumCode, wpGlow = null) {
       if (!prog || gl.isContextLost?.() || w <= 0 || h <= 0) return
       const semCode = CA_SEMANTIC_MODES[opt.semantic] || 0
       const presence = caClamp01(opt.strength) * caClamp01(intensity)
@@ -427,6 +458,7 @@ function createHorizonWebGL2Renderer(canvas) {
         Number(opt.speed) || 0.72,
         spectrumCode,
         semCode,
+        wpGlow,
       )
       gl.viewport(0, 0, w, h)
       gl.useProgram(prog)
@@ -596,7 +628,7 @@ export function caResolveSpectrumCode(cfg) {
  * Graceful 2D Canvas fallback when WebGL2 is unavailable (e.g. headless jsdom tests).
  * Uses strictly `source-over` compositing with restrained horizon translucency.
  */
-export function caDrawHorizonFrame(ctx2d, w, h, nowMs, dark, opt, spectrumCode, ambientMul) {
+export function caDrawHorizonFrame(ctx2d, w, h, nowMs, dark, opt, spectrumCode, ambientMul, wpGlow = null) {
   if (!ctx2d || w <= 0 || h <= 0) return
   ctx2d.clearRect(0, 0, w, h)
   const alphaMul = Math.max(0, Math.min(1, ambientMul)) * Math.max(0, Math.min(1, opt.strength || 0))
@@ -606,9 +638,10 @@ export function caDrawHorizonFrame(ctx2d, w, h, nowMs, dark, opt, spectrumCode, 
   const tSec = nowMs * 0.001 * Math.max(0.25, opt.speed || 0.72)
   const reachPx = Math.max(24, h * Math.max(0.32, Math.min(0.95, opt.reach || 0.6)))
 
-  const c1 = caSampleHorizonTone(spectrumCode, semCode, dark, 0.15 + tSec * 0.04, [0, 0, 0])
-  const c2 = caSampleHorizonTone(spectrumCode, semCode, dark, 0.52 - tSec * 0.032, [0, 0, 0])
-  const c3 = caSampleHorizonTone(spectrumCode, semCode, dark, 0.84 + tSec * 0.028, [0, 0, 0])
+  const useWp = Boolean(wpGlow && wpGlow.rgb255 && !semCode)
+  const c1 = useWp ? wpGlow.rgb255[0] : caSampleHorizonTone(spectrumCode, semCode, dark, 0.15 + tSec * 0.04, [0, 0, 0])
+  const c2 = useWp ? wpGlow.rgb255[1] : caSampleHorizonTone(spectrumCode, semCode, dark, 0.52 - tSec * 0.032, [0, 0, 0])
+  const c3 = useWp ? wpGlow.rgb255[2] : caSampleHorizonTone(spectrumCode, semCode, dark, 0.84 + tSec * 0.028, [0, 0, 0])
 
   const baseAlpha = dark ? 0.28 : 0.18
   const surgeBoost = Math.abs(opt.surge || 0) * (dark ? 0.16 : 0.11)
@@ -677,7 +710,10 @@ export function createConvAuraController(store, ctx, options = {}) {
   let timerId = 0
   let rafId = 0
   let pollTimer = 0
+  let syncTimer = 0
   let resizeObs = null
+  let mountObs = null
+  let mountedUnsub = null
   let winBlurred = false
   let drawW = 0
   let drawH = 0
@@ -741,19 +777,24 @@ export function createConvAuraController(store, ctx, options = {}) {
   }
 
   /**
-   * Locate the active DSH conversation mount target.
-   * Prefers `[data-composer-seat]` inside the active `[data-conversation-content]`
-   * so the aura sits directly above DSH's sticky composer backdrop and strictly
-   * behind `[data-composer-card]` and `[data-composer-dock]` without ever being
-   * occluded by `[data-composer-seat]`'s opaque `linear-gradient(..., bg-base 36px)`.
+   * Locate the active DSH conversation mount target (both Active chats and Hero / New Conversations).
+   * - Active chat (`data-content-phase !== 'hero'`): prefers `[data-composer-seat]` so the aura sits
+   *   above DSH's sticky composer backdrop and strictly behind `[data-composer-card]`.
+   * - Hero / New Conversation (`data-content-phase === 'hero'`): mounts on `[data-conversation-content]`
+   *   (`mode="pane"`) because Hero's `[data-composer-seat]` is static/non-sticky; pinning to the bottom
+   *   of the Hero pane anchors the living horizon glow smoothly beneath the composer card.
    */
   const findConvTarget = () => {
-    if (doc.querySelector('[data-phase="hero"] [data-conversation-scroll], [data-conversation-content][data-content-phase="hero"]')) return null
     const panes = doc.querySelectorAll('[data-conversation-content]:not([data-conversation-variant="embedded"])')
     for (let i = 0; i < panes.length; i += 1) {
       const pane = panes[i]
-      if (!pane || pane.getAttribute?.('data-content-phase') === 'hero') continue
+      if (!pane) continue
       if (pane.closest?.('[hidden], [inert], [aria-hidden="true"]')) continue
+      const isHero = pane.getAttribute?.('data-content-phase') === 'hero'
+        || Boolean(pane.closest?.('[data-phase="hero"]'))
+      if (isHero) {
+        return { root: pane, seat: pane, isComposerSeat: false }
+      }
       const composerSeat = pane.querySelector?.('[data-composer-seat]') || null
       if (composerSeat && !composerSeat.closest?.('[hidden], [inert], [aria-hidden="true"]')) {
         return { root: pane, seat: composerSeat, isComposerSeat: true }
@@ -770,9 +811,8 @@ export function createConvAuraController(store, ctx, options = {}) {
     if (hostEl) hostEl.setAttribute(CA_SLEEP_ATTR, '1')
   }
 
-  const unmount = () => {
+  const unmountHost = () => {
     stopLoop()
-    if (pollTimer) { clearInterval(pollTimer); pollTimer = 0 }
     if (resizeObs) { try { resizeObs.disconnect() } catch { /* ignore */ } resizeObs = null }
     if (glRenderer) { try { glRenderer.dispose(true) } catch { /* ignore */ } glRenderer = null }
     if (canvasEl) { try { canvasEl.width = 0; canvasEl.height = 0 } catch { /* ignore */ } }
@@ -794,6 +834,69 @@ export function createConvAuraController(store, ctx, options = {}) {
     wasRunning = false
     runStartedAt = 0
     unfocusedHold = false
+  }
+
+  const stopWatching = () => {
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = 0 }
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = 0 }
+    if (mountObs) { try { mountObs.disconnect() } catch { /* ignore */ } mountObs = null }
+    if (mountedUnsub) { try { mountedUnsub() } catch { /* ignore */ } mountedUnsub = null }
+  }
+
+  const unmount = () => {
+    stopWatching()
+    unmountHost()
+  }
+
+  const scheduleSync = () => {
+    if (destroyed || syncTimer) return
+    syncTimer = setTimeout(() => {
+      syncTimer = 0
+      if (!destroyed) sync()
+    }, 64)
+  }
+
+  const ensureWatching = () => {
+    if (destroyed) return
+    if (!pollTimer) pollTimer = setInterval(() => { if (!destroyed) sync() }, 1400)
+    if (!mountObs && typeof MutationObserver === 'function') {
+      const obsRoot = doc.body || doc.documentElement
+      if (obsRoot) {
+        try {
+          mountObs = new MutationObserver((records) => {
+            if (destroyed || syncTimer) return
+            for (let i = 0; i < records.length; i += 1) {
+              const rec = records[i]
+              if (hostEl && rec.target && (rec.target === hostEl || hostEl.contains?.(rec.target))) continue
+              if (rec.type === 'attributes') {
+                scheduleSync()
+                return
+              }
+              if (rec.type === 'childList' && (rec.addedNodes?.length || rec.removedNodes?.length)) {
+                if (!hostEl || !hostEl.isConnected || !seatParent?.isConnected) {
+                  scheduleSync()
+                  return
+                }
+              }
+            }
+          })
+          mountObs.observe(obsRoot, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['data-content-phase', 'data-phase'],
+          })
+        } catch { mountObs = null }
+      }
+    }
+    if (!mountedUnsub) {
+      try {
+        const sr = typeof ctx?.get === 'function' ? ctx.get('sidebarRight') : ctx?.sidebarRight
+        if (typeof sr?.mounted?.subscribe === 'function') {
+          mountedUnsub = sr.mounted.subscribe(() => scheduleSync())
+        }
+      } catch { mountedUnsub = null }
+    }
   }
 
   const syncCanvasSize = () => {
@@ -878,10 +981,11 @@ export function createConvAuraController(store, ctx, options = {}) {
     if (drawW > 0 && drawH > 0) {
       const amb = Math.max(0, Math.min(1, (Number(cfg.ambientIntensity) || 100) / 100))
       const specCode = caResolveSpectrumCode(cfg)
+      const wpGlow = caReadWallpaperGlow(doc, cfg)
       if (glRenderer && !glRenderer.isLost()) {
-        glRenderer.draw(drawW, drawH, drawDpr, now * 0.001, dark, amb, opt, specCode)
+        glRenderer.draw(drawW, drawH, drawDpr, now * 0.001, dark, amb, opt, specCode, wpGlow)
       } else if (ctx2d) {
-        caDrawHorizonFrame(ctx2d, drawW, drawH, now, dark, opt, specCode, amb)
+        caDrawHorizonFrame(ctx2d, drawW, drawH, now, dark, opt, specCode, amb, wpGlow)
       }
     }
     return opt
@@ -915,13 +1019,14 @@ export function createConvAuraController(store, ctx, options = {}) {
       unmount()
       return
     }
+    ensureWatching()
     const target = findConvTarget()
     if (!target) {
-      unmount()
+      unmountHost()
       return
     }
     if (!hostEl || !hostEl.isConnected || seatParent !== target.seat || convRoot !== target.root) {
-      unmount()
+      unmountHost()
       convRoot = target.root
       seatParent = target.seat
       try {
@@ -947,6 +1052,15 @@ export function createConvAuraController(store, ctx, options = {}) {
           try { e?.preventDefault?.() } catch { /* ignore */ }
           stopLoop()
         })
+        canvasEl.addEventListener?.('webglcontextrestored', () => {
+          if (destroyed || !canvasEl || !canvasEl.isConnected) return
+          try { glRenderer?.dispose?.(false) } catch { /* ignore */ }
+          glRenderer = createHorizonWebGL2Renderer(canvasEl)
+          if (!glRenderer) {
+            try { ctx2d = canvasEl.getContext?.('2d') || null } catch { ctx2d = null }
+          }
+          if (!doc.hidden && !winBlurred && isEnabled()) tick()
+        })
       }
 
       // Append inside seatParent (safer for React reconciliation); CSS z-index: 0 vs 1 handles stacking
@@ -968,7 +1082,6 @@ export function createConvAuraController(store, ctx, options = {}) {
           resizeObs.observe(seatParent)
         } catch { resizeObs = null }
       }
-      if (!pollTimer) pollTimer = setInterval(() => { if (!destroyed) sync() }, 1200)
     }
     if (!doc.hidden && !winBlurred && sleeping) {
       tick()
@@ -989,13 +1102,23 @@ export function createConvAuraController(store, ctx, options = {}) {
     }
     if (!destroyed && isEnabled()) sync()
   }
+  const onUserInteract = () => {
+    if (!winBlurred) return
+    onWinFocus()
+  }
   const onVis = () => {
     if (doc.hidden) stopLoop()
-    else if (!destroyed && isEnabled()) sync()
+    else if (!destroyed && isEnabled()) {
+      try {
+        if (typeof doc.hasFocus === 'function' && doc.hasFocus()) winBlurred = false
+      } catch { /* ignore */ }
+      sync()
+    }
   }
 
   win?.addEventListener?.('blur', onWinBlur, { passive: true })
   win?.addEventListener?.('focus', onWinFocus, { passive: true })
+  doc.addEventListener?.('pointerdown', onUserInteract, { passive: true })
   doc.addEventListener?.('visibilitychange', onVis)
   const unsub = store?.subscribe?.(() => sync())
   sync()
@@ -1007,6 +1130,7 @@ export function createConvAuraController(store, ctx, options = {}) {
       destroyed = true
       win?.removeEventListener?.('blur', onWinBlur)
       win?.removeEventListener?.('focus', onWinFocus)
+      doc.removeEventListener?.('pointerdown', onUserInteract)
       doc.removeEventListener?.('visibilitychange', onVis)
       try { unsub?.() } catch { /* ignore */ }
       unmount()

@@ -39,6 +39,7 @@ function buildClient() {
   const cssFiles = [
     'src/client/styles/tokens.css',
     'src/client/styles/surfaces.css',
+    'src/client/styles/wallpaper-optics.css',
     'src/client/styles/motion.css',
     'src/client/styles/mascots.css',
     'src/client/styles/workbench.css',
@@ -69,6 +70,7 @@ function buildClient() {
     'src/client/features/prism-rim.js',
     'src/client/features/smooth-caret.js',
     'src/client/features/wallpaper-procedural.js',
+    'src/client/features/wallpaper-optics.js',
     'src/client/features/wallpaper.js',
     'src/client/features/home-plaque.js',
     'src/client/features/mascot-winter-decor.js',

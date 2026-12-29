@@ -28,11 +28,41 @@ function wpPlqTitle(meta, builtinId, t) {
   return t('wpPlaqueUntitled')
 }
 
-function wpPlqSwatches(builtinId, customAccent) {
+const WP_TONE_I18N_KEYS = Object.freeze({
+  crimson: 'wpToneCrimson',
+  cobalt: 'wpToneCobalt',
+  emerald: 'wpToneEmerald',
+  amber: 'wpToneAmber',
+  violet: 'wpToneViolet',
+  cyan: 'wpToneCyan',
+  rose: 'wpToneRose',
+  silver: 'wpToneSilver',
+})
+
+const WP_ARCH_I18N_KEYS = Object.freeze({
+  'anime-vibrant': 'wpArchAnime',
+  'dark-neon': 'wpArchNeon',
+  'bright-scenic': 'wpArchScenic',
+  'minimal-editorial': 'wpArchEditorial',
+})
+
+function wpPlqSwatches(builtinId, optics, customAccent) {
+  if (optics && Array.isArray(optics.swatches) && optics.swatches.length > 0) {
+    return optics.swatches.slice(0, 4).map((s) => s.hex || '#669DF6')
+  }
   const b = wpResolveBuiltinWorldId(builtinId)
   const hit = WP_BUILTIN_WORLDS.find((w) => w.id === b)
   if (hit) return hit.swatches
   return [customAccent || '#669DF6', '#9B72CB', '#58C4F6', '#D97757']
+}
+
+function wpPlqBadge(optics, isDark, t) {
+  if (optics && optics.toneKey && optics.archetype) {
+    const toneKey = WP_TONE_I18N_KEYS[optics.toneKey]
+    const archKey = WP_ARCH_I18N_KEYS[optics.archetype]
+    if (toneKey && archKey) return `${t(toneKey)} · ${t(archKey)}`
+  }
+  return isDark ? t('wpPlaqueBadgeDark') : t('wpPlaqueBadgeLight')
 }
 
 export function createHomePlaqueController(store, wallpaperSvc) {
@@ -86,10 +116,14 @@ export function createHomePlaqueController(store, wallpaperSvc) {
 
     const { locale, t } = createTranslator(cfg.language)
     const isDark = Boolean(document.body && document.body.hasAttribute('data-ds-dark-theme'))
+    const optics = wallpaperSvc && typeof wallpaperSvc.getOpticsSnapshot === 'function' ? wallpaperSvc.getOpticsSnapshot() : null
     const title = wpPlqTitle(meta, builtinId, t)
-    const badge = isDark ? t('wpPlaqueBadgeDark') : t('wpPlaqueBadgeLight')
-    const rootAccent = document.documentElement?.style?.getPropertyValue?.('--op-mica-accent') || ''
-    const swatches = wpPlqSwatches(builtinId, rootAccent)
+    const badge = wpPlqBadge(optics, isDark, t)
+    const rootAccent = document.documentElement?.style?.getPropertyValue?.('--op-wp-brand')
+      || document.documentElement?.style?.getPropertyValue?.('--op-mica-accent')
+      || ''
+    const swatches = wpPlqSwatches(builtinId, optics, rootAccent)
+    selectedSwatch = Math.max(0, Math.min(swatches.length - 1, Number(cfg.wallpaperSwatchIndex) || 0))
     const leftPx = computeLeftPx()
     const sig = `${locale}|${title}|${badge}|${selectedSwatch}|${swatches.join(',')}|${leftPx}`
 
@@ -133,8 +167,10 @@ export function createHomePlaqueController(store, wallpaperSvc) {
       dot.addEventListener('click', (ev) => {
         ev.stopPropagation()
         selectedSwatch = i
-        if (document.documentElement) {
-          document.documentElement.style.setProperty('--op-mica-accent', hex)
+        if (wallpaperSvc && typeof wallpaperSvc.selectSwatch === 'function') {
+          wallpaperSvc.selectSwatch(i)
+        } else {
+          store.update({ wallpaperSwatchIndex: i })
         }
         lastSig = ''
         syncNow()
@@ -208,6 +244,11 @@ export function createHomePlaqueController(store, wallpaperSvc) {
     }
   }
 
+  const onOpticsChange = () => schedule()
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('dsh-prism-wp-optics-change', onOpticsChange)
+  }
+
   const unsub = store.subscribe((next) => {
     syncObserver(next)
     syncNow()
@@ -220,6 +261,9 @@ export function createHomePlaqueController(store, wallpaperSvc) {
     dispose() {
       if (disposed) return
       disposed = true
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('dsh-prism-wp-optics-change', onOpticsChange)
+      }
       try { unsub?.() } catch { /* ignore */ }
       if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)
       rafId = 0

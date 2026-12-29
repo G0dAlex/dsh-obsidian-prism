@@ -192,6 +192,30 @@ export function createPrismRimController(store) {
     return cyRimStops
   }
 
+  let wpRimKey = ''
+  let wpRimStops = null
+
+  const resolveWallpaperRimStops = (cfg, dark) => {
+    const html = document.documentElement
+    if (!html) return null
+    if (cfg?.palette === 'host' || html.getAttribute('data-dsh-prism-ext-theme-yield') === '1') return null
+    if (html.getAttribute('data-dsh-prism-wallpaper') !== 'on') return null
+    if (html.getAttribute('data-dsh-prism-wp-tint') !== '1' || html.getAttribute('data-dsh-prism-wp-brand') !== '1') return null
+    const g0 = String(html.style?.getPropertyValue?.('--op-wp-glow-0') || '').trim()
+    const g1 = String(html.style?.getPropertyValue?.('--op-wp-glow-1') || '').trim()
+    const g2 = String(html.style?.getPropertyValue?.('--op-wp-glow-2') || '').trim()
+    if (!g0) return null
+    const key = `${dark ? 'd' : 'l'}:${g0}:${g1}:${g2}`
+    if (key === wpRimKey && wpRimStops) return wpRimStops
+    wpRimKey = key
+    const c1 = g1 || g0
+    const c2 = g2 || c1
+    wpRimStops = dark
+      ? [[0, 'rgba(255,255,255,0.88)'], [0.28, g0], [0.60, c1], [0.84, c2], [1, 'rgba(255,255,255,0)']]
+      : [[0, g0], [0.42, c1], [0.76, c2], [1, 'rgba(255,255,255,0)']]
+    return wpRimStops
+  }
+
   const toneKeyOf = (cfg, dark) => {
     if (cfg.accentTone && cfg.accentTone !== 'follow') return cfg.accentTone
     if (cfg.palette === 'warm' || (!dark && cfg.palette === 'obsidian' && cfg.lightPreset === 'alabaster')) return 'warm'
@@ -357,7 +381,9 @@ export function createPrismRimController(store) {
     const cfg = store.get()
     const dark = isDark()
     const toneKey = toneKeyOf(cfg, dark)
-    const stops = resolveCyreneRimStops(cfg, dark) || (RIM_PALETTES[toneKey] || RIM_PALETTES.default)[dark ? 'dark' : 'light']
+    const stops = resolveCyreneRimStops(cfg, dark)
+      || resolveWallpaperRimStops(cfg, dark)
+      || (RIM_PALETTES[toneKey] || RIM_PALETTES.default)[dark ? 'dark' : 'light']
     const reach = 130
 
     let anyLit = false

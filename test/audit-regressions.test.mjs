@@ -434,6 +434,7 @@ test('v1.0.10 CSS token contract: zero undefined --op-* custom properties across
     'src/client/state.js',
     'src/client/studio-panel.js',
     'src/client/features/wallpaper.js',
+    'src/client/features/wallpaper-optics.js',
     'src/client/features/overview-card.js',
     'src/client/features/session-telemetry.js',
     'src/client/features/theme-gallery.js',
@@ -2335,4 +2336,117 @@ test('Issue #7 regressions (all 8 items): draft poll, vial non-reentrant wake & 
   assert.equal(prismOwnsNode(mkOwnedNode('data-composer-session', '42'), 42), true)
   assert.equal(prismOwnsNode(mkOwnedNode('data-composer-session', '42'), null), false)
   assert.equal(prismSessionId({ sidebarRight: { mounted: { getSnapshot: () => 42 } } }), '42')
+})
+
+test('Hero workspace row gap and conv-aura Hero + post-reload recovery (zero-dep)', async () => {
+  const mascotsCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/mascots.css'), 'utf8')
+  assert.doesNotMatch(
+    mascotsCss,
+    /\[class\*="_composerHero"\]\s+\[data-ag-cs-crab-anchor="composer"\]/,
+    'mascots.css must NOT inject a floating top margin between _heroWorkspaceRow and [data-composer-card]',
+  )
+  const { createConvAuraController } = await import('../src/client/features/conv-aura.js')
+
+  const makeEl = (tag) => {
+    const attrs = new Map()
+    const el = {
+      tagName: tag.toUpperCase(),
+      id: '',
+      className: '',
+      isConnected: true,
+      children: [],
+      parentNode: null,
+      clientWidth: 960,
+      clientHeight: 220,
+      width: 0,
+      height: 0,
+      setAttribute(k, v) { attrs.set(k, String(v)) },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null },
+      hasAttribute(k) { return attrs.has(k) },
+      removeAttribute(k) { attrs.delete(k) },
+      appendChild(c) { c.parentNode = el; el.children.push(c); return c },
+      removeChild(c) { const i = el.children.indexOf(c); if (i >= 0) el.children.splice(i, 1); c.parentNode = null },
+      contains(n) { return n === el || el.children.some((c) => c === n || c.contains?.(n)) },
+      closest() { return null },
+      querySelector(sel) {
+        if (sel === '[data-composer-seat]') return el.children.find((c) => c.hasAttribute('data-composer-seat')) || null
+        if (sel === '#dsh-prism-conv-aura') return el.children.find((c) => c.id === 'dsh-prism-conv-aura') || null
+        return null
+      },
+      querySelectorAll: () => [],
+      addEventListener() {},
+      removeEventListener() {},
+      getBoundingClientRect: () => ({ width: 960, height: 220 }),
+      getContext: () => null,
+    }
+    return el
+  }
+
+  let panes = []
+  let obsCallbacks = []
+  let activeObsCount = 0
+  const prevMO = globalThis.MutationObserver
+  globalThis.MutationObserver = class FakeMO {
+    constructor(cb) { this._cb = cb }
+    observe() { activeObsCount += 1; obsCallbacks.push(this._cb) }
+    disconnect() { activeObsCount = Math.max(0, activeObsCount - 1); obsCallbacks = obsCallbacks.filter((x) => x !== this._cb) }
+  }
+
+  const fakeDoc = {
+    hidden: false,
+    body: makeEl('body'),
+    documentElement: makeEl('html'),
+    createElement: makeEl,
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel.includes('data-conversation-content') ? panes : []),
+    addEventListener() {},
+    removeEventListener() {},
+    hasFocus: () => true,
+  }
+  fakeDoc.body.setAttribute('data-ds-dark-theme', '')
+  const fakeWin = {
+    devicePixelRatio: 1,
+    addEventListener() {},
+    removeEventListener() {},
+    matchMedia: () => ({ matches: false }),
+  }
+
+  let caCtrl = null
+  try {
+    caCtrl = createConvAuraController(makeMockStore({ enabled: true, convAura: true, motionLevel: 'standard', ambientIntensity: 100 }), null, {
+      document: fakeDoc,
+      window: fakeWin,
+    })
+    assert.equal(caCtrl.getDebugState().mounted, false, 'Empty boot DOM starts unmounted while keeping watcher active')
+    assert.equal(activeObsCount, 1, 'Watcher must stay alive on empty boot DOM so later conversations mount')
+
+    // Dynamically mount Hero / New Conversation pane
+    const heroPane = makeEl('div')
+    heroPane.setAttribute('data-conversation-content', '')
+    heroPane.setAttribute('data-content-phase', 'hero')
+    panes = [heroPane]
+    for (const cb of obsCallbacks) cb([{ type: 'childList', target: fakeDoc.body, addedNodes: [heroPane], removedNodes: [] }])
+    await new Promise((r) => setTimeout(r, 95))
+    assert.equal(caCtrl.getDebugState().mounted, true, 'conv-aura must mount on Hero / New Conversation pane')
+    assert.equal(caCtrl.getDebugState().seatMode, 'pane')
+    assert.ok(heroPane.querySelector('#dsh-prism-conv-aura'))
+
+    // Transition Hero -> Active conversation with sticky [data-composer-seat]
+    const seat = makeEl('div')
+    seat.setAttribute('data-composer-seat', '')
+    heroPane.appendChild(seat)
+    heroPane.setAttribute('data-content-phase', 'active')
+    for (const cb of obsCallbacks) cb([{ type: 'attributes', target: heroPane, attributeName: 'data-content-phase' }])
+    await new Promise((r) => setTimeout(r, 95))
+    assert.equal(caCtrl.getDebugState().mounted, true, 'conv-aura must migrate to active composer-seat')
+    assert.equal(caCtrl.getDebugState().seatMode, 'composer-seat')
+    assert.ok(seat.querySelector('#dsh-prism-conv-aura'))
+
+    caCtrl.dispose()
+    assert.equal(caCtrl.getDebugState().mounted, false)
+    assert.equal(activeObsCount, 0, 'dispose must disconnect mount MutationObserver')
+  } finally {
+    caCtrl?.dispose()
+    globalThis.MutationObserver = prevMO
+  }
 })

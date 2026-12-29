@@ -3,7 +3,7 @@ import { createTranslator } from '../shared/i18n.js'
 // Metadata only: never mount dormant tabs (some of them access the wallpaper library).
 const DOCK_INDEX = {
   appearance: 'lblPalette lblLightPreset lblAccentTone lblThemeGallery lblBorealisGallery lblNativeSkin lblPermissionIconTone lblGlassSurfaces lblBubbleStyle lblCornerStyle lblChatFont lblCodeFont lblCodeLigatures lblCjkReading lblLanguage',
-  wallpaper: 'secWallpaper lblWallpaperEnabled lblWallpaperBuiltin lblWallpaperHomePlaque lblWallpaperMica lblWallpaperOpacity lblWallpaperBlur lblWallpaperScrim lblWallpaperConvOverlay',
+  wallpaper: 'secWallpaper lblWallpaperEnabled lblWallpaperAdaptiveTint lblWallpaperDirectorMood lblWallpaperBuiltin lblWallpaperFit lblWallpaperHomePlaque lblWallpaperMica lblWallpaperFilmGrain lblWallpaperOpacity lblWallpaperCohesion lblWallpaperBlur lblWallpaperScrim lblWallpaperConvOverlay',
   motion: 'lblMotionLevel lblAnimatedIcons lblStreamFade lblConvAura lblRippleMode lblPrismRim lblSmoothCaret lblSpringMotion lblBatterySaver',
   workbench: 'lblUnifiedModelPicker lblHomeDashboardMode lblOverviewCardMode lblOverviewLayoutPush lblOverlayScrollbar lblAgHeader lblNavRail lblConvReorder lblContextTools lblInlineDiff lblOmniPreview lblSideStage lblCodexFlow lblSidePanelVtabs lblPromptEnhancer lblPromptHints turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus lblSingleTildeGuard',
   companions: 'lblVialEnabled lblCapsuleSkin lblVialCeiling lblMascot',
@@ -23,6 +23,11 @@ const DOCK_TERMS = {
   lblConvAura: '氛围 光晕 底部 流光 体积光 aura horizon glow ambient semantic',
   lblSingleTildeGuard: '波浪线 删除线 markdown tilde del strikethrough gfm guard',
   lblWallpaperBuiltin: '内置 程序化 壁纸 黑曜焦散 晴昼百叶 液态云母 procedural world caustics blinds mica',
+  lblWallpaperAdaptiveTint: '自适应 取色 配色 主题 oklch apca 视觉 dna adaptive tint palette color scheme',
+  lblWallpaperDirectorMood: '导演 气质 自动 画册 专注 沉浸 护字 director mood auto editorial focus immersive',
+  lblWallpaperCohesion: '材质 融合度 染色 强度 surface tint cohesion',
+  lblWallpaperFit: '缩放 铺满 裁切 完整 fit cover contain',
+  lblWallpaperFilmGrain: '蓝噪 颗粒 胶片 去条带 blue noise film grain banding',
   lblWallpaperHomePlaque: '画廊 铭牌 首页 透视 gallery plaque hero peek',
   lblInlineDiff: '非 git 行内 diff 代码高亮 差异 non-git inline diff syntax',
   lblOmniPreview: 'omni 全能 文件 预览 预览台 json csv svg markdown preview workbench',

@@ -716,6 +716,73 @@ const SHADOW_CSS = `
 [data-side="1"] .dock-resize { display:block; }
 .dock-resize:hover,.dock-resize:focus { background:#6097f54d; }
 
+.wp-dna-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.032);
+}
+.backdrop[data-light="1"] .wp-dna-card {
+  border-color: rgba(15, 23, 42, 0.10);
+  background: #FFFFFF;
+}
+.wp-dna-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wp-dna-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.wp-dna-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  font-size: 10.5px;
+  font-weight: 500;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+.backdrop[data-light="1"] .wp-dna-badge {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.10);
+}
+.wp-dna-swatches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wp-dna-dot {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  corner-shape: round !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+.wp-dna-dot:hover {
+  transform: scale(1.12);
+}
+.wp-dna-dot[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px #14161D, 0 0 0 4px #F8FAFC;
+}
+.backdrop[data-light="1"] .wp-dna-dot[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #2563EB;
+}
+
 /* Local Theme Gallery Cards (Shadow-DOM scoped) */
 .op-theme-gallery {
   display: grid;
@@ -2076,17 +2143,84 @@ export function createStudioPanel(store, services = {}) {
       })
 
       const hasAnyWp = Boolean(wpMeta || (cfg.wallpaperBuiltin && cfg.wallpaperBuiltin !== 'none'))
+      const wpOptics = wallpaperSvc && typeof wallpaperSvc.getOpticsSnapshot === 'function' ? wallpaperSvc.getOpticsSnapshot() : null
+      const personaKeyMap = {
+        'achromatic-silver': 'wpPersonaSilver',
+        'muted-pastel': 'wpPersonaPastel',
+        'monochrome-jewel': 'wpPersonaJewel',
+        'duotone-contrast': 'wpPersonaDuotone',
+        'polychrome-prism': 'wpPersonaPrism',
+      }
+      const archKeyMap = {
+        'anime-vibrant': 'wpArchAnime',
+        'dark-neon': 'wpArchNeon',
+        'bright-scenic': 'wpArchScenic',
+        'minimal-editorial': 'wpArchEditorial',
+      }
+      const toneKeyMap = {
+        crimson: 'wpToneCrimson',
+        cobalt: 'wpToneCobalt',
+        emerald: 'wpToneEmerald',
+        amber: 'wpToneAmber',
+        violet: 'wpToneViolet',
+        cyan: 'wpToneCyan',
+        rose: 'wpToneRose',
+        silver: 'wpToneSilver',
+      }
+      const dnaCard = hasAnyWp && wpOptics && Array.isArray(wpOptics.swatches) && wpOptics.swatches.length > 0
+        ? dockEl('div', { className: 'wp-dna-card' }, [
+          dockEl('div', { className: 'wp-dna-head' }, [
+            dockEl('div', { className: 'lbl', text: t('lblWallpaperSwatches') }),
+            dockEl('div', { className: 'wp-dna-meta' }, [
+              wpOptics.toneKey && toneKeyMap[wpOptics.toneKey] && wpOptics.archetype && archKeyMap[wpOptics.archetype]
+                ? dockEl('span', { className: 'wp-dna-badge', text: `${t(toneKeyMap[wpOptics.toneKey])} · ${t(archKeyMap[wpOptics.archetype])}` })
+                : null,
+              wpOptics.persona && personaKeyMap[wpOptics.persona]
+                ? dockEl('span', { className: 'wp-dna-badge', text: t(personaKeyMap[wpOptics.persona]) })
+                : null,
+              Number.isFinite(wpOptics.apcaLc)
+                ? dockEl('span', { className: 'wp-dna-badge', text: t('wpApcaBadge').replace('{n}', String(wpOptics.apcaLc)) })
+                : null,
+            ]),
+          ]),
+          dockEl('div', { className: 'wp-dna-swatches', role: 'group', 'aria-label': t('lblWallpaperSwatches') },
+            wpOptics.swatches.slice(0, 4).map((sw, idx) => dockEl('button', {
+              type: 'button',
+              className: 'wp-dna-dot',
+              style: `background:${sw.hex}`,
+              title: sw.hex,
+              'aria-label': sw.hex,
+              'aria-pressed': (Number(cfg.wallpaperSwatchIndex) || 0) === idx ? 'true' : 'false',
+              onClick: () => store.update({ wallpaperSwatchIndex: idx }),
+            }))
+          ),
+        ])
+        : null
+
       sections.push(dockEl('section', { className: 'group' }, [
         dockEl('div', { className: 'group-title', text: t('secWallpaper') }),
         renderToggle(t('lblWallpaperEnabled'), t('descWallpaperEnabled'), cfg.wallpaperEnabled, (v) => store.update({ wallpaperEnabled: v })),
+        renderToggle(t('lblWallpaperAdaptiveTint'), t('descWallpaperAdaptiveTint'), cfg.wallpaperAdaptiveTint !== false, (v) => store.update({ wallpaperAdaptiveTint: v })),
+        dnaCard,
+        renderSegmented(t('lblWallpaperDirectorMood'), t('descWallpaperDirectorMood'), cfg.wallpaperDirectorMood || 'auto', [
+          ['auto', t('wpMoodAuto')],
+          ['editorial', t('wpMoodEditorial')],
+          ['focus', t('wpMoodFocus')],
+          ['immersive', t('wpMoodImmersive')],
+        ], (v) => store.update({ wallpaperDirectorMood: v })),
         renderSegmented(t('lblWallpaperBuiltin'), t('descWallpaperBuiltin'), cfg.wallpaperBuiltin || 'none', [
           ['none', t('wpBuiltinNone')],
           ['obsidian-caustics', t('wpBuiltinCaustics')],
           ['daylight-blinds', t('wpBuiltinDaylight')],
           ['liquid-mica', t('wpBuiltinMica')],
-        ], (v) => store.update(v !== 'none' ? { wallpaperBuiltin: v, wallpaperEnabled: true } : { wallpaperBuiltin: 'none' })),
+        ], (v) => store.update(v !== 'none' ? { wallpaperBuiltin: v, wallpaperEnabled: true, wallpaperSwatchIndex: 0 } : { wallpaperBuiltin: 'none' })),
+        renderSegmented(t('lblWallpaperFit'), t('descWallpaperFit'), cfg.wallpaperFit || 'cover', [
+          ['cover', t('wpFitCover')],
+          ['contain', t('wpFitContain')],
+        ], (v) => store.update({ wallpaperFit: v })),
         renderToggle(t('lblWallpaperHomePlaque'), t('descWallpaperHomePlaque'), cfg.wallpaperHomePlaque !== false, (v) => store.update({ wallpaperHomePlaque: v })),
         renderToggle(t('lblWallpaperMica'), t('descWallpaperMica'), cfg.wallpaperMica !== false, (v) => store.update({ wallpaperMica: v })),
+        renderToggle(t('lblWallpaperFilmGrain'), t('descWallpaperFilmGrain'), cfg.wallpaperFilmGrain !== false, (v) => store.update({ wallpaperFilmGrain: v })),
         wpFileInput,
         dockEl('div', { className: 'actions' }, [
           dockEl('button', {
@@ -2117,6 +2251,7 @@ export function createStudioPanel(store, services = {}) {
           }) : null,
         ]),
         renderSlider(t('lblWallpaperOpacity'), cfg.wallpaperOpacity, 10, 100, '%', (v) => store.update({ wallpaperOpacity: v })),
+        renderSlider(t('lblWallpaperCohesion'), cfg.wallpaperSurfaceCohesion ?? 75, 0, 100, '%', (v) => store.update({ wallpaperSurfaceCohesion: v })),
         renderSlider(t('lblWallpaperBlur'), cfg.wallpaperBlur, 0, 24, 'px', (v) => store.update({ wallpaperBlur: v })),
         renderSlider(t('lblWallpaperScrim'), cfg.wallpaperScrim, 0, 85, '%', (v) => store.update({ wallpaperScrim: v })),
         renderSlider(t('lblWallpaperConvOverlay'), cfg.wallpaperConvOverlay, 0, 100, '%', (v) => store.update({ wallpaperConvOverlay: v })),
@@ -2997,7 +3132,13 @@ export function createStudioPanel(store, services = {}) {
     else switchTab(DOCK_TABS[Number(ev.key) - 1].id)
   }
 
+  const onWpOpticsChange = () => {
+    if (!isOpen || activeTab !== 'wallpaper' || writingSlider || activeSlider) return
+    render()
+  }
+
   document.addEventListener('keydown', onKeyDown)
+  window.addEventListener('dsh-prism-wp-optics-change', onWpOpticsChange)
   const unsub = store.subscribe(() => {
     if (!isOpen || writingSlider) return
     if (activeSlider) {
@@ -3015,6 +3156,7 @@ export function createStudioPanel(store, services = {}) {
     stopCompanions?.()
     unsub()
     document.removeEventListener('keydown', onKeyDown)
+    window.removeEventListener('dsh-prism-wp-optics-change', onWpOpticsChange)
     if (statusTimer) clearTimeout(statusTimer)
     if (host && host.parentNode) host.parentNode.removeChild(host)
     host = null

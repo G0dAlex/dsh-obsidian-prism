@@ -18,6 +18,15 @@ import {
   wpResolveThemeProfile,
   wpRenderBuiltinWorld,
 } from './wallpaper-procedural.js'
+import {
+  WP_OPTICS_CSS_VAR_NAMES,
+  analyzeWallpaperDna,
+  buildFallbackWallpaperDna,
+  computeWallpaperOpticsBundle,
+  getCachedWallpaperDna,
+  setCachedWallpaperDna,
+  getWallpaperBlueNoiseUri,
+} from './wallpaper-optics.js'
 
 const WP_LAYER_ID = 'dsh-prism-wallpaper-layer'
 const WP_ADMIRE_PILL_ID = 'dsh-prism-admire-pill'
@@ -282,6 +291,8 @@ export function createWallpaperController(store) {
       isLibraryHydrated() { return true },
       getMeta() { return null },
       getLibrary() { return [] },
+      getOpticsSnapshot() { return null },
+      selectSwatch() {},
       toggleAdmire() {},
       isAdmiring() { return false },
       dispose() {},
@@ -298,6 +309,7 @@ export function createWallpaperController(store) {
   let procPtr = { x: 0, y: 0 }
   let procTargetPtr = { x: 0, y: 0 }
   let scrimEl = null
+  let grainEl = null
   let admirePill = null
   let currentObjectUrl = null
   let currentMeta = null
@@ -309,7 +321,20 @@ export function createWallpaperController(store) {
   let blurred = false
   let admiring = false
   let micaSampleCanvas = null
+  let dnaSampleCanvas = null
+  let currentDna = null
+  let currentDnaKey = ''
+  let currentOptics = null
+  let lastOpticsSig = ''
+  let videoResampleTimer = 0
   let themeObs = null
+
+  const clearVideoResampleTimer = () => {
+    if (videoResampleTimer) {
+      clearTimeout(videoResampleTimer)
+      videoResampleTimer = 0
+    }
+  }
 
   const syncMicaThemeObserver = (watch) => {
     if (!watch || destroyed) {
@@ -322,7 +347,7 @@ export function createWallpaperController(store) {
     if (!themeObs && document.body && typeof MutationObserver === 'function') {
       try {
         themeObs = new MutationObserver(() => {
-          if (!destroyed) sampleMicaFromMedia()
+          if (!destroyed) sampleOpticsFromMedia(false)
         })
         themeObs.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
       } catch { themeObs = null }
@@ -344,13 +369,46 @@ export function createWallpaperController(store) {
     currentObjectUrl = null
   }
 
+  const emitOpticsChange = (bundle) => {
+    const sig = bundle
+      ? `${bundle.adaptiveTint ? 1 : 0}|${bundle.selectedSwatchIndex}|${bundle.persona}|${bundle.archetype}|${bundle.brand?.hex || ''}|${bundle.directorMood}|${bundle.surfaceMode}|${bundle.apcaLc}`
+      : 'off'
+    if (sig === lastOpticsSig) return
+    lastOpticsSig = sig
+    try {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        const Ev = typeof CustomEvent === 'function' ? CustomEvent : null
+        window.dispatchEvent(Ev ? new Ev('dsh-prism-wp-optics-change', { detail: bundle || null }) : { type: 'dsh-prism-wp-optics-change', detail: bundle || null })
+      }
+    } catch { /* ignore */ }
+  }
+
   const clearMicaVars = () => {
+    currentOptics = null
     const root = document.documentElement
-    if (!root) return
-    root.removeAttribute('data-dsh-prism-wallpaper-mica')
+    if (!root) {
+      emitOpticsChange(null)
+      return
+    }
+    for (const attr of [
+      'data-dsh-prism-wallpaper-mica',
+      'data-dsh-prism-wp-tint',
+      'data-dsh-prism-wp-brand',
+      'data-dsh-prism-wp-persona',
+      'data-dsh-prism-wp-mono',
+      'data-dsh-prism-wp-mood',
+      'data-dsh-prism-wp-surface',
+      'data-dsh-prism-wp-grain',
+    ]) {
+      root.removeAttribute(attr)
+    }
+    for (const k of WP_OPTICS_CSS_VAR_NAMES) {
+      root.style.removeProperty(k)
+    }
     root.style.removeProperty('--op-mica-side')
     root.style.removeProperty('--op-mica-input')
     root.style.removeProperty('--op-mica-accent')
+    emitOpticsChange(null)
   }
 
   const isBuiltinWorldActive = (cfg) => Boolean(
@@ -362,36 +420,138 @@ export function createWallpaperController(store) {
     return mediaEl
   }
 
-  const sampleMicaFromMedia = () => {
+  const getActiveMediaKey = (cfg) => {
+    const builtinId = wpResolveBuiltinWorldId(cfg?.wallpaperBuiltin)
+    if (builtinId !== 'none') return `builtin:${builtinId}`
+    if (currentMeta && currentMeta.id) return `local:${currentMeta.id}`
+    return ''
+  }
+
+  const sampleDnaPixels = (source, isDark, fallbackAccentRgb) => {
+    if (!source) return null
+    if (source.tagName === 'IMG' && source.complete === false) return null
+    if (source.tagName === 'VIDEO' && Number(source.readyState || 0) < 2) return null
+    try {
+      if (!dnaSampleCanvas) {
+        dnaSampleCanvas = document.createElement('canvas')
+        dnaSampleCanvas.width = 64
+        dnaSampleCanvas.height = 36
+      }
+      const ctx = dnaSampleCanvas.getContext('2d', { willReadFrequently: true })
+      if (!ctx) return null
+      ctx.clearRect(0, 0, 64, 36)
+      ctx.drawImage(source, 0, 0, 64, 36)
+      const imgData = ctx.getImageData(0, 0, 64, 36)
+      if (!imgData || !imgData.data) return null
+      return analyzeWallpaperDna(imgData.data, 64, 36, {
+        isLight: !isDark,
+        fallbackAccentRgb,
+      })
+    } catch {
+      return null
+    }
+  }
+
+  const applyOpticsBundleToDom = (bundle, cfg) => {
+    const root = document.documentElement
+    if (!root || !bundle) return
+    currentOptics = bundle
+    for (const [k, v] of Object.entries(bundle.cssVars)) {
+      root.style.setProperty(k, v)
+    }
+    if (cfg.wallpaperMica !== false) root.setAttribute('data-dsh-prism-wallpaper-mica', '1')
+    else root.removeAttribute('data-dsh-prism-wallpaper-mica')
+
+    root.setAttribute('data-dsh-prism-wp-tint', bundle.adaptiveTint ? '1' : '0')
+    if (bundle.adaptiveTint && cfg.palette !== 'host') {
+      root.setAttribute('data-dsh-prism-wp-brand', '1')
+    } else {
+      root.removeAttribute('data-dsh-prism-wp-brand')
+    }
+    if (bundle.adaptiveTint && bundle.persona) {
+      root.setAttribute('data-dsh-prism-wp-persona', bundle.persona)
+    } else {
+      root.removeAttribute('data-dsh-prism-wp-persona')
+    }
+    if (bundle.adaptiveTint && bundle.isMonochrome) {
+      root.setAttribute('data-dsh-prism-wp-mono', '1')
+    } else {
+      root.removeAttribute('data-dsh-prism-wp-mono')
+    }
+    root.setAttribute('data-dsh-prism-wp-mood', bundle.directorMood || 'auto')
+    root.setAttribute('data-dsh-prism-wp-surface', bundle.surfaceMode || 'clear')
+
+    const grainOn = Boolean(cfg.wallpaperFilmGrain !== false && cfg.motionLevel !== 'off' && !batterySaverActive())
+    if (grainOn) {
+      root.setAttribute('data-dsh-prism-wp-grain', '1')
+      if (grainEl && !grainEl.style.backgroundImage) {
+        const uri = getWallpaperBlueNoiseUri(document)
+        if (uri) grainEl.style.backgroundImage = `url("${uri}")`
+      }
+    } else {
+      root.removeAttribute('data-dsh-prism-wp-grain')
+    }
+    emitOpticsChange(bundle)
+  }
+
+  const sampleOpticsFromMedia = (forceResample = false) => {
     const cfg = store.get()
     const root = document.documentElement
     const source = getActiveMediaSource(cfg)
     if (!root) return
-    if (!cfg.enabled || !cfg.wallpaperEnabled || cfg.wallpaperMica === false || !source) {
+    const builtinOn = isBuiltinWorldActive(cfg)
+    const active = Boolean(cfg.enabled && cfg.wallpaperEnabled && (currentMeta || builtinOn))
+    if (!active || (!source && !builtinOn)) {
       clearMicaVars()
       return
     }
-    try {
-      if (!micaSampleCanvas) {
-        micaSampleCanvas = document.createElement('canvas')
-        micaSampleCanvas.width = 30
-        micaSampleCanvas.height = 17
+    const isDark = Boolean(document.body && document.body.hasAttribute('data-ds-dark-theme'))
+    const mediaKey = getActiveMediaKey(cfg)
+    const cacheTag = `${mediaKey}|${isDark ? 'dark' : 'light'}`
+    const fallbackAccent = cfg.palette === 'warm' ? [217, 119, 87] : [102, 157, 246]
+
+    let dna = (!forceResample && currentDna && currentDnaKey === cacheTag && !currentDna.isFallbackDna)
+      ? currentDna
+      : (!forceResample && mediaKey ? getCachedWallpaperDna(mediaKey, isDark) : null)
+
+    if (!dna && source) {
+      dna = sampleDnaPixels(source, isDark, fallbackAccent)
+      if (dna && !dna.isFallbackDna && mediaKey) {
+        setCachedWallpaperDna(mediaKey, isDark, dna)
       }
-      const ctx = micaSampleCanvas.getContext('2d', { willReadFrequently: true })
-      if (!ctx) return
-      ctx.drawImage(source, 0, 0, 30, 17)
-      const imgData = ctx.getImageData(0, 0, 30, 17)
-      const isDark = Boolean(document.body && document.body.hasAttribute('data-ds-dark-theme'))
-      const mica = computeMicaVarsFromRgba(imgData.data, 30, 17, isDark)
-      if (!mica) return
-      root.setAttribute('data-dsh-prism-wallpaper-mica', '1')
-      root.style.setProperty('--op-mica-side', mica.side)
-      root.style.setProperty('--op-mica-input', mica.input)
-      root.style.setProperty('--op-mica-accent', mica.accent)
-    } catch {
-      clearMicaVars()
     }
+    if (!dna) {
+      dna = buildFallbackWallpaperDna(fallbackAccent, !isDark)
+    }
+    currentDna = dna
+    currentDnaKey = cacheTag
+
+    const bundle = computeWallpaperOpticsBundle(dna, cfg, isDark)
+    // Also retain legacy 30x17 5-zone Mica refinement if wallpaperMica is enabled on real pixels
+    if (cfg.wallpaperMica !== false && source) {
+      try {
+        if (!micaSampleCanvas) {
+          micaSampleCanvas = document.createElement('canvas')
+          micaSampleCanvas.width = 30
+          micaSampleCanvas.height = 17
+        }
+        const mctx = micaSampleCanvas.getContext('2d', { willReadFrequently: true })
+        if (mctx) {
+          mctx.drawImage(source, 0, 0, 30, 17)
+          const imgData = mctx.getImageData(0, 0, 30, 17)
+          const mica = computeMicaVarsFromRgba(imgData.data, 30, 17, isDark)
+          if (mica && !bundle.adaptiveTint) {
+            bundle.cssVars['--op-mica-side'] = mica.side
+            bundle.cssVars['--op-mica-input'] = mica.input
+            bundle.cssVars['--op-mica-accent'] = mica.accent
+          }
+        }
+      } catch { /* keep OKLCH bundle values */ }
+    }
+    applyOpticsBundleToDom(bundle, cfg)
   }
+
+  const sampleMicaFromMedia = () => sampleOpticsFromMedia(false)
 
   const exitAdmire = () => {
     if (!admiring) return
@@ -551,8 +711,8 @@ export function createWallpaperController(store) {
     if (layer) {
       layer.style.display = active ? 'block' : 'none'
     }
-    if (active && cfg.wallpaperMica !== false) {
-      sampleMicaFromMedia()
+    if (active) {
+      sampleOpticsFromMedia(false)
       syncMicaThemeObserver(true)
     } else {
       syncMicaThemeObserver(false)
@@ -570,7 +730,10 @@ export function createWallpaperController(store) {
     layer.setAttribute('aria-hidden', 'true')
     scrimEl = document.createElement('div')
     scrimEl.className = 'op-wp-scrim'
+    grainEl = document.createElement('div')
+    grainEl.className = 'op-wp-grain'
     layer.appendChild(scrimEl)
+    layer.appendChild(grainEl)
     document.body.insertBefore(layer, document.body.firstChild)
   }
 
@@ -621,6 +784,9 @@ export function createWallpaperController(store) {
 
   const mountMedia = (src, kind, name, id = 'active') => {
     if (destroyed) return
+    clearVideoResampleTimer()
+    currentDna = null
+    currentDnaKey = ''
     ensureLayer()
     if (mediaEl && mediaEl.parentNode) {
       if (mediaEl.tagName === 'VIDEO') {
@@ -631,7 +797,16 @@ export function createWallpaperController(store) {
     }
     const onReady = () => {
       if (destroyed) return
-      sampleMicaFromMedia()
+      sampleOpticsFromMedia(true)
+      if (kind === 'video') {
+        clearVideoResampleTimer()
+        videoResampleTimer = setTimeout(() => {
+          videoResampleTimer = 0
+          if (!destroyed && mediaEl && mediaEl.tagName === 'VIDEO') {
+            sampleOpticsFromMedia(true)
+          }
+        }, 1200)
+      }
       if (id && libraryItems.length > 0) {
         const entry = libraryItems.find((x) => x.id === id)
         if (entry && !entry.thumb && mediaEl) {
@@ -753,7 +928,7 @@ export function createWallpaperController(store) {
     revokeUrl()
     currentObjectUrl = URL.createObjectURL(file)
     mountMedia(currentObjectUrl, kind, file.name, id)
-    store.update({ wallpaperEnabled: true, wallpaperBuiltin: 'none' })
+    store.update({ wallpaperEnabled: true, wallpaperBuiltin: 'none', wallpaperSwatchIndex: 0 })
     return true
   }
 
@@ -770,7 +945,7 @@ export function createWallpaperController(store) {
       mountMedia(currentObjectUrl, rec.kind || 'image', rec.name, id)
       await persistLibraryIndex()
       if (destroyed) return false
-      store.update({ wallpaperEnabled: true, wallpaperBuiltin: 'none' })
+      store.update({ wallpaperEnabled: true, wallpaperBuiltin: 'none', wallpaperSwatchIndex: 0 })
       return true
     } catch {
       return false
@@ -839,6 +1014,9 @@ export function createWallpaperController(store) {
     try { await idbDeleteKey(WP_RECORD_KEY) } catch { /* ignore */ }
     if (destroyed) return
     revokeUrl()
+    clearVideoResampleTimer()
+    currentDna = null
+    currentDnaKey = ''
     currentMeta = null
     lastActiveId = null
     clearMicaVars()
@@ -925,8 +1103,14 @@ export function createWallpaperController(store) {
     isAdmiring: () => admiring,
     getMeta: () => currentMeta,
     getLibrary: () => libraryItems.slice(),
+    getOpticsSnapshot: () => currentOptics,
+    selectSwatch: (idx) => {
+      const n = Math.max(0, Math.min(3, Math.floor(Number(idx) || 0)))
+      store.update({ wallpaperSwatchIndex: n })
+    },
     dispose() {
       destroyed = true
+      clearVideoResampleTimer()
       stopProceduralLoop()
       syncMicaThemeObserver(false)
       unsub()
@@ -947,8 +1131,13 @@ export function createWallpaperController(store) {
       procCanvas = null
       procCtx = null
       scrimEl = null
+      grainEl = null
       currentMeta = null
+      currentDna = null
+      currentDnaKey = ''
+      currentOptics = null
       micaSampleCanvas = null
+      dnaSampleCanvas = null
       if (document.documentElement) {
         document.documentElement.removeAttribute('data-dsh-prism-wallpaper')
         for (const k of ['--op-wp-opacity', '--op-wp-blur', '--op-wp-scrim', '--op-wp-conv-overlay', '--op-wp-conv-overlay-pct']) {
