@@ -2,6 +2,22 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.11] - 2026-12-29 (子智能体对话框桌宠跟随跃迁、壁纸光学与磨砂玻璃对齐、边缘渐进模糊与多项体验修复)
+
+- **子智能体 / 侧边对话聚焦时桌宠跟随跃迁与分窗光效隔离（`pixel-mascots.js`, `mascot-hop-transition.js`, `mascots.css`, `prism-rim.js`）**：
+  - 聚焦、点击或输入右侧栏子智能体对话（`[data-conversation-variant="embedded"]`）、侧边对话（`[data-sidechat]`）或独立浮窗（`[data-dockkit-float]`）的输入框时，像素桌宠会播放「翻身潜入 -> 弹性蹦出」跨窗格跃迁动画，自动跳至子智能体输入框屋顶，并同步响应子智能体自身的打字、发送、斜杠指令、流式生成、变更文件与模型阵营信号，按需为停留中的嵌入式输入框预留屋顶空间（`data-ag-cs-crab-seat="1"`）。
+  - 仅点击子智能体消息正文不抢夺桌宠；点回主对话正文/主输入框、切换主会话、收起右侧栏（移除 `data-sidebar-right-open`）或隐藏浮窗时，桌宠自动平滑跃迁或弹回主输入框；收起态的右侧栏不再误截获焦点。
+  - `prism-rim.js` 同步补齐分窗光效隔离：子智能体输入框仅在指针位于自身窗格内时响应棱镜光边与屋顶采光，避免与主对话跨分割线串光。
+- **壁纸光学、全局磨砂质感与全分页背景统一（`wallpaper-optics.css`, `wallpaper-optics.js`, `wallpaper.js`, `workbench.css`, `conflict-guard.js`, `config-schema.js`, `state.js`, `studio-panel.js`, `model-picker.css`）**：
+  - 修复本地壁纸未生效及 `conflict-guard.js` 误判消费 `var(--dsw-...)` 官方样式为冲突主题的问题；默认壁纸模糊调整为 `0px` 并自动迁移旧配置，修复左侧栏发黑与 Windows 顶栏背景割裂，并将 144px 顶部渐变穹顶严格限定于根布局容器。
+  - 统一输入框、模型选择器、加号二级菜单、对话表格、右侧栏 DockKit 面板/浮窗（`blur(20px) saturate(118%)`）、开始页指南卡片及底部遥测胶囊的半透磨砂阅读质感；为「轨迹」「上下文」「编队」「统计」等顶部非对话分页补齐统一磨砂背景。
+- **对话边界渐进模糊淡入淡出与左侧导航条精修（`surfaces.css`, `wallpaper-optics.css`, `turn-rail.js`, `turn-rail.css`）**：
+  - 为活跃主对话 `ChatView` 增加顶部与底部渐进模糊羽化层，消息滑出视口边界时呈现柔和模糊淡出效果，同时保留首尾行清晰可读且不遮挡非对话分页工具栏。
+  - 扩大 2–20 轮左侧导航条点间距至 16px 并精确校准悬浮预览定位，下移纵向居中基准、将 `☰` 大纲入口与胶囊对齐同一中心轴，并接入壁纸光谱激活光晕。
+- **概览「审查」轨迹分屏修复与无悬停边缘泛光根治（`overview-card.js`, `overview-card.css`, `prism-rim.js`, `overlay-scrollbar.js`）**：
+  - 修复点击概览「审查」打开右侧分屏「轨迹」页显示“当前会话暂无可用的轨迹视图”空白的问题：适配 DSH 0.4.0 `StoredEntry` 顶层 `entry.inject` 注入并补充 `slots.entries` 回退。
+  - 移除菜单与壁纸输入框的静止常亮边缘泛光，收紧输入框近场响应至 120px 且菜单严格仅在指针移入内部后点亮，同时修复概览卡 `--op-ov-hover` 残留与悬浮滚动条拖拽后高亮残留。
+
 ## [1.2.10] - 2026-12-29 (壁纸光学自适应配色方案移植、新会话底部光效与工作区按钮间距修复)
 
 - **壁纸光学自适应配色方案（OKLCH + APCA + Visual DNA）完整移植（`wallpaper-optics.js`, `wallpaper-optics.css`, `wallpaper.js`, `home-plaque.js`, `conv-aura.js`, `prism-rim.js`, `studio-panel.js`, `dock-tools.js`, `config-schema.js`, `state.js`, `i18n.js`）**：

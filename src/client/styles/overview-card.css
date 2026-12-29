@@ -369,6 +369,12 @@ html[data-dsh-prism="on"][data-cyrene="on"] .op-ag-header-btn[data-active="1"] {
   transition: opacity 180ms ease;
 }
 
+#dsh-prism-overview-card:not(:hover) > .op-ov-rim,
+#dsh-prism-overview-card[data-visible="0"] > .op-ov-rim,
+#dsh-prism-overview-card[data-collision="1"] > .op-ov-rim {
+  opacity: 0;
+}
+
 /* Running state volumetric halo — restrained DSH-aligned active elevation */
 #dsh-prism-overview-card[data-running="1"] {
   border-color: color-mix(in srgb, var(--op-accent, var(--dsw-alias-brand-primary, #669DF6)) 26%, var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08)));

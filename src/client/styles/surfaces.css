@@ -32,18 +32,147 @@ html[data-dsh-prism="on"][data-dsh-prism-chrome="canvas"]:not([data-dsh-prism-pa
   background-color: var(--op-surface-0) !important;
 }
 
-/* Smoked Glass popovers & dropdown menus ONLY (yields backdrop blur if an external glass engine is active) */
-html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) [role="menu"]:not([data-op-mp-enhanced="1"]),
-html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) [role="listbox"] {
-  backdrop-filter: blur(12px) saturate(125%);
-  -webkit-backdrop-filter: blur(12px) saturate(125%);
-  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.1)), var(--dsw-shadow-lv3);
+/* ============================================================================
+ * Unified Obsidian Prism Floating Surface Design Language
+ * Covers EVERY DSH popup/menu/dropdown/slash-menu/context-menu/dialog/tooltip
+ * (`MenuSurface` `[data-menu-material="translucent"]`, `[data-trigger-menu]`,
+ * `[data-menu-popup]`, `[data-context-menu]`, `[data-quote-popover]`, `[role="dialog"]`)
+ * so `+`, `/`, `@`, permission, mode, context menus & dialogs match the composer!
+ * Zero `:has()` selectors; yields blur cleanly when an external glass engine is active.
+ * ========================================================================== */
+
+/* DSH MenuSurface outer frame (`+`/`/`/`@` trigger menus, dropdowns, context menus, submenus)
+ * Mirrors `[data-composer-card]` pixel-for-pixel: borderless `0 0 0 1px` elevation hairline,
+ * identical panel radius, specular top highlight & frosted glass backing for total visual unity. */
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]),
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-trigger-menu],
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-popup]:not([data-op-mp-enhanced="1"]),
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-context-menu],
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-quote-popover] {
+  border-radius: var(--dsw-radius-panel, var(--op-radius-lg, 16px)) !important;
+  border: 0 !important;
+  box-shadow:
+    inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.14)),
+    0 0 0 1px var(--op-line-2, rgba(218, 228, 255, 0.12)),
+    0 14px 36px -12px rgba(0, 0, 0, 0.62),
+    0 2px 8px rgba(0, 0, 0, 0.30) !important;
+}
+
+/* Inner `_material` backdrop layer inside DSH MenuSurface — matches `.op-composer-glass-bg` 1:1 */
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) > div[aria-hidden="true"] {
+  background-color: color-mix(in srgb, var(--op-surface-1, #141418) 84%, transparent) !important;
+  background-image: linear-gradient(176deg, rgba(255, 255, 255, 0.048), rgba(160, 185, 245, 0.016) 36%, rgba(10, 11, 16, 0.14)) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) > div[aria-hidden="true"] {
+  backdrop-filter: blur(24px) saturate(142%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(142%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-glass="0"] [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) > div[aria-hidden="true"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: color-mix(in srgb, var(--op-popover, var(--op-surface-1, #17181E)) 96%, #0d0e13) !important;
+}
+
+/* Legacy/standalone `[role="menu"]` popovers (not wrapped in MenuSurface, not enhanced model picker) */
+html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) [role="menu"]:not([data-op-mp-enhanced="1"]):not([data-menu-material="translucent"]) {
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  border: 1px solid var(--op-line-2, rgba(218, 228, 255, 0.13));
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.12)), var(--dsw-shadow-lv3);
   background-image: var(--op-menu-sheen, none);
 }
 
-/* Crisp specular hairline on dialogs without expensive full-screen backdrop blur */
-html[data-dsh-prism="on"][data-dsh-prism-glass="1"] [role="dialog"] {
-  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.1)), var(--dsw-shadow-lv3);
+/* Slash / `+` / `@` Trigger Command Menu (`[data-trigger-menu]`) — floats cleanly above composer */
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-trigger-menu] {
+  bottom: calc(100% + 8px) !important;
+  padding: 6px !important;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-trigger-menu][data-overflow-below]::after {
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--op-surface-1, #141418) 88%, transparent)) !important;
+  border-radius: 0 0 var(--op-radius-md, 10px) var(--op-radius-md, 10px);
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-trigger-menu] [role="listbox"] {
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  gap: 2px;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-trigger-menu] [role="option"],
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-trigger-menu] button[class*="_item_"] {
+  border-radius: var(--op-radius-sm, 8px) !important;
+  padding: 6px 10px !important;
+  transition: background-color 120ms ease, box-shadow 120ms ease, color 120ms ease;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-trigger-menu] [role="option"][aria-selected="true"],
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-trigger-menu] button[class*="_active_"] {
+  background: color-mix(in srgb, var(--op-accent, #669DF6) 13%, rgba(255, 255, 255, 0.04)) !important;
+  box-shadow:
+    inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.10)),
+    inset 0 0 0 1px color-mix(in srgb, var(--op-accent, #669DF6) 20%, rgba(255, 255, 255, 0.06)) !important;
+  color: var(--op-ink-1, var(--dsw-alias-label-primary)) !important;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-trigger-menu] [class*="_sectionTitle_"],
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-trigger-menu] [class*="_groupTitle_"],
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-group-heading] {
+  letter-spacing: 0.03em;
+  font-weight: 600;
+  color: var(--op-ink-3, var(--dsw-alias-label-tertiary));
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-trigger-menu] kbd,
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-trigger-menu] [class*="_drillHint_"] {
+  border-radius: 5px;
+  border: 1px solid var(--op-line-2, rgba(218, 228, 255, 0.16));
+  background: color-mix(in srgb, var(--op-surface-2, #1C1C22) 72%, transparent);
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.08));
+}
+
+/* Unified menu item polish across all DSH dropdowns & context menus */
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitem"],
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitemradio"],
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitemcheckbox"] {
+  border-radius: var(--op-radius-sm, 8px);
+  transition: background-color 120ms ease, box-shadow 120ms ease, color 120ms ease;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitem"]:hover:not(:disabled),
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitemradio"]:hover:not(:disabled),
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitemcheckbox"]:hover:not(:disabled),
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitem"][data-highlighted],
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitemradio"][data-highlighted] {
+  background: var(--op-accent-soft, rgba(102, 157, 246, 0.14));
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.08));
+}
+
+/* Unified Modal Dialogs (`[role="dialog"]`) & Tooltips (`[role="tooltip"]`) */
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [role="dialog"]:not(#dsh-prism-studio-host):not(.op-omni-modal):not(.op-side-stage) {
+  border-radius: var(--op-radius-lg, 16px);
+  border: 1px solid var(--op-line-2, rgba(218, 228, 255, 0.14));
+  background-color: color-mix(in srgb, var(--op-surface-1, #141418) 92%, transparent);
+  background-image:
+    radial-gradient(115% 68px at 50% 0, color-mix(in srgb, var(--op-accent, #669DF6) 8%, transparent), transparent 74%),
+    var(--op-menu-sheen, linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 36%));
+  box-shadow:
+    inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.14)),
+    0 24px 60px -16px rgba(0, 0, 0, 0.72);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]):not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [role="dialog"]:not(#dsh-prism-studio-host):not(.op-omni-modal):not(.op-side-stage) {
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-portal][role="tooltip"] {
+  border: 1px solid var(--op-line-2, rgba(218, 228, 255, 0.15));
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.12)), var(--op-shadow-2, 0 8px 22px -6px rgba(0, 0, 0, 0.56));
 }
 
 /* Subtle DSH hero & empty-state typography tint matching active palette */
@@ -64,14 +193,42 @@ html[data-dsh-prism="on"][data-dsh-prism-cjk="1"] .markdown-body li {
  * Dual Light Theme Porcelain Refinement (upstream v1.0.9 #356)
  * Eliminates double borders on light + soft rounded overlay menus & popovers.
  * -------------------------------------------------------------------------- */
-html[data-dsh-prism="on"][data-dsh-prism-glass="1"] body:not([data-ds-dark-theme]) [role="menu"]:not([data-op-mp-enhanced="1"]),
-html[data-dsh-prism="on"][data-dsh-prism-glass="1"] body:not([data-ds-dark-theme]) [role="listbox"] {
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]),
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-trigger-menu],
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-menu-popup]:not([data-op-mp-enhanced="1"]),
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-context-menu] {
+  border-color: rgba(15, 23, 42, 0.11) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 16px 38px -12px rgba(30, 58, 138, 0.16),
+    0 2px 6px rgba(15, 23, 42, 0.06) !important;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) > div[aria-hidden="true"] {
+  background-color: color-mix(in srgb, var(--op-popover, #FFFFFF) 90%, transparent) !important;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(244, 248, 255, 0.42) 48%, transparent) !important;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-trigger-menu][data-overflow-below]::after {
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--op-popover, #FFFFFF) 92%, transparent)) !important;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [role="dialog"]:not(#dsh-prism-studio-host):not(.op-omni-modal):not(.op-side-stage) {
+  background-color: color-mix(in srgb, var(--op-surface-1, #FFFFFF) 94%, transparent);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 22px 52px -14px rgba(15, 23, 42, 0.20),
+    0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-glass="1"] body:not([data-ds-dark-theme]) [role="menu"]:not([data-op-mp-enhanced="1"]):not([data-menu-material="translucent"]) {
   border-color: rgba(15, 23, 42, 0.11);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 14px 34px -10px rgba(30, 58, 138, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-corners="soft"] body:not([data-ds-dark-theme]) [role="menu"],
-html[data-dsh-prism="on"][data-dsh-prism-corners="soft"] body:not([data-ds-dark-theme]) [role="listbox"] {
+html[data-dsh-prism="on"][data-dsh-prism-corners="soft"] body:not([data-ds-dark-theme]) [data-menu-material="translucent"] {
   outline: none !important;
 }
 
@@ -291,12 +448,14 @@ html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-pa
   transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
+html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-sidebar-list-area] [data-row-key][aria-selected="true"],
 html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-sidebar-list-area] [data-row-key][data-active="true"],
 html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-sidebar-list-area] [data-row-key][aria-current="page"],
 html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-sidebar-list-area] [data-row-key][class*="_selected_"] {
   box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.08));
 }
 
+html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-sidebar-list-area] [data-row-key][aria-selected="true"]::before,
 html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-sidebar-list-area] [data-row-key][data-active="true"]::before,
 html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-sidebar-list-area] [data-row-key][aria-current="page"]::before,
 html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-sidebar-list-area] [data-row-key][class*="_selected_"]::before {
@@ -454,4 +613,101 @@ html[data-dsh-prism="on"][data-dsh-prism-admire="1"] body > :not(#dsh-prism-wall
 #dsh-prism-admire-pill:hover {
   border-color: rgba(255, 255, 255, 0.34);
   background: rgba(20, 22, 28, 0.9);
+}
+
+/* 9. Progressive Scroll-Edge Blur & Feathered Text Fade (Antigravity-style)
+ * Sticky pseudo-elements on ChatView's `.frame` (`@deepseek-ai/dsh-client-ui-chat`)
+ * progressively blur and dissolve scrolling chat text at the top header lip and
+ * above the floating composer — without touching `[data-conversation-scroll]` with
+ * `mask-image` (no Chromium Backdrop Root) and without affecting `轨迹`/`上下文`/`编队` tabs. */
+html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll] {
+  scroll-padding-top: 46px !important;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] [class*="_scroll"] {
+  padding-top: 38px !important;
+  padding-bottom: 42px !important;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::before {
+  content: "";
+  position: sticky;
+  top: 0;
+  z-index: 7;
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  height: 54px;
+  margin-bottom: -54px;
+  pointer-events: none;
+  background-image: linear-gradient(
+    to bottom,
+    var(--op-surface-0, var(--dsw-alias-bg-base, #0B0B0E)) 0px,
+    color-mix(in srgb, var(--op-surface-0, var(--dsw-alias-bg-base, #0B0B0E)) 78%, transparent) 16px,
+    color-mix(in srgb, var(--op-surface-0, var(--dsw-alias-bg-base, #0B0B0E)) 30%, transparent) 34px,
+    transparent 54px
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0px,
+    rgba(0, 0, 0, 0.90) 14px,
+    rgba(0, 0, 0, 0.48) 28px,
+    rgba(0, 0, 0, 0.14) 42px,
+    transparent 54px
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0px,
+    rgba(0, 0, 0, 0.90) 14px,
+    rgba(0, 0, 0, 0.48) 28px,
+    rgba(0, 0, 0, 0.14) 42px,
+    transparent 54px
+  );
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::before {
+  backdrop-filter: blur(12px) saturate(114%);
+  -webkit-backdrop-filter: blur(12px) saturate(114%);
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::after {
+  content: "";
+  position: sticky;
+  bottom: calc(var(--dsh-composer-height, 152px) - 6px);
+  z-index: 6;
+  display: block;
+  flex: 0 0 auto;
+  width: min(100%, calc(var(--dsh-chat-content-width, 880px) + 64px));
+  margin-inline: auto;
+  height: 42px;
+  margin-top: -42px;
+  pointer-events: none;
+  background-image: linear-gradient(
+    to top,
+    var(--op-surface-0, var(--dsw-alias-bg-base, #0B0B0E)) 0px,
+    color-mix(in srgb, var(--op-surface-0, var(--dsw-alias-bg-base, #0B0B0E)) 72%, transparent) 14px,
+    color-mix(in srgb, var(--op-surface-0, var(--dsw-alias-bg-base, #0B0B0E)) 24%, transparent) 28px,
+    transparent 42px
+  );
+  -webkit-mask-image:
+    linear-gradient(to top, #000 0px, rgba(0, 0, 0, 0.86) 12px, rgba(0, 0, 0, 0.42) 24px, rgba(0, 0, 0, 0.12) 34px, transparent 42px),
+    linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to top, #000 0px, rgba(0, 0, 0, 0.86) 12px, rgba(0, 0, 0, 0.42) 24px, rgba(0, 0, 0, 0.12) 34px, transparent 42px),
+    linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  mask-composite: intersect;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::after {
+  backdrop-filter: blur(10px) saturate(112%);
+  -webkit-backdrop-filter: blur(10px) saturate(112%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-dsh-prism="on"] [data-conversation-content][data-content-phase="active"] [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::before,
+  html[data-dsh-prism="on"] [data-conversation-content][data-content-phase="active"] [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
 }

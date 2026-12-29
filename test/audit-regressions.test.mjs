@@ -12,7 +12,7 @@ import { BOREALIS_STUDIO_PRESETS, borealisPresetPatch, activeBorealisPreset, THE
 import { attachSessionTelemetryController, extractSessionMetrics, insertCompactIntoComposer } from '../src/client/features/session-telemetry.js'
 import { normalizeNonGitDiffResponse, ngdInferLang, ngdTokenizeCodeLine, ngdComputeInlineWordDiff, ngdBuildHunkView } from '../src/client/features/non-git-diff.js'
 import { analyzePluginConflicts } from '../src/client/features/conflict-guard.js'
-import { createOverviewCardController, ovIsElementVisible, shouldPushOverviewLayout, invokeSidebarTabOpen, pickArtifactIconKey } from '../src/client/features/overview-card.js'
+import { createOverviewCardController, ovIsElementVisible, shouldPushOverviewLayout, invokeSidebarTabOpen, pickArtifactIconKey, resolveTrajectoryEntryInject } from '../src/client/features/overview-card.js'
 import { computeOverlayScrollbarMetrics } from '../src/client/features/overlay-scrollbar.js'
 import { resolveRippleAmbientScale } from '../src/client/features/matrix-ripple.js'
 import { computeConvAuraOptics, caSampleHorizonTone, caResolveSpectrumCode, CA_SEMANTIC_MODES } from '../src/client/features/conv-aura.js'
@@ -75,8 +75,8 @@ import {
   wpRenderBuiltinWorld,
 } from '../src/client/features/wallpaper-procedural.js'
 import { WP_PLAQUE_ID } from '../src/client/features/home-plaque.js'
-import { trFindNativeTurnRails, trFoldHistoricalSteps } from '../src/client/features/turn-rail.js'
-import { drawPrismRimRectPath, parseCornerShapeK } from '../src/client/features/prism-rim.js'
+import { trFindNativeTurnRails, trFoldHistoricalSteps, trShouldUseSpacedPitch } from '../src/client/features/turn-rail.js'
+import { drawPrismRimRectPath, parseCornerShapeK, computeFocusRimAnchors } from '../src/client/features/prism-rim.js'
 import { DEFAULT_CONFIG, normalizeConfig } from '../src/shared/config-schema.js'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
@@ -2132,9 +2132,27 @@ test('Issue #7 regressions (all 8 items): draft poll, vial non-reentrant wake & 
   assert.equal(DEFAULT_CONFIG.navRail, true)
   const trCss = fs.readFileSync(path.join(ROOT, 'src/client/styles/turn-rail.css'), 'utf8')
   assert.match(trCss, /\[data-op-turn-rail="1"\] button\[data-index\]::before/)
+  assert.match(trCss, /\[data-op-turn-rail="1"\]\[data-op-turn-rail-spaced="1"\] \[class\*="_marks"\]/)
+  assert.match(trCss, /top:\s*calc\(var\(--turn-rail-band\)\s*\*\s*0\.56\)/)
   assert.match(trCss, /\.op-nav-outline-trigger/)
   assert.match(trCss, /\.op-nav-outline-popover/)
   assert.equal(trCss.includes(':has('), false)
+  const mkSpacedRail = (count, vpH = 860, inlineH = count * 10 + 2, firstIdx = 0) => {
+    const parentElement = { style: { height: `${inlineH}px` } }
+    const marks = Array.from({ length: count }, (_, i) => ({
+      parentElement,
+      getAttribute: (k) => (k === 'data-index' ? String(firstIdx + i) : null),
+    }))
+    return {
+      querySelectorAll: () => marks,
+      closest: () => ({ getBoundingClientRect: () => ({ height: vpH }) }),
+    }
+  }
+  assert.equal(trShouldUseSpacedPitch(mkSpacedRail(2)), true)
+  assert.equal(trShouldUseSpacedPitch(mkSpacedRail(12)), true)
+  assert.equal(trShouldUseSpacedPitch(mkSpacedRail(25)), false)
+  assert.equal(trShouldUseSpacedPitch(mkSpacedRail(10, 860, 402, 0)), false, 'Partially virtualized rail must keep native 10px pitch')
+  assert.equal(trShouldUseSpacedPitch(mkSpacedRail(10, 860, 102, 5)), false, 'Scrolled virtualized rail starting past index 0 must keep native 10px pitch')
   const fakeNav = {
     closest: () => null,
     querySelector: (sel) => (sel === 'button[data-index]' ? {} : null),
@@ -2166,6 +2184,18 @@ test('Issue #7 regressions (all 8 items): draft poll, vial non-reentrant wake & 
   assert.match(ovCss, /\.op-ov-sec-list\[data-op-ov-sec-anim="open"\]/)
   assert.match(ovCss, /\.op-ov-menu-btn/)
   assert.match(ovCss, /\.op-ov-divider\s*\{[\s\S]*linear-gradient\(/)
+  // DSH 0.4.0 StoredEntry places `inject` at top level (`entry.inject`), NOT `entry.options.inject`
+  const topInjectOut = resolveTrajectoryEntryInject({
+    options: { id: 'trajectory' },
+    inject: (sid) => ({ hooks: { duration: { getSnapshot: () => true } }, sessionSeen: sid }),
+  }, 'sess-42')
+  assert.equal(topInjectOut.sessionSeen, 'sess-42')
+  assert.equal(typeof topInjectOut.hooks?.duration?.getSnapshot, 'function')
+  const legacyInjectOut = resolveTrajectoryEntryInject({
+    options: { id: 'trajectory', inject: (sid) => ({ legacy: sid }) },
+  }, 'sess-99')
+  assert.equal(legacyInjectOut.legacy, 'sess-99')
+  assert.deepEqual(resolveTrajectoryEntryInject(null, 'sess-0'), {})
 
   // 12. Upstream Conversation Ambient Aura (`conv-aura.js`) & Markdown Single-Tilde Guard (`markdown-st-guard.js`)
   assert.equal(DEFAULT_CONFIG.convAura, true)
@@ -2449,4 +2479,14 @@ test('Hero workspace row gap and conv-aura Hero + post-reload recovery (zero-dep
     caCtrl?.dispose()
     globalThis.MutationObserver = prevMO
   }
+})
+
+test('prism-rim Option A focus anchors place top & bottom refraction crests accurately', () => {
+  const anchors = computeFocusRimAnchors({ x: 100, y: 500, w: 600, h: 120 })
+  assert.ok(anchors.top.gx > 100 && anchors.top.gx < 700)
+  assert.ok(anchors.top.gy < 500, 'top crest should sit slightly above composer top edge')
+  assert.ok(anchors.top.radius >= 190 && anchors.top.radius <= 340)
+  assert.ok(anchors.bottom.gx > 100 && anchors.bottom.gx < anchors.top.gx)
+  assert.ok(anchors.bottom.gy > 620, 'bottom counter-crest should sit slightly below composer bottom edge')
+  assert.ok(anchors.bottom.alphaMul > 0 && anchors.bottom.alphaMul < 1)
 })

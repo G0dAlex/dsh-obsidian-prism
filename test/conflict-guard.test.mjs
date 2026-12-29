@@ -75,3 +75,23 @@ test('analyzePluginConflicts flags duplicate wallpaper overlap with a 1-click fi
   assert.equal(wp.statusKey, 'cgStatusWallpaperDup')
   assert.deepEqual(wp.fixAction.patch, { wallpaperEnabled: false })
 })
+
+test('analyzePluginConflicts never misclassifies ordinary UI plugins that merely consume var(--dsw-*) tokens', () => {
+  const uiConsumerCss = `
+    .hp-card {
+      background: var(--dsw-alias-bg-base);
+      color: var(--dsw-alias-label-primary);
+      border-color: var(--dsw-alias-brand-primary);
+    }
+    .hp-side { background: var(--dsw-specific-sidebar-fill); }
+  `
+  const report = analyzePluginConflicts({
+    styles: [
+      { id: 'dsh-homepage-css', pluginCss: 'dsh-homepage', text: uiConsumerCss },
+      { id: 'dshmarket-css', pluginCss: 'dshmarket', text: uiConsumerCss },
+    ],
+  }, { enabled: true, palette: 'host', conflictMode: 'smart' })
+
+  assert.equal(report.hasExternalTheme, false, 'reading var(--dsw-*) must never trigger ext-theme')
+  assert.equal(report.shouldYieldTheme, false, 'palette=host with no real external theme must not trigger ext-theme-yield')
+})

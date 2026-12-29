@@ -321,7 +321,9 @@ function caParseRgbTriplet(raw) {
 function caReadWallpaperGlow(doc, cfg) {
   const html = doc?.documentElement
   if (!html) return null
-  if (cfg?.palette === 'host' || html.getAttribute?.('data-dsh-prism-ext-theme-yield') === '1') return null
+  const yieldToExt = html.getAttribute?.('data-dsh-prism-ext-theme-yield') === '1'
+    || (cfg?.palette === 'host' && html.getAttribute?.('data-dsh-prism-ext-theme') === '1')
+  if (yieldToExt) return null
   if (html.getAttribute?.('data-dsh-prism-wallpaper') !== 'on') return null
   if (html.getAttribute?.('data-dsh-prism-wp-tint') !== '1' || html.getAttribute?.('data-dsh-prism-wp-brand') !== '1') return null
   const r0 = caParseRgbTriplet(html.style?.getPropertyValue?.('--op-wp-glow-0-rgb'))

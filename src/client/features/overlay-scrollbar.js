@@ -230,6 +230,9 @@ export function createOverlayScrollbarController(store, ctx) {
     dragging = false
     if (trackEl) {
       trackEl.setAttribute('data-dragging', '0')
+      if (typeof trackEl.matches === 'function' && !trackEl.matches(':hover')) {
+        trackEl.setAttribute('data-hovered', '0')
+      }
       if (dragPointerId !== null) {
         try { trackEl.releasePointerCapture?.(dragPointerId) } catch { /* ignore */ }
       }

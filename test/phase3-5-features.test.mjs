@@ -15,7 +15,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 test('Phase 3-5 config defaults and integer range validation work properly', () => {
   assert.equal(DEFAULT_CONFIG.wallpaperEnabled, false)
   assert.equal(DEFAULT_CONFIG.wallpaperOpacity, 45)
-  assert.equal(DEFAULT_CONFIG.wallpaperBlur, 4)
+  assert.equal(DEFAULT_CONFIG.wallpaperBlur, 0)
   assert.equal(DEFAULT_CONFIG.mascot, 'off')
   assert.equal(DEFAULT_CONFIG.vialEnabled, true)
   assert.equal(DEFAULT_CONFIG.vialCeilingK, '200')

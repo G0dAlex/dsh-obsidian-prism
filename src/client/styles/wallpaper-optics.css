@@ -10,23 +10,261 @@
  *
  * Strictly zero relational pseudo-class selectors, zero undefined `--op-*` variables,
  * explicit `corner-shape: round !important;` on every circle/pill, and automatic
- * yield to `palette="host"`, `host-first` external themes, and Wallpaper Engine.
+ * yield to external themes (`ext-theme-yield="1"` / `wp-brand` gate) and Wallpaper Engine.
  * ========================================================================== */
 
 /* --------------------------------------------------------------------------
- * 1. Enhanced Wallpaper Stage (Focal Object-Position, Highlight Rolloff & Grain)
+ * 1. Enhanced Wallpaper Stage (Upstream Dark-Cinema Exposure, 4-Zone Cloud & Grain)
  * -------------------------------------------------------------------------- */
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-wallpaper-layer .op-wp-media {
   object-fit: var(--op-wp-fit, cover);
   object-position: var(--op-wp-obj-pos, 50% 42%);
-  filter: var(--op-wp-filter, blur(var(--op-wp-blur, 4px)));
+  filter: var(--op-wp-filter, blur(var(--op-wp-blur, 0px)));
   transition: opacity 320ms ease-out, filter 320ms ease-out, object-position 320ms ease-out;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-wallpaper-layer .op-wp-media {
+  opacity: var(--op-wp-media-opacity, var(--op-wp-opacity, 0.64)) !important;
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-wallpaper-layer .op-wp-scrim {
   background-color: var(--op-wp-l0, var(--op-surface-0, #0B0B0E));
   background-image: var(--op-wp-cloud-bg, none);
   transition: opacity 320ms ease-out, background-color 320ms ease-out;
+}
+
+/* Upstream Dark Cinema 4-zone spatial luminance cloud replaces flat opaque dark scrim */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-wallpaper-layer .op-wp-scrim {
+  opacity: 1 !important;
+  background-color: rgba(var(--op-wp-glass-rgb, 18, 20, 28), var(--op-wp-dim-alpha, 0.14)) !important;
+  background-image: var(--op-wp-cloud-bg, none) !important;
+}
+
+/* Clear cinema stage lets the full wallpaper breathe cleanly behind conversation,
+ * left sidebar & Windows top titlebar (`rgba(0, 0, 0, 0)` makes DSH's native
+ * `titleBarOverlay` around Windows `- □ ×` transparent over our frosted top bar!). */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) {
+  --dsw-alias-bg-base: transparent !important;
+  --dsw-specific-sidebar-fill: rgba(0, 0, 0, 0) !important;
+}
+
+/* Upstream frosted translucent sidebar (works under obsidian, warm, AND stock host palette!).
+ * CRITICAL (DSH Windows `position: fixed` descendants): NEVER put `backdrop-filter`, `transform`,
+ * `filter`, or `contain` directly on `[class*="_sidebarCol"]`, because DSH places the top-left
+ * `[|]` sidebar toggle and collapsed `+` button as `position: fixed` inside `_sidebarCol`
+ * (which has `overflow: hidden`). Mounting the frosted glass on `_sidebarCol::before` (`z-index: -1`)
+ * keeps `_sidebarCol` free of containing-block traps so fixed top-left controls stay 100% visible! */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_frame"] > [class*="_sidebarCol"] {
+  position: relative;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-right: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_frame"] > [class*="_sidebarCol"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  /* Single translucent glass layer (never double-stack background-color + background-image!)
+   * calibrated to Antigravity's ~46%–54% airy frosted violet sidebar depth. */
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), clamp(0.42, calc(var(--op-wp-glass-side-a, 0.56) - 0.14), 0.54)) !important;
+  background-image: none !important;
+  box-shadow: inset -1px 0 0 rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.15);
+  transition: background-color 280ms ease-out;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [class*="_frame"] > [class*="_sidebarCol"]::before {
+  backdrop-filter: blur(14px) saturate(122%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(122%) !important;
+}
+
+/* Harmonize sidebar New Session button over frosted wallpaper glass */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_sidebarCol"] [class*="_newSession"] button,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_sidebarCol"] button[class*="_newSession"] {
+  background-color: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.54) !important;
+  border: 1px solid rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.18) !important;
+  box-shadow: inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.14)) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_sidebarCol"] [class*="_newSession"] button:hover,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_sidebarCol"] button[class*="_newSession"]:hover {
+  background-color: rgba(var(--op-wp-prism-0-rgb, 180, 150, 230), 0.18) !important;
+  border-color: rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.34) !important;
+}
+
+/* Antigravity-style frosted reading veil for DSH right sidebar (DockKit docked,
+ * empty, fullscreen & floating panes). Mounted on `::before` (`z-index: -1`)
+ * inside `.tabCell` / `.emptyTabHost` (`z-index: 10`) so `backdrop-filter`
+ * smoothly blurs bright wallpapers behind files, diffs, Start guide & terminals
+ * without turning `[data-dockkit-pane]` into a `position: fixed` containing block
+ * and without colliding with DSH's `[data-sidebar-right-flash]::after` (`z-index: 7`). */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-empty],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-host="dock"] > [data-dockkit-pane],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-empty] > [data-dockkit-pane],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-float] {
+  background-color: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-host="dock"] > [data-dockkit-pane],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-empty] > [data-dockkit-pane] {
+  position: relative;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-host="dock"][data-dockkit-column="0"] > [data-dockkit-pane] {
+  border-left: 1px solid rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.14) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-dockkit-host="dock"][data-dockkit-column="0"] > [data-dockkit-pane] {
+  border-left: 1px solid rgba(15, 23, 42, 0.10) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-host="dock"] > [data-dockkit-pane]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-empty] > [data-dockkit-pane]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), clamp(0.48, calc(var(--op-wp-glass-aux-a, 0.58) - 0.05), 0.60)) !important;
+  background-image: none !important;
+  transition: background-color 280ms ease-out;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-dockkit-host="dock"] > [data-dockkit-pane]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-dockkit-empty] > [data-dockkit-pane]::before {
+  backdrop-filter: blur(20px) saturate(118%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(118%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="0"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-host="dock"] > [data-dockkit-pane]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="0"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-empty] > [data-dockkit-pane]::before {
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.82) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-dockkit-host="dock"] > [data-dockkit-pane]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-dockkit-empty] > [data-dockkit-pane]::before {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), clamp(0.68, var(--op-wp-glass-aux-a, 0.74), 0.82)) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="0"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-dockkit-host="dock"] > [data-dockkit-pane]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="0"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-dockkit-empty] > [data-dockkit-pane]::before {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.90) !important;
+}
+
+/* Fullscreen right sidebar covers the conversation column (z-index: 40):
+ * raise opacity & blur so underlying conversation prose never ghosts through. */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-right-panel="fullscreen"] [data-dockkit-host="dock"] > [data-dockkit-pane]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-right-panel="fullscreen"] [data-dockkit-empty] > [data-dockkit-pane]::before {
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), clamp(0.76, calc(var(--op-wp-glass-aux-a, 0.58) + 0.18), 0.86)) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-sidebar-right-panel="fullscreen"] [data-dockkit-host="dock"] > [data-dockkit-pane]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-sidebar-right-panel="fullscreen"] [data-dockkit-empty] > [data-dockkit-pane]::before {
+  backdrop-filter: blur(24px) saturate(116%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(116%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-sidebar-right-panel="fullscreen"] [data-dockkit-host="dock"] > [data-dockkit-pane]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-sidebar-right-panel="fullscreen"] [data-dockkit-empty] > [data-dockkit-pane]::before {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.90) !important;
+}
+
+/* Detached floating DockKit panels & overlay file-tree drawers stay frosted & legible */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-float]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.74) !important;
+  box-shadow: inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-dockkit-float]::before {
+  backdrop-filter: blur(20px) saturate(122%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(122%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-dockkit-float]::before {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.88) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-pane] [class*="_navigator"][class*="_fill"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.88) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-dockkit-pane] [class*="_navigator"][class*="_fill"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.94) !important;
+}
+
+/* Harmonize right-sidebar Start guide cards (both native GuideBody & better-sidebar
+ * carry `[data-sidebar-right-guide-entry]`) from heavy opaque `#1e1e22` blocks into
+ * cohesive translucent frosted glass cards matching the sidebar & composer. */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-pane] [data-sidebar-right-guide-entry],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-float] [data-sidebar-right-guide-entry] {
+  background-color: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.44) !important;
+  border: 1px solid rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.16) !important;
+  box-shadow:
+    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.14)),
+    0 4px 14px -6px rgba(0, 0, 0, 0.28) !important;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-pane] [data-sidebar-right-guide-entry]:hover,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-dockkit-float] [data-sidebar-right-guide-entry]:hover {
+  background-color: rgba(var(--op-wp-prism-0-rgb, 180, 150, 230), 0.18) !important;
+  border-color: rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.34) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 6px 18px -6px rgba(var(--op-wp-prism-0-rgb, 180, 150, 230), 0.26) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-dockkit-pane] [data-sidebar-right-guide-entry],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-dockkit-float] [data-sidebar-right-guide-entry] {
+  background-color: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.68) !important;
+  border-color: rgba(15, 23, 42, 0.10) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 4px 12px -6px rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-dockkit-pane] [data-sidebar-right-guide-entry]:hover,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-dockkit-float] [data-sidebar-right-guide-entry]:hover {
+  background-color: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.88) !important;
+  border-color: rgba(var(--op-wp-brand-rgb, 37, 99, 235), 0.30) !important;
+}
+
+/* Frosted bottom telemetry capsule over wallpaper so scrolled chat prose behind
+ * the sticky composer seat never collides with the telemetry counters. */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-vial="1"][data-dsh-prism-capsule="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-op-pulse-footer="1"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.66) !important;
+  border-color: rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.18) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-vial="1"][data-dsh-prism-capsule="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-op-pulse-footer="1"] {
+  backdrop-filter: blur(12px) saturate(126%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(126%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-vial="1"][data-dsh-prism-capsule="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-op-pulse-footer="1"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.82) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+/* Transparent sticky composer seat over wallpaper */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-seat] {
+  background-color: transparent !important;
+  background-image: linear-gradient(180deg, transparent 0%, rgba(var(--op-wp-glass-rgb, 18, 20, 28), 0.22) 100%) !important;
 }
 
 #dsh-prism-wallpaper-layer .op-wp-grain {
@@ -57,12 +295,12 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-admire="
 
 /* --------------------------------------------------------------------------
  * 2. Full-Site Adaptive Color Scheme Override (OKLCH 5-Layer Surface + Brand)
- * Specificity (0,8,2) cleanly beats Obsidian / Warm / Borealis / Accent presets
- * while yielding automatically when `palette="host"`, `wallpaperAdaptiveTint=false`,
- * external theme yield, or external Wallpaper Engine is active.
+ * Driven by `[data-dsh-prism-wp-brand="1"]` (automatically active on Obsidian,
+ * Warm, AND stock DSH `palette="host"` when no external theme is active; yields
+ * automatically to Cyrene/Codex UI when `ext-theme-yield="1"` or external theme wins).
  * -------------------------------------------------------------------------- */
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-wp-brand="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme],
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-wp-brand="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-wp-brand="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-wp-brand="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) {
   --op-surface-0: var(--op-wp-l0);
   --op-surface-1: var(--op-wp-l1);
   --op-surface-2: var(--op-wp-l2);
@@ -99,84 +337,564 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
   --op-aura-a: rgba(var(--op-wp-glow-0-rgb), 0.24);
   --op-aura-b: rgba(var(--op-wp-glow-1-rgb), 0.18);
   --op-aura-c: rgba(var(--op-wp-glow-2-rgb), 0.16);
+
+  /* Direct DSH semantic brand bridge so stock `palette="host"` also adapts active tabs & accents */
+  --dsw-alias-brand-primary: var(--op-wp-brand);
+  --dsw-alias-border-selected: var(--op-wp-brand);
+  --dsw-alias-label-deep-diving: var(--op-wp-brand);
+  --dsw-alias-label-deep-diving-shimmer: var(--op-wp-brand-deep);
+  --dsw-alias-link: var(--op-wp-brand-deep);
+  --dsw-alias-state-business-primary: var(--op-wp-brand);
+  --dsw-alias-state-business-tertiary: var(--op-wp-brand-soft);
+  --dsw-alias-button-primary-fill: var(--op-wp-brand);
+  --dsw-alias-button-primary-hover: var(--op-wp-brand-deep);
+  --dsw-alias-appearance-selected-fill: var(--op-wp-brand-soft);
+  --dsw-alias-appearance-selected-border: var(--op-wp-brand);
+  --dsw-alias-interactive-bg-active: var(--op-wp-brand-soft-2);
+  --dsw-alias-interactive-bg-hover-accent: var(--op-wp-brand-soft-2);
+  --dsw-specific-sidebar-nav-item-active: var(--op-wp-brand-soft);
+  --dsw-specific-sidebar-nav-item-active-accent: var(--op-wp-brand-soft-2);
+  --dsw-alias-bg-document-selection: rgba(var(--op-wp-brand-rgb), 0.28);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-wp-brand="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] {
-  --op-menu: rgba(var(--op-wp-glass-rgb), 0.90);
-  --op-menu-head: rgba(var(--op-wp-l2-rgb), 0.94);
-  --op-popover: rgba(var(--op-wp-glass-rgb), 0.92);
-  --op-bubble: rgba(var(--op-wp-l2-rgb), 0.72);
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-wp-brand="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] {
+  --op-menu: rgba(var(--op-wp-glass-rgb), 0.76);
+  --op-menu-head: rgba(var(--op-wp-l2-rgb), 0.86);
+  --op-popover: rgba(var(--op-wp-glass-rgb), 0.80);
+  --op-bubble: rgba(var(--op-wp-l2-rgb), 0.64);
   --op-bubble-hl: rgba(var(--op-wp-prism-0-rgb), 0.18);
   --op-specular: var(--op-wp-glass-rim);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-wp-brand="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) {
-  --op-menu: rgba(var(--op-wp-glass-rgb), 0.93);
-  --op-menu-head: rgba(var(--op-wp-l1-rgb), 0.96);
-  --op-popover: rgba(var(--op-wp-glass-rgb), 0.94);
-  --op-bubble: rgba(var(--op-wp-l2-rgb), 0.80);
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-wp-brand="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) {
+  --op-menu: rgba(var(--op-wp-glass-rgb), 0.88);
+  --op-menu-head: rgba(var(--op-wp-l1-rgb), 0.94);
+  --op-popover: rgba(var(--op-wp-glass-rgb), 0.90);
+  --op-bubble: rgba(var(--op-wp-l2-rgb), 0.78);
   --op-bubble-hl: rgba(var(--op-wp-prism-0-rgb), 0.14);
   --op-specular: var(--op-wp-glass-rim);
 }
 
 /* --------------------------------------------------------------------------
- * 3. Zonal Adaptive Glass Surfaces (Sidebar, Composer, Overview, Home Studio)
+ * 3. Zonal Adaptive Glass Surfaces (Sidebar, Composer, Popovers, Overview, Studio)
  * -------------------------------------------------------------------------- */
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][aria-selected="true"],
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][data-active="true"] {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][aria-selected="true"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][data-active="true"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][aria-current="page"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][class*="_selected"] {
+  position: relative;
   background-color: rgba(var(--op-wp-prism-0-rgb), 0.16) !important;
-  background-image: linear-gradient(108deg, rgba(var(--op-wp-prism-0-rgb), 0.22), rgba(var(--op-wp-prism-1-rgb), 0.11) 52%, transparent 88%) !important;
+  background-image: linear-gradient(108deg, rgba(var(--op-wp-prism-0-rgb), 0.24), rgba(var(--op-wp-prism-1-rgb), 0.13) 48%, rgba(var(--op-wp-prism-2-rgb), 0.08) 82%, transparent) !important;
   box-shadow:
-    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.14)),
-    inset 0 0 0 1px rgba(var(--op-wp-prism-0-rgb), 0.30) !important;
+    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.18)),
+    inset 0 0 0 1px rgba(var(--op-wp-prism-0-rgb), 0.36),
+    0 0 16px -6px rgba(var(--op-wp-prism-0-rgb), 0.50) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][aria-selected="true"]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][data-active="true"]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][aria-current="page"]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key][class*="_selected"]::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 20%;
+  bottom: 20%;
+  width: 2.5px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  background: linear-gradient(180deg, var(--op-wp-glow-0, var(--op-accent)), var(--op-wp-glow-1, var(--op-accent)) 36%, var(--op-wp-glow-2, var(--op-accent)) 70%, var(--op-wp-glow-3, var(--op-accent))) !important;
+  box-shadow: 0 0 11px rgba(var(--op-wp-glow-0-rgb), 0.86), 0 0 5px rgba(var(--op-wp-glow-2-rgb), 0.56) !important;
+  pointer-events: none;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-sidebar-list-area] [data-row-key]:hover:not([aria-selected="true"]):not([data-active="true"]) {
+  background-color: rgba(var(--op-wp-prism-0-rgb), 0.10) !important;
 }
 
 /* Moonlight Opal whisper for achromatic/monochrome wallpapers */
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-wp-mono="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-sidebar-list-area] [data-row-key][aria-selected="true"] {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-wp-mono="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-sidebar-list-area] [data-row-key][aria-selected="true"] {
   background-color: rgba(220, 226, 236, 0.11) !important;
   background-image: radial-gradient(62% 130% at 0 50%, rgba(var(--op-wp-prism-0-rgb), 0.18), transparent 72%) !important;
 }
 
-/* Composer Card harmonized with wallpaper prism rim & zonal input alpha */
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card] {
-  background-color: rgba(var(--op-wp-glass-rgb), var(--op-wp-glass-input-a, 0.74)) !important;
-  border-color: rgba(var(--op-wp-prism-0-rgb), 0.34) !important;
+/* Composer Card — upstream Antigravity 14px architectural radius, calm translucent frosted glass at rest */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card] {
+  border-radius: 14px !important;
+  border: 1px solid rgba(var(--op-wp-prism-0-rgb), 0.26) !important;
   box-shadow:
-    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.14)),
-    0 10px 28px -12px rgba(0, 0, 0, 0.42) !important;
+    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)),
+    0 12px 30px -12px rgba(0, 0, 0, 0.44) !important;
   transition: background-color 280ms ease, border-color 240ms ease, box-shadow 280ms ease;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card]:focus-within {
-  border-color: rgba(var(--op-wp-prism-0-rgb), 0.56) !important;
-  box-shadow:
-    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.22)),
-    0 10px 30px -12px rgba(var(--op-wp-glow-0-rgb), 0.34),
-    0 4px 18px -8px rgba(var(--op-wp-glow-2-rgb), 0.22) !important;
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card]:not([data-op-glass-host="1"]),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card] > .op-composer-glass-bg {
+  background-color: rgba(var(--op-wp-glass-rgb, 26, 20, 40), clamp(0.46, calc(var(--op-wp-glass-input-a, 0.62) - 0.10), 0.60)) !important;
+  background-image: linear-gradient(172deg, rgba(255, 255, 255, 0.095) 0%, rgba(var(--op-wp-prism-0-rgb), 0.09) 38%, rgba(var(--op-wp-glass-rgb), 0.06) 100%) !important;
 }
 
-/* Smoked focus mode deepens conversation backdrop softly for strict APCA reading comfort */
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-surface="smoked"]:not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content]:not([data-conversation-variant="embedded"]) {
-  background-image: var(--op-wp-melt-bg, none);
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-composer-card]:not([data-op-glass-host="1"]),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-composer-card] > .op-composer-glass-bg {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.80) !important;
+  background-image: linear-gradient(176deg, rgba(255, 255, 255, 0.72), rgba(var(--op-wp-prism-0-rgb), 0.06) 44%, transparent) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-composer-card] > .op-composer-glass-bg {
+  backdrop-filter: blur(18px) saturate(148%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(148%) brightness(1.06) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card]:focus-within {
+  border-color: rgba(var(--op-wp-prism-0-rgb), 0.62) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    inset 0 0 0 1px rgba(var(--op-wp-prism-0-rgb), 0.20),
+    0 10px 32px -10px rgba(var(--op-wp-glow-0-rgb), 0.38),
+    0 4px 20px -8px rgba(var(--op-wp-glow-2-rgb), 0.26) !important;
+}
+
+/* Composer pill controls (`+`, model trigger, porcelain white send button) resonate with wallpaper glass */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card] button[class*="_add"] {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  background: rgba(var(--op-wp-glass-rgb), 0.48) !important;
+  border: 1px solid rgba(var(--op-wp-prism-0-rgb), 0.26) !important;
+  box-shadow: inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card] [class*="_model"] button {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  background: rgba(var(--op-wp-glass-rgb), 0.48) !important;
+  border: 1px solid rgba(var(--op-wp-prism-0-rgb), 0.26) !important;
+  box-shadow: inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card] button[class*="_add"]:hover:not(:disabled),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card] button[class*="_add"][aria-expanded="true"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card] [class*="_model"] button:hover:not(:disabled),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-composer-card] [class*="_model"] button[aria-expanded="true"] {
+  background: rgba(var(--op-wp-prism-0-rgb), 0.22) !important;
+  border-color: rgba(var(--op-wp-prism-0-rgb), 0.48) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 12px -4px rgba(var(--op-wp-prism-0-rgb), 0.36) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-composer-card] button[class*="_primary"]:not(:disabled) {
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  background-color: #F4F6FA !important;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.78), transparent 60%) !important;
+  color: #0E1016 !important;
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 12px -2px rgba(0, 0, 0, 0.50), 0 0 0 1px rgba(255, 255, 255, 0.22) !important;
+}
+
+/* Unified Floating Popovers, `+`/`/`/`@` Trigger Menus, Dropdowns, Context Menus & Dialogs
+ * Shares the EXACT same 14px radius, translucent frosted glass, blur & rim as `[data-composer-card]`! */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-trigger-menu],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-popup]:not([data-op-mp-enhanced="1"]),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-context-menu],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-quote-popover] {
+  border-radius: 14px !important;
+  border: 0 !important;
+  box-shadow:
+    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)),
+    0 0 0 1px rgba(var(--op-wp-prism-0-rgb), 0.26),
+    0 14px 36px -12px rgba(0, 0, 0, 0.52),
+    0 2px 10px -2px rgba(0, 0, 0, 0.28) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) > div[aria-hidden="true"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 26, 20, 40), clamp(0.56, calc(var(--op-wp-glass-input-a, 0.66) - 0.02), 0.72)) !important;
+  background-image: linear-gradient(172deg, rgba(255, 255, 255, 0.08) 0%, rgba(var(--op-wp-prism-0-rgb), 0.07) 40%, rgba(var(--op-wp-glass-rgb), 0.08) 100%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) > div[aria-hidden="true"] {
+  backdrop-filter: blur(18px) saturate(144%) brightness(1.04) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(144%) brightness(1.04) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) > div[aria-hidden="true"] {
+  background-color: rgba(var(--op-wp-glass-rgb), 0.88) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-trigger-menu] [role="option"][aria-selected="true"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-trigger-menu] button[class*="_active"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitem"]:hover:not(:disabled),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitemradio"]:hover:not(:disabled),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) [role="menuitem"][data-highlighted] {
+  background: rgba(var(--op-wp-brand-rgb), 0.20) !important;
+  box-shadow:
+    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.14)),
+    inset 0 0 0 1px rgba(var(--op-wp-prism-0-rgb), 0.28) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [role="dialog"]:not(#dsh-prism-studio-host):not(.op-omni-modal):not(.op-side-stage) {
+  background-color: rgba(var(--op-wp-glass-rgb), 0.82) !important;
+  background-image:
+    radial-gradient(115% 68px at 50% 0, rgba(var(--op-wp-prism-0-rgb), 0.12), transparent 74%),
+    linear-gradient(180deg, rgba(var(--op-wp-prism-0-rgb), 0.05), transparent 42%) !important;
+  border-color: rgba(var(--op-wp-prism-0-rgb), 0.28) !important;
+  box-shadow:
+    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)),
+    0 24px 60px -16px rgba(0, 0, 0, 0.68) !important;
+}
+
+/* Upstream borderless feathered reading cloud (clear mode) & smoked reading veil (focus mode) */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content]:not([data-conversation-variant="embedded"]) {
+  background-color: transparent !important;
+  background-image: var(--op-wp-melt-bg, none) !important;
+}
+
+/* Top-tab conversation views (`轨迹`, `上下文`, `上下文(B)`, `编队`, `统计`, etc.)
+ * and right-sidebar `.op-ov-traj-pane` over wallpaper: clear opaque `--dsw-alias-bg-layer-1`
+ * / `--lc-canvas` slabs and apply a single Antigravity frosted reading veil so the wallpaper
+ * glows softly behind every tab while tables, timelines, diffs & cards stay crystal legible. */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] > div {
+  position: relative;
+  isolation: auto !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] > div::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), clamp(0.48, calc(var(--op-wp-glass-aux-a, 0.58) - 0.06), 0.60)) !important;
+  transition: background-color 280ms ease-out;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] > div::before {
+  backdrop-filter: blur(18px) saturate(118%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(118%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="0"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] > div::before {
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.82) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] > div::before {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), clamp(0.64, calc(var(--op-wp-glass-aux-a, 0.72) - 0.04), 0.78)) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="0"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] > div::before {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.90) !important;
+}
+
+/* Remove stacked opaque inner backgrounds inside TrajectoryView (both top tab & right-sidebar tab) */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-ov-traj-pane > div,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-ov-traj-pane > div > [class*="_root"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-ov-traj-pane [class*="_split"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-ov-traj-pane [class*="_table"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-ov-traj-pane [class*="_historyLoadingBar"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-ov-traj-pane [class*="_historyLoadButton"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] > div > [class*="_root"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_split"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_table"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_historyLoadingBar"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_historyLoadButton"] {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Soft translucent timeline track, search input & detail inspector inside TrajectoryView */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-ov-traj-pane [class*="_plot"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-ov-traj-pane [class*="_search"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_plot"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_search"] {
+  background-color: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.40) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) .op-ov-traj-pane [class*="_plot"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) .op-ov-traj-pane [class*="_search"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_plot"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_search"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.56) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-ov-traj-pane [class*="_details"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-ov-traj-pane [class*="_overviewPreview"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-ov-traj-pane [class*="_programPanel"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-ov-traj-pane [class*="_assistantOutput"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-ov-traj-pane [class*="_schema"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_details"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_overviewPreview"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_programPanel"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_assistantOutput"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_schema"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.56) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) .op-ov-traj-pane [class*="_details"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) .op-ov-traj-pane [class*="_overviewPreview"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) .op-ov-traj-pane [class*="_programPanel"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) .op-ov-traj-pane [class*="_assistantOutput"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) .op-ov-traj-pane [class*="_schema"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_details"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_overviewPreview"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_programPanel"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_assistantOutput"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] [class*="_schema"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.72) !important;
+}
+
+/* dsh-context (`上下文`, `编队`, `上下文洞察`) & other non-chat top-tab views over wallpaper */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] {
+  --lc-canvas: transparent !important;
+  --lc-subpanel-bg: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.44) !important;
+  --lc-control-track: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.42) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) {
+  --lc-canvas: transparent !important;
+  --lc-subpanel-bg: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.62) !important;
+  --lc-control-track: rgba(15, 23, 42, 0.06) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .lc-root,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .lc-ov-page {
+  background: transparent !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .lc-card {
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.56) !important;
+  border-color: rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.16) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) .lc-card {
+  backdrop-filter: blur(14px) saturate(122%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(122%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) .lc-card {
+  background-color: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.72) !important;
+  border-color: rgba(15, 23, 42, 0.10) !important;
+}
+
+/* Universal translucent layer tokens for any other non-chat top-tab conversation view */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-slot="conversation.view"] > [data-slot-item]:not([data-plugin="@deepseek-ai/dsh-client-ui-chat"]):not([data-plugin="@deepseek-ai/dsh-client-ui-trajectory"]) {
+  --dsw-alias-bg-layer-1: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.56);
+  --dsw-alias-bg-layer-2: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.48);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-slot="conversation.view"] > [data-slot-item]:not([data-plugin="@deepseek-ai/dsh-client-ui-chat"]):not([data-plugin="@deepseek-ai/dsh-client-ui-trajectory"]) {
+  --dsw-alias-bg-layer-1: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.72);
+  --dsw-alias-bg-layer-2: rgba(var(--op-wp-glass-rgb, 244, 247, 252), 0.62);
+}
+
+/* Upstream Antigravity-style seamless feathered top canopy (`::after` at `z-index: -1`
+ * inside `#root`'s stacking context — strictly scoped to the single root AppFrame
+ * `[class*="_frame"][style*="grid-template-columns"]` so inner `_frame` widgets like
+ * TurnNavigator or DocumentPreview never receive a stray top gradient!). */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_frame"][style*="grid-template-columns"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 144px;
+  z-index: -1;
+  pointer-events: none;
+  background-image: linear-gradient(
+    180deg,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.72) 0px,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.66) 38px,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.48) 76px,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.24) 110px,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.07) 130px,
+    transparent 144px
+  ) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [class*="_frame"][style*="grid-template-columns"]::after {
+  backdrop-filter: blur(12px) saturate(118%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(118%) !important;
+  -webkit-mask-image: linear-gradient(180deg, #000 0px, #000 38px, rgba(0, 0, 0, 0.72) 76px, rgba(0, 0, 0, 0.30) 112px, transparent 144px);
+  mask-image: linear-gradient(180deg, #000 0px, #000 38px, rgba(0, 0, 0, 0.72) 76px, rgba(0, 0, 0, 0.30) 112px, transparent 144px);
+}
+
+/* Soft borderless conversation header melting seamlessly into the feathered top canopy */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_header"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-tabs] {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-bottom-color: transparent !important;
+}
+
+/* Wallpaper-tinted progressive blur + feathered text fade at top & bottom of active chat transcript */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::before {
+  background-image: linear-gradient(
+    to bottom,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.72) 0px,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.42) 16px,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.14) 34px,
+    transparent 54px
+  ) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::before {
+  backdrop-filter: blur(14px) saturate(116%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(116%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::before {
+  background-image: linear-gradient(
+    to bottom,
+    rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.80) 0px,
+    rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.48) 16px,
+    rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.16) 34px,
+    transparent 54px
+  ) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::after {
+  background-image: linear-gradient(
+    to top,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.62) 0px,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.30) 14px,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.08) 28px,
+    transparent 42px
+  ) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::after {
+  backdrop-filter: blur(12px) saturate(114%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(114%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::after {
+  background-image: linear-gradient(
+    to top,
+    rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.72) 0px,
+    rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.38) 14px,
+    rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.10) 28px,
+    transparent 42px
+  ) !important;
+}
+
+/* --------------------------------------------------------------------------
+ * 4. Upstream Secondary Stream & Dark-Cinema Reading Layer (`optics-css-secondary.js`)
+ * Keeps prose, thinking steps, message bubbles, code blocks & tables crisp over
+ * vibrant wallpapers without heavy opaque boxes.
+ * -------------------------------------------------------------------------- */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] [class*="_markdown"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] .markdown-body,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-chat-turn] {
+  text-shadow: 0 1px 2px rgba(6, 8, 14, 0.62);
+}
+
+/* Boxless single-hairline thinking / step process timeline over wallpaper */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-turn-process] {
+  background: transparent !important;
+  border: 0 !important;
+  border-left: 1px solid rgba(var(--op-wp-prism-0-rgb), 0.30) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding-left: 10px;
+}
+
+/* Frosted user message bubbles over wallpaper (clears opaque `--op-bub-prism-fill` gradient) */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-message-bubble],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_bubble"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-bubble]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-message-bubble],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-bubble]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_bubble"] {
+  background-color: rgba(var(--op-wp-l2-rgb), 0.60) !important;
+  background-image: linear-gradient(174deg, rgba(255, 255, 255, 0.06), rgba(var(--op-wp-prism-0-rgb), 0.05) 48%, transparent) !important;
+  border: 1px solid rgba(var(--op-wp-prism-0-rgb), 0.28) !important;
+  box-shadow: inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)), 0 4px 14px -4px rgba(0, 0, 0, 0.32) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-message-bubble],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [class*="_bubble"] {
+  backdrop-filter: blur(12px) saturate(126%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(126%) !important;
+}
+
+/* Recessed low-chroma dark-cinema troughs for code blocks, inline code & tables (DSH 0.4.0 selectors) */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] pre,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-chat-turn] pre,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] .markdown-body pre {
+  background: rgba(var(--op-wp-l1-rgb), 0.82) !important;
+  border-color: rgba(var(--op-wp-prism-0-rgb), 0.22) !important;
+  text-shadow: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] :not(pre) > code,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-chat-turn] :not(pre) > code,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] .markdown-body :not(pre) > code {
+  background: rgba(var(--op-wp-l1-rgb), 0.66) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  text-shadow: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] table,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-chat-turn] table,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] .markdown-body table {
+  background: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.22) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  border-radius: 10px !important;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) body[data-ds-dark-theme] [data-conversation-content] table,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) body[data-ds-dark-theme] [data-chat-turn] table,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) body[data-ds-dark-theme] .markdown-body table {
+  backdrop-filter: blur(8px) saturate(116%) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(116%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] table thead,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-chat-turn] table thead,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] .markdown-body table thead {
+  background: rgba(255, 255, 255, 0.055) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] table th,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] table td {
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  text-shadow: 0 1px 2px rgba(6, 8, 14, 0.56);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] table th:first-child,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] table td:first-child {
+  padding-left: 14px !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] table th:last-child,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] table td:last-child {
+  padding-right: 14px !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] table tbody tr:last-child td {
+  border-bottom: none !important;
 }
 
 /* Overview card & Home Dashboard studio glass resonance */
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-overview-card,
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-home-dashboard {
-  background-color: rgba(var(--op-wp-glass-rgb), var(--op-wp-glass-aux-a, 0.78)) !important;
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-overview-card,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-home-dashboard {
+  background-color: rgba(var(--op-wp-glass-rgb), var(--op-wp-glass-aux-a, 0.72)) !important;
   border-color: rgba(var(--op-wp-prism-0-rgb), 0.28) !important;
   box-shadow:
-    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.14)),
-    0 18px 44px -14px rgba(0, 0, 0, 0.58) !important;
+    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)),
+    0 18px 44px -14px rgba(0, 0, 0, 0.54) !important;
 }
 
 /* Overlay scrollbar thumb follows extracted wallpaper brand accent */
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-oscroll-thumb {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-oscroll-thumb {
   background-color: rgba(var(--op-wp-brand-rgb), 0.34) !important;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-oscroll:hover .op-oscroll-thumb,
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-oscroll[data-dragging="1"] .op-oscroll-thumb {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-oscroll:hover .op-oscroll-thumb,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) .op-oscroll[data-dragging="1"] .op-oscroll-thumb {
   background-color: rgba(var(--op-wp-brand-rgb), 0.68) !important;
 }
 

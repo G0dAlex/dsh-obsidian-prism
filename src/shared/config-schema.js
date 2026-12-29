@@ -44,7 +44,7 @@ export const CONFIG_SCHEMA = Object.freeze({
   wallpaperFit: Object.freeze({ type: 'enum', values: Object.freeze(['cover', 'contain']), default: 'cover' }),
   wallpaperFilmGrain: Object.freeze({ type: 'boolean', default: true }),
   wallpaperOpacity: Object.freeze({ type: 'integer', min: 10, max: 100, default: 45 }),
-  wallpaperBlur: Object.freeze({ type: 'integer', min: 0, max: 24, default: 4 }),
+  wallpaperBlur: Object.freeze({ type: 'integer', min: 0, max: 24, default: 0 }),
   wallpaperScrim: Object.freeze({ type: 'integer', min: 0, max: 85, default: 35 }),
   wallpaperConvOverlay: Object.freeze({ type: 'integer', min: 0, max: 100, default: 40 }),
   mascot: Object.freeze({ type: 'mascot', values: Object.freeze(['off', 'deepy', 'crab', 'minis', 'quad', 'quad-minis']), default: 'off' }),

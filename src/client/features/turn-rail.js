@@ -15,12 +15,15 @@ import { bindPrismSearchKeys } from './search-keys.js'
 import { loadedQuestions } from './turn-outline.js'
 
 const TR_RAIL_ATTR = 'data-op-turn-rail'
+const TR_SPACED_ATTR = 'data-op-turn-rail-spaced'
 const TR_SLOT_ATTR = 'data-op-turn-rail-slot'
 const TR_OWNED_ATTR = 'data-op-nav-owned'
 const TR_SONAR_ATTR = 'data-op-nav-sonar'
 const TR_HIDE_DELAY_MS = 220
 const TR_SONAR_MS = 1100
 const TR_MIN_TURNS = 2
+const TR_SPACED_MAX_TURNS = 20
+const TR_SPACED_PITCH_PX = 16
 
 export function trFindNativeTurnRails(doc) {
   if (!doc || typeof doc.querySelectorAll !== 'function') return []
@@ -98,6 +101,25 @@ export function trFoldHistoricalSteps(scope) {
     } catch { /* ignore */ }
   }
   return folded
+}
+
+export function trShouldUseSpacedPitch(rail, win = null) {
+  if (!rail || typeof rail.querySelectorAll !== 'function') return false
+  const marks = rail.querySelectorAll('button[data-index]')
+  if (!marks || marks.length < TR_MIN_TURNS || marks.length > TR_SPACED_MAX_TURNS) return false
+  if (marks[0]?.getAttribute?.('data-index') !== '0') return false
+  if (Number(marks[marks.length - 1]?.getAttribute?.('data-index')) !== marks.length - 1) return false
+  const marksBox = marks[0]?.parentElement
+  const inlineH = parseFloat(marksBox?.style?.height || '')
+  const totalTurns = Number.isFinite(inlineH) && inlineH > 0
+    ? Math.max(marks.length, Math.round((inlineH - 2) / 10))
+    : marks.length
+  if (totalTurns !== marks.length || totalTurns > TR_SPACED_MAX_TURNS) return false
+  const scrollEl = rail.closest?.('[data-conversation-scroll]')
+  const vpH = scrollEl?.getBoundingClientRect?.()?.height || win?.innerHeight || 800
+  const availH = Math.min(400, Math.max(0, (vpH - 180) * 0.84 - 24))
+  const maxFit = Math.floor((availH - 6) / TR_SPACED_PITCH_PX)
+  return totalTurns <= Math.min(TR_SPACED_MAX_TURNS, maxFit)
 }
 
 export function createTurnRailController(store, options = {}) {
@@ -358,7 +380,12 @@ export function createTurnRailController(store, options = {}) {
     activeRail = null
     activeSlot = null
     lastSig = ''
-    for (const r of taggedRails) { try { r.removeAttribute(TR_RAIL_ATTR) } catch { /* detached */ } }
+    for (const r of taggedRails) {
+      try {
+        r.removeAttribute(TR_RAIL_ATTR)
+        r.removeAttribute(TR_SPACED_ATTR)
+      } catch { /* detached */ }
+    }
     for (const s of taggedSlots) { try { s.removeAttribute(TR_SLOT_ATTR) } catch { /* detached */ } }
     taggedRails.clear()
     taggedSlots.clear()
@@ -385,6 +412,12 @@ export function createTurnRailController(store, options = {}) {
     for (let i = 0; i < rails.length; i += 1) {
       const rail = rails[i]
       if (rail.getAttribute?.(TR_RAIL_ATTR) !== '1') rail.setAttribute(TR_RAIL_ATTR, '1')
+      const spaced = trShouldUseSpacedPitch(rail, win)
+      if (spaced) {
+        if (rail.getAttribute?.(TR_SPACED_ATTR) !== '1') rail.setAttribute(TR_SPACED_ATTR, '1')
+      } else if (rail.hasAttribute?.(TR_SPACED_ATTR)) {
+        rail.removeAttribute(TR_SPACED_ATTR)
+      }
       taggedRails.add(rail)
       const slot = rail.parentElement
       if (slot) {
@@ -395,7 +428,10 @@ export function createTurnRailController(store, options = {}) {
     }
     for (const old of [...taggedRails]) {
       if (!liveRails.has(old)) {
-        try { old.removeAttribute(TR_RAIL_ATTR) } catch { /* detached */ }
+        try {
+          old.removeAttribute(TR_RAIL_ATTR)
+          old.removeAttribute(TR_SPACED_ATTR)
+        } catch { /* detached */ }
         taggedRails.delete(old)
       }
     }
@@ -502,6 +538,7 @@ export function createTurnRailController(store, options = {}) {
 
   const onResize = () => {
     if (isOpen) positionPopover()
+    scheduleSync()
   }
 
   doc.addEventListener?.('pointerdown', onPointerDown, true)

@@ -383,8 +383,36 @@ export function createWallpaperController(store) {
     } catch { /* ignore */ }
   }
 
+  let chromeSyncTick = 0
+  let chromeSyncRaf = 0
+
+  const syncWindowsTitlebarProbe = () => {
+    if (!document.body || !document.body.style) return
+    if (chromeSyncRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(chromeSyncRaf)
+      chromeSyncRaf = 0
+    }
+    const pulse = () => {
+      chromeSyncRaf = 0
+      if (destroyed || !document.body || !document.body.style) return
+      chromeSyncTick = (chromeSyncTick + 1) & 1023
+      try {
+        document.body.style.setProperty('--op-wp-chrome-tick', String(chromeSyncTick))
+      } catch { /* ignore */ }
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      chromeSyncRaf = requestAnimationFrame(pulse)
+    } else {
+      pulse()
+    }
+  }
+
   const clearMicaVars = () => {
     currentOptics = null
+    if (chromeSyncRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(chromeSyncRaf)
+      chromeSyncRaf = 0
+    }
     const root = document.documentElement
     if (!root) {
       emitOpticsChange(null)
@@ -408,6 +436,9 @@ export function createWallpaperController(store) {
     root.style.removeProperty('--op-mica-side')
     root.style.removeProperty('--op-mica-input')
     root.style.removeProperty('--op-mica-accent')
+    if (document.body && document.body.style) {
+      try { document.body.style.removeProperty('--op-wp-chrome-tick') } catch { /* ignore */ }
+    }
     emitOpticsChange(null)
   }
 
@@ -463,7 +494,11 @@ export function createWallpaperController(store) {
     else root.removeAttribute('data-dsh-prism-wallpaper-mica')
 
     root.setAttribute('data-dsh-prism-wp-tint', bundle.adaptiveTint ? '1' : '0')
-    if (bundle.adaptiveTint && cfg.palette !== 'host') {
+    const yieldBrandToExt = Boolean(
+      root.getAttribute('data-dsh-prism-ext-theme-yield') === '1'
+      || (cfg.palette === 'host' && root.getAttribute('data-dsh-prism-ext-theme') === '1')
+    )
+    if (bundle.adaptiveTint && !yieldBrandToExt) {
       root.setAttribute('data-dsh-prism-wp-brand', '1')
     } else {
       root.removeAttribute('data-dsh-prism-wp-brand')
@@ -491,6 +526,7 @@ export function createWallpaperController(store) {
     } else {
       root.removeAttribute('data-dsh-prism-wp-grain')
     }
+    syncWindowsTitlebarProbe()
     emitOpticsChange(bundle)
   }
 
@@ -708,6 +744,9 @@ export function createWallpaperController(store) {
         root.style.setProperty(k, v)
       }
     }
+    if (active && !layer) {
+      ensureLayer()
+    }
     if (layer) {
       layer.style.display = active ? 'block' : 'none'
     }
@@ -840,6 +879,9 @@ export function createWallpaperController(store) {
     layer.insertBefore(mediaEl, scrimEl)
     currentMeta = { id, kind, name: name || 'wallpaper' }
     applyVisualVars()
+    if (kind !== 'video' && mediaEl && mediaEl.complete && mediaEl.naturalWidth > 0) {
+      onReady()
+    }
   }
 
   const hydrateFromStorage = async () => {

@@ -69,11 +69,23 @@ export function isForceDisabledByUrl() {
   }
 }
 
+const BLUR_MIGRATION_KEY = `${STORAGE_KEY}.sharpBlurV1`
+
 export function loadStoredConfig() {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
     if (!raw) return { ...DEFAULT_CONFIG }
-    return normalizeConfig(JSON.parse(raw))
+    const parsed = JSON.parse(raw)
+    const cfg = normalizeConfig(parsed)
+    // One-time upgrade from legacy 4px default blur to upstream's 0px sharp cinema default
+    if (typeof localStorage !== 'undefined' && !localStorage.getItem(BLUR_MIGRATION_KEY)) {
+      localStorage.setItem(BLUR_MIGRATION_KEY, '1')
+      if (parsed && parsed.wallpaperBlur === 4) {
+        cfg.wallpaperBlur = 0
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)) } catch { /* ignore */ }
+      }
+    }
+    return cfg
   } catch {
     return { ...DEFAULT_CONFIG }
   }

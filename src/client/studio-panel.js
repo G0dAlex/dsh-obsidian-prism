@@ -2119,7 +2119,7 @@ export function createStudioPanel(store, services = {}) {
     } else if (activeTab === 'wallpaper') {
       if (wallpaperSvc && typeof wallpaperSvc.isLibraryHydrated === 'function' && !wallpaperSvc.isLibraryHydrated() && typeof wallpaperSvc.ensureLibraryIndex === 'function') {
         void wallpaperSvc.ensureLibraryIndex().then((ok) => {
-          if (ok && open && activeTab === 'wallpaper') render()
+          if (ok && isOpen && activeTab === 'wallpaper') render()
         })
       }
       const wpMeta = wallpaperSvc && typeof wallpaperSvc.getMeta === 'function' ? wallpaperSvc.getMeta() : null
@@ -2130,15 +2130,21 @@ export function createStudioPanel(store, services = {}) {
       const wpFileInput = dockEl('input', {
         type: 'file',
         accept: 'image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm',
-        style: 'display:none',
+        style: 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none',
         onChange: async (ev) => {
-          const file = ev.target.files && ev.target.files[0]
+          const inputEl = ev.target
+          const file = inputEl && inputEl.files && inputEl.files[0]
           if (!file || !wallpaperSvc) return
-          if (typeof wallpaperSvc.ensureLibraryIndex === 'function') await wallpaperSvc.ensureLibraryIndex()
-          const duplicate = typeof wallpaperSvc.getLibrary === 'function'
-            && duplicateWallpaperIds(wallpaperSvc.getLibrary(), file.name).length > 0
-          const ok = await wallpaperSvc.setFile(file)
-          setToast(ok ? formatWallpaperSaveNotice(duplicate, t) : t('msgWallpaperErr'))
+          try {
+            if (typeof wallpaperSvc.ensureLibraryIndex === 'function') await wallpaperSvc.ensureLibraryIndex()
+            const duplicate = typeof wallpaperSvc.getLibrary === 'function'
+              && duplicateWallpaperIds(wallpaperSvc.getLibrary(), file.name).length > 0
+            const ok = await wallpaperSvc.setFile(file)
+            setToast(ok ? formatWallpaperSaveNotice(duplicate, t) : t('msgWallpaperErr'))
+            if (isOpen && activeTab === 'wallpaper') render()
+          } finally {
+            try { if (inputEl) inputEl.value = '' } catch { /* ignore */ }
+          }
         },
       })
 
@@ -2200,27 +2206,6 @@ export function createStudioPanel(store, services = {}) {
       sections.push(dockEl('section', { className: 'group' }, [
         dockEl('div', { className: 'group-title', text: t('secWallpaper') }),
         renderToggle(t('lblWallpaperEnabled'), t('descWallpaperEnabled'), cfg.wallpaperEnabled, (v) => store.update({ wallpaperEnabled: v })),
-        renderToggle(t('lblWallpaperAdaptiveTint'), t('descWallpaperAdaptiveTint'), cfg.wallpaperAdaptiveTint !== false, (v) => store.update({ wallpaperAdaptiveTint: v })),
-        dnaCard,
-        renderSegmented(t('lblWallpaperDirectorMood'), t('descWallpaperDirectorMood'), cfg.wallpaperDirectorMood || 'auto', [
-          ['auto', t('wpMoodAuto')],
-          ['editorial', t('wpMoodEditorial')],
-          ['focus', t('wpMoodFocus')],
-          ['immersive', t('wpMoodImmersive')],
-        ], (v) => store.update({ wallpaperDirectorMood: v })),
-        renderSegmented(t('lblWallpaperBuiltin'), t('descWallpaperBuiltin'), cfg.wallpaperBuiltin || 'none', [
-          ['none', t('wpBuiltinNone')],
-          ['obsidian-caustics', t('wpBuiltinCaustics')],
-          ['daylight-blinds', t('wpBuiltinDaylight')],
-          ['liquid-mica', t('wpBuiltinMica')],
-        ], (v) => store.update(v !== 'none' ? { wallpaperBuiltin: v, wallpaperEnabled: true, wallpaperSwatchIndex: 0 } : { wallpaperBuiltin: 'none' })),
-        renderSegmented(t('lblWallpaperFit'), t('descWallpaperFit'), cfg.wallpaperFit || 'cover', [
-          ['cover', t('wpFitCover')],
-          ['contain', t('wpFitContain')],
-        ], (v) => store.update({ wallpaperFit: v })),
-        renderToggle(t('lblWallpaperHomePlaque'), t('descWallpaperHomePlaque'), cfg.wallpaperHomePlaque !== false, (v) => store.update({ wallpaperHomePlaque: v })),
-        renderToggle(t('lblWallpaperMica'), t('descWallpaperMica'), cfg.wallpaperMica !== false, (v) => store.update({ wallpaperMica: v })),
-        renderToggle(t('lblWallpaperFilmGrain'), t('descWallpaperFilmGrain'), cfg.wallpaperFilmGrain !== false, (v) => store.update({ wallpaperFilmGrain: v })),
         wpFileInput,
         dockEl('div', { className: 'actions' }, [
           dockEl('button', {
@@ -2247,9 +2232,31 @@ export function createStudioPanel(store, services = {}) {
             onClick: async () => {
               if (wallpaperSvc) await wallpaperSvc.clearMedia()
               setToast(t('msgWallpaperCleared'))
+              if (isOpen && activeTab === 'wallpaper') render()
             },
           }) : null,
         ]),
+        renderToggle(t('lblWallpaperAdaptiveTint'), t('descWallpaperAdaptiveTint'), cfg.wallpaperAdaptiveTint !== false, (v) => store.update({ wallpaperAdaptiveTint: v })),
+        dnaCard,
+        renderSegmented(t('lblWallpaperDirectorMood'), t('descWallpaperDirectorMood'), cfg.wallpaperDirectorMood || 'auto', [
+          ['auto', t('wpMoodAuto')],
+          ['editorial', t('wpMoodEditorial')],
+          ['focus', t('wpMoodFocus')],
+          ['immersive', t('wpMoodImmersive')],
+        ], (v) => store.update({ wallpaperDirectorMood: v })),
+        renderSegmented(t('lblWallpaperBuiltin'), t('descWallpaperBuiltin'), cfg.wallpaperBuiltin || 'none', [
+          ['none', t('wpBuiltinNone')],
+          ['obsidian-caustics', t('wpBuiltinCaustics')],
+          ['daylight-blinds', t('wpBuiltinDaylight')],
+          ['liquid-mica', t('wpBuiltinMica')],
+        ], (v) => store.update(v !== 'none' ? { wallpaperBuiltin: v, wallpaperEnabled: true, wallpaperSwatchIndex: 0 } : { wallpaperBuiltin: 'none' })),
+        renderSegmented(t('lblWallpaperFit'), t('descWallpaperFit'), cfg.wallpaperFit || 'cover', [
+          ['cover', t('wpFitCover')],
+          ['contain', t('wpFitContain')],
+        ], (v) => store.update({ wallpaperFit: v })),
+        renderToggle(t('lblWallpaperHomePlaque'), t('descWallpaperHomePlaque'), cfg.wallpaperHomePlaque !== false, (v) => store.update({ wallpaperHomePlaque: v })),
+        renderToggle(t('lblWallpaperMica'), t('descWallpaperMica'), cfg.wallpaperMica !== false, (v) => store.update({ wallpaperMica: v })),
+        renderToggle(t('lblWallpaperFilmGrain'), t('descWallpaperFilmGrain'), cfg.wallpaperFilmGrain !== false, (v) => store.update({ wallpaperFilmGrain: v })),
         renderSlider(t('lblWallpaperOpacity'), cfg.wallpaperOpacity, 10, 100, '%', (v) => store.update({ wallpaperOpacity: v })),
         renderSlider(t('lblWallpaperCohesion'), cfg.wallpaperSurfaceCohesion ?? 75, 0, 100, '%', (v) => store.update({ wallpaperSurfaceCohesion: v })),
         renderSlider(t('lblWallpaperBlur'), cfg.wallpaperBlur, 0, 24, 'px', (v) => store.update({ wallpaperBlur: v })),

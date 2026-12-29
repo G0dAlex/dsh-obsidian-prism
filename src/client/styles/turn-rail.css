@@ -10,62 +10,126 @@
  * ========================================================================== */
 
 /* --- 1. Native DSH TurnNavigator Vertical Capsule Transformation --- */
+/* Center the rail at optical viewport mid-height (compensating for the top header
+ * + tall sticky composer seat) instead of floating noticeably high in the upper half. */
+html[data-dsh-prism="on"] [data-op-turn-rail="1"] {
+  top: calc(var(--turn-rail-band) * 0.56) !important;
+  max-height: min(max(0px, calc(var(--turn-rail-band) * 0.84 - 24px)), 400px) !important;
+}
+
+/* Non-virtualized rails (2..20 turns): expand 10px native pitch into an airy 16px
+ * flex stack (`height: 10px` + `gap: 6px`), keeping hover preview cards algebraically
+ * aligned via `calc(var(--turn-preview-center) * 1.6 + 1.4px)`. */
+html[data-dsh-prism="on"] [data-op-turn-rail="1"][data-op-turn-rail-spaced="1"] [class*="_marks"] {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  height: auto !important;
+  padding: 6px 0 !important;
+}
+
+html[data-dsh-prism="on"] [data-op-turn-rail="1"][data-op-turn-rail-spaced="1"] button[data-index] {
+  position: relative !important;
+  top: auto !important;
+  transform: none !important;
+  height: 10px !important;
+  flex: none !important;
+}
+
+html[data-dsh-prism="on"] [data-op-turn-rail="1"][data-op-turn-rail-spaced="1"] [role="tooltip"][class*="_preview"] {
+  top: clamp(
+    0px,
+    calc(var(--turn-preview-center) * 1.6 + 1.4px - var(--turn-preview-height) / 2),
+    calc(100% - var(--turn-preview-height))
+  ) !important;
+}
+
 html[data-dsh-prism="on"] [data-op-turn-rail="1"] button[data-index] {
-  height: 11px !important;
+  height: 10px !important;
   border-radius: 999px !important;
   corner-shape: round !important;
 }
 
+/* Compact default dot sizing keeps 5px–6.5px breathing room even on 20+ turn
+ * virtualized 10px-pitch rails; centered on x=22px to match the `☰` trigger above. */
 html[data-dsh-prism="on"] [data-op-turn-rail="1"] button[data-index]::before {
-  left: 9px !important;
+  left: 10px !important;
   width: 3.5px !important;
-  height: 6.5px !important;
+  height: 3.5px !important;
   border-radius: 999px !important;
   corner-shape: round !important;
-  background: var(--op-ink-3, rgba(164, 174, 194, 0.72)) !important;
-  opacity: 0.54 !important;
-  transform: translate3d(0, -50%, 0) scale(1) !important;
+  background: var(--op-ink-3, rgba(204, 214, 232, 0.78)) !important;
+  opacity: 0.62 !important;
+  transform: translate3d(-50%, -50%, 0) scale(1) !important;
   transform-origin: center center !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32) !important;
   transition:
     background-color 150ms ease,
     box-shadow 150ms ease,
     opacity 150ms ease,
+    width 160ms cubic-bezier(0.34, 1.4, 0.64, 1),
     height 160ms cubic-bezier(0.34, 1.4, 0.64, 1),
     transform 160ms cubic-bezier(0.34, 1.4, 0.64, 1) !important;
 }
 
+html[data-dsh-prism="on"] [data-op-turn-rail="1"][data-op-turn-rail-spaced="1"] button[data-index]::before {
+  height: 5px !important;
+}
+
 html[data-dsh-prism="on"] [data-op-turn-rail="1"] button[data-index][class*="_markUnloaded"]::before {
   width: 3px !important;
-  height: 4.5px !important;
-  opacity: 0.34 !important;
-  transform: translate3d(0.25px, -50%, 0) !important;
+  height: 3px !important;
+  opacity: 0.36 !important;
+}
+
+html[data-dsh-prism="on"] [data-op-turn-rail="1"][data-op-turn-rail-spaced="1"] button[data-index][class*="_markUnloaded"]::before {
+  height: 3.5px !important;
 }
 
 html[data-dsh-prism="on"] [data-op-turn-rail="1"] button[data-index]:hover::before,
 html[data-dsh-prism="on"] [data-op-turn-rail="1"] button[data-index][class*="_markPreview"]::before {
   width: 4px !important;
-  height: 9px !important;
+  height: 5px !important;
   background: var(--op-accent, var(--dsw-alias-brand-primary, #669DF6)) !important;
-  opacity: 0.92 !important;
-  transform: translate3d(-0.25px, -50%, 0) !important;
-  box-shadow: 0 0 6px color-mix(in srgb, var(--op-accent, var(--dsw-alias-brand-primary, #669DF6)) 42%, transparent) !important;
+  opacity: 0.94 !important;
+  box-shadow: 0 0 7px color-mix(in srgb, var(--op-accent, var(--dsw-alias-brand-primary, #669DF6)) 46%, transparent) !important;
+}
+
+html[data-dsh-prism="on"] [data-op-turn-rail="1"][data-op-turn-rail-spaced="1"] button[data-index]:hover::before,
+html[data-dsh-prism="on"] [data-op-turn-rail="1"][data-op-turn-rail-spaced="1"] button[data-index][class*="_markPreview"]::before {
+  height: 8px !important;
 }
 
 html[data-dsh-prism="on"] [data-op-turn-rail="1"] button[data-index][aria-current="true"]::before,
 html[data-dsh-prism="on"] [data-op-turn-rail="1"] button[data-index][class*="_markActive"]::before {
-  width: 4.5px !important;
-  height: 10.5px !important;
+  width: 4px !important;
+  height: 6.5px !important;
   background: var(--op-accent, var(--dsw-alias-brand-primary, #669DF6)) !important;
   opacity: 1 !important;
-  transform: translate3d(-0.5px, -50%, 0) !important;
   box-shadow:
     0 0 8px color-mix(in srgb, var(--op-accent, var(--dsw-alias-brand-primary, #669DF6)) 65%, transparent),
     0 0 2px rgba(255, 255, 255, 0.38) !important;
 }
 
+html[data-dsh-prism="on"] [data-op-turn-rail="1"][data-op-turn-rail-spaced="1"] button[data-index][aria-current="true"]::before,
+html[data-dsh-prism="on"] [data-op-turn-rail="1"][data-op-turn-rail-spaced="1"] button[data-index][class*="_markActive"]::before {
+  width: 4.5px !important;
+  height: 10px !important;
+}
+
+/* Adaptive wallpaper spectrum glow on active capsule */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-op-turn-rail="1"] button[data-index][aria-current="true"]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-op-turn-rail="1"] button[data-index][class*="_markActive"]::before {
+  background: linear-gradient(180deg, var(--op-wp-glow-0, var(--op-accent, #669DF6)), var(--op-wp-glow-1, var(--op-accent, #669DF6))) !important;
+  box-shadow:
+    0 0 9px rgba(var(--op-wp-glow-0-rgb, 102, 157, 246), 0.78),
+    0 0 3px rgba(255, 255, 255, 0.42) !important;
+}
+
 html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-turn-rail="1"] button[data-index]::before {
   background: rgba(51, 65, 85, 0.48) !important;
   opacity: 0.64 !important;
+  box-shadow: none !important;
 }
 
 html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-turn-rail="1"] button[data-index][aria-current="true"]::before,
@@ -97,7 +161,7 @@ html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-op-turn-rail="1"]
 .op-nav-outline-trigger {
   appearance: none;
   position: absolute;
-  top: 10px;
+  top: 14px;
   left: 11px;
   z-index: 20;
   width: 22px;

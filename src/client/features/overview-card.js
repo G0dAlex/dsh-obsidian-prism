@@ -422,6 +422,20 @@ export function ovIsElementVisible(el) {
   }
 }
 
+export function resolveTrajectoryEntryInject(entry, sessionId) {
+  if (!entry) return {}
+  const injectFn = typeof entry.inject === 'function'
+    ? entry.inject
+    : (typeof entry.options?.inject === 'function' ? entry.options.inject : null)
+  if (!injectFn) return {}
+  try {
+    const out = injectFn(sessionId)
+    return (out && typeof out === 'object') ? out : {}
+  } catch {
+    return {}
+  }
+}
+
 export function createOverviewCardController(store, ctx, deps = {}) {
   if (typeof document === 'undefined' || !document.body) {
     return { dispose() {}, refresh() {} }
@@ -980,6 +994,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     }
     if (!nextVisible) {
       card.setAttribute('data-visible', '0')
+      try { card.style.setProperty('--op-ov-hover', '0') } catch { /* ignore */ }
       return
     }
     const alreadyOpen = card.getAttribute('data-visible') === '1'
@@ -1046,6 +1061,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   }
   card.addEventListener('pointermove', onPointerMove, { passive: true })
   card.addEventListener('pointerleave', onPointerLeave, { passive: true })
+  card.addEventListener('pointercancel', onPointerLeave, { passive: true })
 
   document.body.appendChild(card)
 
@@ -1132,7 +1148,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
         list = slots.entriesOfSlot('conversation.view')
       }
     } catch { list = null }
-    if (!Array.isArray(list)) {
+    if (!Array.isArray(list) || !list.length) {
       try {
         if (typeof slots.entries === 'function') {
           list = slots.entries('conversation.view')
@@ -1157,7 +1173,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
         list = slots.entriesOfSlot('conversation.trajectory.images')
       }
     } catch { list = null }
-    if (!Array.isArray(list)) {
+    if (!Array.isArray(list) || !list.length) {
       try {
         if (typeof slots.entries === 'function') {
           list = slots.entries('conversation.trajectory.images')
@@ -1257,10 +1273,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
         locale: 'trajectory',
         inject: (sessionId) => {
           const entry = findTrajectoryViewEntry(slots)
-          let injected = {}
-          if (entry && typeof entry.options?.inject === 'function') {
-            try { injected = entry.options.inject(sessionId) || {} } catch { injected = {} }
-          }
+          const injected = resolveTrajectoryEntryInject(entry, sessionId)
           return {
             ...injected,
             prismTrajectoryComponent: entry?.component || null,
@@ -1918,7 +1931,11 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     schedulePushResizeSync()
     render()
   }
-  const onVis = () => render()
+  const onVis = () => {
+    if (document.hidden) onPointerLeave()
+    render()
+  }
+  const onWinBlur = () => onPointerLeave()
   const onDocPointerDown = (ev) => {
     if (!menuOpen) return
     const target = ev?.target
@@ -1929,6 +1946,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     if (menuOpen && ev?.key === 'Escape') closeCustomizeMenu()
   }
   window.addEventListener('resize', onResize, { passive: true })
+  window.addEventListener('blur', onWinBlur)
   document.addEventListener('visibilitychange', onVis)
   document.addEventListener('pointerdown', onDocPointerDown, true)
   document.addEventListener('keydown', onDocKeyDown)
@@ -1979,11 +1997,13 @@ export function createOverviewCardController(store, ctx, deps = {}) {
         releaseJobWatch = null
       }
       window.removeEventListener('resize', onResize)
+      window.removeEventListener('blur', onWinBlur)
       document.removeEventListener('visibilitychange', onVis)
       document.removeEventListener('pointerdown', onDocPointerDown, true)
       document.removeEventListener('keydown', onDocKeyDown)
       card.removeEventListener('pointermove', onPointerMove)
       card.removeEventListener('pointerleave', onPointerLeave)
+      card.removeEventListener('pointercancel', onPointerLeave)
       for (const u of unsubs) {
         try { if (typeof u === 'function') u() } catch { /* ignore */ }
       }

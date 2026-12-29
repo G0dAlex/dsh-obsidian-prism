@@ -17,8 +17,17 @@
 
 /* Give the DSH sticky composer seat roof headroom when mascots are perched.
  * Keep `[class*="_heroWorkspaceRow"]` tightly anchored directly above `[data-composer-card]`
- * (never inject a floating 64px gap between the workspace/mode buttons and the composer card). */
-html[data-dsh-prism="on"][data-ag-cs-has-crab="1"] [data-conversation-content]:not([data-content-phase="hero"]) [data-composer-seat] {
+ * (never inject a floating 64px gap between the workspace/mode buttons and the composer card).
+ * Embedded subagent / side-chat composers reserve roof headroom strictly while mascots are perched on them. */
+html[data-dsh-prism="on"][data-ag-cs-has-crab="1"] [data-conversation-content]:not([data-content-phase="hero"]):not([data-conversation-variant="embedded"]) [data-composer-seat] {
+  padding-top: 56px;
+}
+
+html[data-dsh-prism="on"][data-ag-cs-has-crab="1"] [data-conversation-content][data-conversation-variant="embedded"] [data-composer-seat] {
+  transition: padding-top 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-dsh-prism="on"][data-ag-cs-has-crab="1"] [data-conversation-content][data-conversation-variant="embedded"] [data-composer-seat][data-ag-cs-crab-seat="1"] {
   padding-top: 56px;
 }
 

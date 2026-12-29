@@ -654,7 +654,6 @@ export function createSessionModelPickerBridge({
   let selectionRevision = 0
   let activeProviderFilter = readModelProviderPreference(win?.localStorage)
   let searchQuery = ''
-  let periodicMode = readPeriodicModelPreference(win?.localStorage)
   const effortsCacheByModel = new Map()
   const PENDING_DEADLINE_MS = 3000
 
@@ -1376,9 +1375,18 @@ export function createSessionModelPickerBridge({
     panelRoot.setAttribute('data-op-mp-root', '1')
     menu.insertBefore(panelRoot, menu.firstChild)
 
+    const headRow = doc.createElement('div')
+    headRow.className = 'op-mp-head'
+
     const header = doc.createElement('div')
     header.className = 'op-mp-section-title'
-    panelRoot.appendChild(header)
+    headRow.appendChild(header)
+
+    const countBadge = doc.createElement('span')
+    countBadge.className = 'op-mp-count'
+    headRow.appendChild(countBadge)
+
+    panelRoot.appendChild(headRow)
 
     // Persistent Obsidian Prism recessed search bar — never loses focus or IME state
     const searchWrap = doc.createElement('div')
@@ -1397,29 +1405,12 @@ export function createSessionModelPickerBridge({
     searchInput.value = searchQuery
     searchWrap.appendChild(searchInput)
 
-    const periodicToggle = doc.createElement('button')
-    periodicToggle.type = 'button'
-    periodicToggle.className = 'op-mp-periodic-toggle'
-    periodicToggle.textContent = '▦'
-    periodicToggle.setAttribute('aria-label', createTranslator(store.get().language).t('mpPeriodicGrid'))
-    periodicToggle.setAttribute('aria-pressed', 'false')
-    searchWrap.appendChild(periodicToggle)
-
     const searchClear = doc.createElement('button')
     searchClear.type = 'button'
     searchClear.className = 'op-mp-search-clear'
     searchClear.style.display = searchQuery ? '' : 'none'
     searchClear.appendChild(createClearSvgElement(doc))
     searchWrap.appendChild(searchClear)
-    periodicToggle.addEventListener('click', (ev) => {
-      ev.preventDefault()
-      ev.stopPropagation()
-      periodicMode = !periodicMode
-      writePeriodicModelPreference(win?.localStorage, periodicMode)
-      periodicToggle.setAttribute('aria-pressed', periodicMode ? 'true' : 'false')
-      list.setAttribute('data-periodic', periodicMode ? '1' : '0')
-      view.populateModelList?.()
-    })
 
     searchWrap.addEventListener('click', (ev) => {
       ev.stopPropagation()
@@ -1668,9 +1659,10 @@ export function createSessionModelPickerBridge({
     const view = {
       menu,
       header,
+      countBadge,
       searchInput,
       searchClear,
-      periodicToggle,
+      didInitialScroll: false,
       tabs,
       syncProviderScrollEdges,
       list,
@@ -2364,9 +2356,14 @@ export function createSessionModelPickerBridge({
       while (list.firstChild) list.removeChild(list.firstChild)
       view.activeRowBadge = null
 
-      const visibleModels = filterModels(view.flat, activeProviderFilter, searchQuery)
-      const arrangedModels = periodicMode ? periodicModelLayout(visibleModels) : visibleModels
+      const arrangedModels = filterModels(view.flat, activeProviderFilter, searchQuery)
       view.currentVisibleModels = arrangedModels
+      const totalCount = view.flat.length
+      if (view.countBadge) {
+        view.countBadge.textContent = arrangedModels.length === totalCount
+          ? String(totalCount)
+          : `${arrangedModels.length} / ${totalCount}`
+      }
 
       if (!arrangedModels.length) {
         const empty = doc.createElement('div')
@@ -2399,6 +2396,7 @@ export function createSessionModelPickerBridge({
       const showGroupTags = activeProviderFilter === '__all__' && view.providers.length > 1
       let lastProvider = ''
       let groupCount = 0
+      let selectedRowEl = null
 
       for (let i = 0; i < arrangedModels.length; i += 1) {
         const item = arrangedModels[i]
@@ -2459,6 +2457,7 @@ export function createSessionModelPickerBridge({
         rowBtn.appendChild(labelWrap)
 
         if (isSelected) {
+          selectedRowEl = rowBtn
           const check = doc.createElement('span')
           check.className = 'op-mp-row-check'
           check.appendChild(createCheckSvgElement(doc))
@@ -2474,7 +2473,16 @@ export function createSessionModelPickerBridge({
         list.appendChild(rowBtn)
       }
 
-      if (prevScroll > 0) list.scrollTop = prevScroll
+      if (prevScroll > 0) {
+        list.scrollTop = prevScroll
+      } else if (!view.didInitialScroll && selectedRowEl && typeof selectedRowEl.scrollIntoView === 'function') {
+        view.didInitialScroll = true
+        const scrollSelected = () => {
+          try { selectedRowEl.scrollIntoView({ block: 'nearest' }) } catch { /* ignore */ }
+        }
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(scrollSelected)
+        else scrollSelected()
+      }
       // Keep the menu glued to the composer while the visible result count
       // changes, including live search input (not only directory snapshots).
       if (activeMenu === menu) scheduleReposition(menu, activeTrigger)
@@ -2650,10 +2658,7 @@ export function createSessionModelPickerBridge({
     view.searchInput.setAttribute('placeholder', t('mpSearchPlaceholder'))
     view.searchInput.setAttribute('aria-label', t('mpSearchPlaceholder'))
     view.searchClear.setAttribute('aria-label', t('mpSearchClear'))
-    view.periodicToggle.setAttribute('aria-label', t('mpPeriodicGrid'))
     view.list.setAttribute('aria-label', t('mpSectionModels'))
-    view.list.setAttribute('data-periodic', periodicMode ? '1' : '0')
-    view.periodicToggle.setAttribute('aria-pressed', periodicMode ? 'true' : 'false')
     view.effTitle.textContent = t('mpSectionEffort')
     view.track.setAttribute('aria-label', t('mpSectionEffort'))
 
@@ -2715,6 +2720,11 @@ export function createSessionModelPickerBridge({
           addTab(providers[p].id, providers[p].name)
         }
         view.syncProviderScrollEdges()
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => {
+            if (!disposed && view.tabs && view.tabs.isConnected) view.syncProviderScrollEdges()
+          })
+        }
       } else {
         view.tabs.style.display = 'none'
       }

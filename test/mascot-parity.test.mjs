@@ -169,13 +169,21 @@ test('mascot-hop-transition: motion profiles, DSH 0.4.0 focus rules, dive-out/po
   }
 
   const embeddedCard = mkNode({
+    rect: { left: 1020, top: 720, width: 360, height: 110, right: 1380, bottom: 830 },
+    closest: (sel) => (sel.includes('data-conversation-variant="embedded"') ? {} : null),
+  })
+  const embeddedInput = mkNode({
+    closest: (sel) => (
+      sel.includes('data-composer-input') || sel.includes('data-conversation-variant="embedded"')
+        ? {}
+        : null
+    ),
+  })
+  embeddedCard.appendChild(embeddedInput)
+  const embeddedTranscript = mkNode({
     closest: (sel) => (sel.includes('data-conversation-variant="embedded"') ? {} : null),
   })
   assert.equal(hop.isSidePanelElement(embeddedCard), true)
-  assert.equal(
-    hop.shouldTransferMascotFocus({ target: embeddedCard, targetCard: embeddedCard }).reason,
-    'subagent-excluded',
-  )
 
   const studioTarget = mkNode({
     closest: (sel) => (sel.includes('#dsh-prism-studio-host') ? {} : null),
@@ -184,9 +192,42 @@ test('mascot-hop-transition: motion profiles, DSH 0.4.0 focus rules, dive-out/po
     rect: { left: 300, top: 380, width: 700, height: 110, right: 1000, bottom: 490 },
     closest: (sel) => (sel.includes('[data-conversation-content]') ? {} : null),
   })
+  const mainBodyA = mkNode({
+    closest: (sel) => (sel.includes('[data-conversation-content]') ? {} : null),
+  })
   const mainCardB = mkNode({
     rect: { left: 300, top: 760, width: 700, height: 110, right: 1000, bottom: 870 },
   })
+  assert.equal(
+    hop.shouldTransferMascotFocus({
+      target: embeddedInput,
+      targetCard: embeddedCard,
+      currentCard: mainCardA,
+      cards: [mainCardA, embeddedCard],
+    }).reason,
+    'sidebar-composer-input',
+    'Focusing a subagent/embedded composer input must transfer mascots onto it',
+  )
+  assert.equal(
+    hop.shouldTransferMascotFocus({
+      target: embeddedTranscript,
+      targetCard: embeddedCard,
+      currentCard: mainCardA,
+      cards: [mainCardA, embeddedCard],
+    }).reason,
+    'sidebar-non-input',
+    'Clicking non-input subagent transcript body must NOT steal mascots from main composer',
+  )
+  assert.equal(
+    hop.shouldTransferMascotFocus({
+      target: mainBodyA,
+      targetCard: mainCardA,
+      currentCard: embeddedCard,
+      cards: [mainCardA, embeddedCard],
+    }).reason,
+    'primary-main-body',
+    'Clicking back into main conversation body while perched on subagent must return mascots to main composer',
+  )
   assert.equal(
     hop.shouldTransferMascotFocus({ target: studioTarget, targetCard: mainCardA, currentCard: mainCardB }).reason,
     'ignored-overlay',

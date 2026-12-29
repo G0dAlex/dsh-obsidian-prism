@@ -41,8 +41,9 @@ const IGNORED_SCOPE_SEL = '#dsh-prism-studio-host, #dsh-prism-pulse-popover, #ds
 const TAKEOVER_BOX_SEL = '[data-permission-request], [data-chat-flow-kind="question-reply"][data-pending="true"], [data-pending-steering], [data-testid="interaction-takeover-card"], .agy-takeover-frame, [data-testid="side-question-panel"]';
 const COMPOSER_BOX_SEL = '[data-composer-card], [data-composer-seat], [data-composer-input], .surface-composer-card, [data-testid="agent-input-box"], #antigravity\\.agentSidePanelInputBox, ' + TAKEOVER_BOX_SEL;
 const INPUT_FIELD_SEL = '[data-composer-input], [contenteditable="true"], [contenteditable=""], [data-lexical-editor], textarea, input, [role="textbox"]';
-const SIDE_PANEL_SEL = '[data-sidebar-right-panel], [data-session-panel], aside, #antigravity\\.agentSidePanelInputBox, [data-side-panel-focus-scope="true"], [data-side-panel-body], [data-side-panel-strip], [data-testid="side-question-panel"], [data-testid="agent-side-panel"], .agent-side-panel, .aux-drawer';
-const SUBAGENT_SEL = '[data-conversation-variant="embedded"], [data-testid="subagent-tab-conversation"], [data-testid="side-question-tab-conversation"]';
+const SIDE_PANEL_SEL = '[data-sidebar-right-panel], [data-session-panel], [data-sidebar-chat], [data-sidechat], [data-dockkit-pane], [data-dockkit-float], [data-conversation-variant="embedded"], aside, #antigravity\\.agentSidePanelInputBox, [data-side-panel-focus-scope="true"], [data-side-panel-body], [data-side-panel-strip], [data-testid="side-question-panel"], [data-testid="agent-side-panel"], .agent-side-panel, .aux-drawer';
+const SUBAGENT_SEL = '[data-testid="subagent-tab-conversation"], [data-testid="side-question-tab-conversation"]';
+const EMBEDDED_PANE_SEL = '[data-conversation-variant="embedded"], ' + SUBAGENT_SEL;
 const PANE_SCOPE_SEL = '[data-conversation-content], [data-conversation-session], [data-testid="conversation-view"], [data-tiling-pane], [data-side-panel-body], [data-side-panel-focus-scope="true"]';
 
 const HOP_CSS = [
@@ -180,7 +181,7 @@ return false;
 
 // 判定 takeover/side-question 卡片是否与 targetCard 同对话/同窗格
 function isSamePaneTakeover(tkEl, targetCard) {
-if (!tkEl || !targetCard || safeClosest(tkEl, SUBAGENT_SEL) !== safeClosest(targetCard, SUBAGENT_SEL)) return false;
+if (!tkEl || !targetCard || safeClosest(tkEl, EMBEDDED_PANE_SEL) !== safeClosest(targetCard, EMBEDDED_PANE_SEL)) return false;
 const ts = safeClosest(tkEl, PANE_SCOPE_SEL), cs = safeClosest(targetCard, PANE_SCOPE_SEL);
 if (ts || cs) return Boolean(ts && cs && (ts === cs || (safeContains(ts, targetCard) && safeContains(cs, tkEl))));
 for (let c = tkEl.parentElement, d = 0; c && c.nodeType === 1 && d < 5; c = c.parentElement, d++) {

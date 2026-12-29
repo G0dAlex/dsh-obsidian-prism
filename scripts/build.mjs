@@ -39,7 +39,6 @@ function buildClient() {
   const cssFiles = [
     'src/client/styles/tokens.css',
     'src/client/styles/surfaces.css',
-    'src/client/styles/wallpaper-optics.css',
     'src/client/styles/motion.css',
     'src/client/styles/mascots.css',
     'src/client/styles/workbench.css',
@@ -53,6 +52,7 @@ function buildClient() {
     'src/client/styles/home-dashboard.css',
     'src/client/styles/telemetry.css',
     'src/client/styles/context-annotations.css',
+    'src/client/styles/wallpaper-optics.css',
     'src/client/styles/settings-ui.css',
   ]
   const combinedCss = cssFiles.map((f) => `/* --- ${f} --- */\n${readUtf8(f)}`).join('\n\n')

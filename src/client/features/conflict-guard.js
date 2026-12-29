@@ -54,11 +54,14 @@ const OFFICIAL_CORE_STYLE_RE = /^@?deepseek-ai\/|^dsh-client-ui-|^dsh-theme-defa
 
 function cgLooksLikeExternalThemeCss(cssText) {
   if (typeof cssText !== 'string' || cssText.length < 40) return false
+  // Only flag stylesheets that DEFINE DSH theme tokens (`--dsw-...:`), NEVER ordinary
+  // UI plugins (e.g. dsh-homepage, dshmarket, dsh-better-sidebar) that merely READ
+  // them via `var(--dsw-...)`!
   let hits = 0
-  if (cssText.includes('--dsw-alias-bg-base')) hits += 1
-  if (cssText.includes('--dsw-alias-label-primary')) hits += 1
-  if (cssText.includes('--dsw-alias-brand-primary')) hits += 1
-  if (cssText.includes('--dsw-specific-sidebar-fill')) hits += 1
+  if (/(?:^|[;{\s])--dsw-alias-bg-base\s*:/.test(cssText)) hits += 1
+  if (/(?:^|[;{\s])--dsw-alias-label-primary\s*:/.test(cssText)) hits += 1
+  if (/(?:^|[;{\s])--dsw-alias-brand-primary\s*:/.test(cssText)) hits += 1
+  if (/(?:^|[;{\s])--dsw-specific-sidebar-fill\s*:/.test(cssText)) hits += 1
   return hits >= 3
 }
 

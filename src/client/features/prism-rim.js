@@ -1,38 +1,125 @@
 /**
- * Phase 2 — Wave P3 Zero-Thrash Pointer-Proximity Prism Rim (`#dsh-prism-rim-overlay`)
+ * Phase 2 — Wave P3 Upstream Per-Box Optical Prism Rim (`prism-rim-canvas.js` parity)
  *
- * Optimized for DeepSeek Harness (v1.0.1, GPL-3.0-only):
- * - Persistent dpr=1 viewport canvas (never thrashes GPU texture with width=0).
- * - Targets strictly DSH composer (`[class*="_seat"]`) + open menus/dialogs (<= 6 boxes).
- * - Rects cached for 1800ms and refreshed off hot path on debounced scroll/resize.
+ * Faithful community port of upstream `prism-rim-canvas.js` + send caustic sweep trigger
+ * for DeepSeek Harness:
+ * - Mounts lightweight per-box `<canvas class="op-prism-rim-cv">` directly inside
+ *   each target card (`[data-composer-card]`, `[data-trigger-menu]`, `[data-menu-popup]`,
+ *   `[data-context-menu]`) so portaled menus (`z-index: 1100`) and composers each render
+ *   at their own exact stacking context with zero z-index clipping or full-viewport GPU waste.
+ * - Exact CSS Borders Level 4 `corner-shape: superellipse(K)` path alignment.
+ * - 3-layer optical chromatic bloom (outer 4.2px glow + mid 1.85px spectral stroke
+ *   + 1.15px incandescent white core + clipped inner specular light spill).
+ * - Strictly pointer-driven optics (zero resting / phantom edge glow when pointer is away):
+ *   floating menus only illuminate while the pointer actively hovers inside them, and the
+ *   composer illuminates only on near-field pointer approach.
+ * - Triggers upstream one-shot send caustic sweep (`data-op-caustic="1"`) on submit.
  */
 
-const RIM_OVERLAY_ID = 'dsh-prism-rim-overlay'
+const RIM_CV_CLASS = 'op-prism-rim-cv'
+const RIM_CV_ATTR = 'data-op-prism-cv'
+const RIM_CAUSTIC_ATTR = 'data-op-caustic'
+const COMPOSER_GLASS_CLASS = 'op-composer-glass-bg'
+const COMPOSER_GLASS_ATTR = 'data-op-glass-host'
 
 const RIM_PALETTES = Object.freeze({
   default: Object.freeze({
-    dark: [[0, 'rgba(255,255,255,0.90)'], [0.26, '#4285F4'], [0.54, '#9B72CB'], [0.80, '#EA4335'], [1, 'rgba(251,188,4,0)']],
-    light: [[0, '#2563EB'], [0.35, '#7C3AED'], [0.70, '#EA4335'], [1, 'rgba(217,119,6,0)']],
+    dark: [
+      [0, 'rgba(255,255,255,0.96)'],
+      [0.24, '#4285F4'],
+      [0.50, '#9B72CB'],
+      [0.74, '#EA4335'],
+      [0.92, '#FBBC04'],
+      [1, 'rgba(251,188,4,0)'],
+    ],
+    light: [
+      [0, '#0EA5E9'],
+      [0.24, '#2563EB'],
+      [0.50, '#7C3AED'],
+      [0.76, '#E11D48'],
+      [0.92, '#D97706'],
+      [1, 'rgba(217,119,6,0)'],
+    ],
   }),
   warm: Object.freeze({
-    dark: [[0, 'rgba(255,246,238,0.88)'], [0.30, '#F6BD60'], [0.62, '#D97757'], [1, 'rgba(217,119,87,0)']],
-    light: [[0, '#9A3412'], [0.38, '#C25934'], [0.74, '#D97757'], [1, 'rgba(217,119,6,0)']],
+    dark: [
+      [0, 'rgba(255,246,238,0.95)'],
+      [0.26, '#F6BD60'],
+      [0.54, '#F0A37E'],
+      [0.82, '#D97757'],
+      [1, 'rgba(217,119,87,0)'],
+    ],
+    light: [
+      [0, '#F59E0B'],
+      [0.26, '#D97706'],
+      [0.56, '#EA580C'],
+      [0.84, '#C25934'],
+      [1, 'rgba(194,89,52,0)'],
+    ],
   }),
   cobalt: Object.freeze({
-    dark: [[0, 'rgba(240,249,255,0.90)'], [0.30, '#7CE2FF'], [0.65, '#4285F4'], [1, 'rgba(27,73,178,0)']],
-    light: [[0, '#1D4ED8'], [0.40, '#2563EB'], [0.75, '#0284C7'], [1, 'rgba(56,189,248,0)']],
+    dark: [
+      [0, 'rgba(240,249,255,0.96)'],
+      [0.26, '#7CE2FF'],
+      [0.56, '#4285F4'],
+      [0.86, '#1B49B2'],
+      [1, 'rgba(27,73,178,0)'],
+    ],
+    light: [
+      [0, '#0EA5E9'],
+      [0.26, '#0284C7'],
+      [0.56, '#2563EB'],
+      [0.86, '#4F46E5'],
+      [1, 'rgba(79,70,229,0)'],
+    ],
   }),
   iris: Object.freeze({
-    dark: [[0, 'rgba(245,243,255,0.90)'], [0.30, '#DDD6FE'], [0.65, '#A58AF8'], [1, 'rgba(109,40,217,0)']],
-    light: [[0, '#5B21B6'], [0.40, '#7C3AED'], [0.75, '#8B5CF6'], [1, 'rgba(168,85,247,0)']],
+    dark: [
+      [0, 'rgba(245,243,255,0.95)'],
+      [0.26, '#DDD6FE'],
+      [0.56, '#A58AF8'],
+      [0.86, '#6D28D9'],
+      [1, 'rgba(109,40,217,0)'],
+    ],
+    light: [
+      [0, '#8B5CF6'],
+      [0.26, '#7C3AED'],
+      [0.56, '#9333EA'],
+      [0.86, '#DB2777'],
+      [1, 'rgba(219,39,119,0)'],
+    ],
   }),
   amber: Object.freeze({
-    dark: [[0, 'rgba(255,251,235,0.90)'], [0.30, '#FDE68A'], [0.65, '#F2B84B'], [1, 'rgba(217,119,6,0)']],
-    light: [[0, '#92400E'], [0.40, '#B45309'], [0.75, '#D97706'], [1, 'rgba(245,158,11,0)']],
+    dark: [
+      [0, 'rgba(255,251,235,0.95)'],
+      [0.26, '#FDE68A'],
+      [0.56, '#F2B84B'],
+      [0.86, '#D97706'],
+      [1, 'rgba(217,119,6,0)'],
+    ],
+    light: [
+      [0, '#F59E0B'],
+      [0.26, '#D97706'],
+      [0.56, '#EA580C'],
+      [0.86, '#B45309'],
+      [1, 'rgba(180,83,9,0)'],
+    ],
   }),
   mono: Object.freeze({
-    dark: [[0, 'rgba(248,250,252,0.85)'], [0.35, '#E2E8F0'], [0.70, '#94A3B8'], [1, 'rgba(100,116,139,0)']],
-    light: [[0, '#1E293B'], [0.40, '#334155'], [0.75, '#64748B'], [1, 'rgba(148,163,184,0)']],
+    dark: [
+      [0, 'rgba(248,250,252,0.92)'],
+      [0.28, '#E2E8F0'],
+      [0.60, '#94A3B8'],
+      [0.88, '#64748B'],
+      [1, 'rgba(100,116,139,0)'],
+    ],
+    light: [
+      [0, '#334155'],
+      [0.28, '#475569'],
+      [0.60, '#64748B'],
+      [0.88, '#94A3B8'],
+      [1, 'rgba(148,163,184,0)'],
+    ],
   }),
 })
 
@@ -75,9 +162,6 @@ export function drawPrismRimRectPath(ctx, x, y, w, h, r, shapeOrSquircle = 1) {
   }
   // Exact CSS Borders Level 4 `corner-shape: superellipse(K)`:
   //   |x/r|^n + |y/r|^n = 1  where  n = 2^K
-  //   parametric: (|cos(t)|^(2/n), |sin(t)|^(2/n))
-  // Matches Chromium's native `superellipse(1.5)` (DSH 0.4.0 `--dsw-corner-shape`)
-  // and `squircle` (K=2) pixel-for-pixel at every corner.
   const n = Math.pow(2, K)
   const exp = n > 0 ? 2 / n : 1
   const segs = 24
@@ -104,35 +188,68 @@ export function drawPrismRimRectPath(ctx, x, y, w, h, r, shapeOrSquircle = 1) {
   ctx.closePath()
 }
 
+export function computeFocusRimAnchors(box) {
+  const x = Number(box?.x) || 0
+  const y = Number(box?.y) || 0
+  const w = Math.max(120, Number(box?.w) || 0)
+  const h = Math.max(40, Number(box?.h) || 0)
+  return {
+    top: {
+      gx: x + w * 0.42,
+      gy: y - 14,
+      radius: Math.max(190, Math.min(340, w * 0.46)),
+      alphaMul: 1,
+    },
+    bottom: {
+      gx: x + w * 0.22,
+      gy: y + h + 16,
+      radius: Math.max(150, Math.min(260, w * 0.34)),
+      alphaMul: 0.72,
+    },
+  }
+}
+
 export function createPrismRimController(store) {
   if (typeof document === 'undefined' || !document.body) {
     return { dispose() {} }
   }
 
-  let canvas = null
-  let ctx = null
-  let width = 0
-  let height = 0
-  let dpr = 1
   let rafId = 0
-  let idleTimer = 0
   let destroyed = false
   let blurred = false
-  let hasDrawn = false
+  let hasAnyDrawn = false
   let ptrX = -9999
   let ptrY = -9999
   let lastDrawX = -9999
   let lastDrawY = -9999
+  let ptrTarget = null
+  let moveSeq = 0
   let boxesCache = []
   let boxesCacheAt = 0
   let boxResizeObs = null
   const observedBoxes = new Set()
+  const mountedCanvases = new Map() // el -> { cv, ctx, kind, drawn }
+  const mountedGlassHosts = new Map() // cardEl -> glassDiv
+  const causticTimers = new Map() // cardEl -> timerId
+  const menuSeenMoveSeq = new WeakMap() // menuEl -> moveSeq when first observed
+  const rimCardIds = new WeakMap()
+  let nextRimCardId = 1
   let lastRimEventSig = '0'
+
+  const rimCardKeyOf = (cardEl) => {
+    if (!cardEl) return 0
+    let id = rimCardIds.get(cardEl)
+    if (!id) {
+      id = nextRimCardId++
+      rimCardIds.set(cardEl, id)
+    }
+    return id
+  }
 
   const emitRimLight = (detail) => {
     const on = Boolean(detail && detail.active && detail.strength > 0.015)
     const sig = on
-      ? `1|${Math.round(detail.localX / 24)}|${Math.round(detail.strength * 6)}|${detail.toneKey}|${detail.dark ? 1 : 0}`
+      ? `1|${rimCardKeyOf(detail.cardEl)}|${Math.round(detail.localX / 24)}|${Math.round(detail.strength * 6)}|${detail.toneKey}|${detail.dark ? 1 : 0}`
       : '0'
     if (sig === lastRimEventSig) return
     lastRimEventSig = sig
@@ -187,7 +304,7 @@ export function createPrismRimController(store) {
     const a = accent || (dark ? '#E8A5C8' : '#C86D9E')
     const b = brand || (dark ? '#A98BE8' : '#8A6BC4')
     cyRimStops = dark
-      ? [[0, 'rgba(255,248,252,0.88)'], [0.34, a], [0.72, b], [1, 'rgba(255,255,255,0)']]
+      ? [[0, 'rgba(255,248,252,0.94)'], [0.30, a], [0.68, b], [1, 'rgba(255,255,255,0)']]
       : [[0, a], [0.46, b], [0.80, a], [1, 'rgba(255,255,255,0)']]
     return cyRimStops
   }
@@ -198,21 +315,25 @@ export function createPrismRimController(store) {
   const resolveWallpaperRimStops = (cfg, dark) => {
     const html = document.documentElement
     if (!html) return null
-    if (cfg?.palette === 'host' || html.getAttribute('data-dsh-prism-ext-theme-yield') === '1') return null
+    const yieldToExt = html.getAttribute('data-dsh-prism-ext-theme-yield') === '1'
+      || (cfg?.palette === 'host' && html.getAttribute('data-dsh-prism-ext-theme') === '1')
+    if (yieldToExt) return null
     if (html.getAttribute('data-dsh-prism-wallpaper') !== 'on') return null
     if (html.getAttribute('data-dsh-prism-wp-tint') !== '1' || html.getAttribute('data-dsh-prism-wp-brand') !== '1') return null
-    const g0 = String(html.style?.getPropertyValue?.('--op-wp-glow-0') || '').trim()
-    const g1 = String(html.style?.getPropertyValue?.('--op-wp-glow-1') || '').trim()
-    const g2 = String(html.style?.getPropertyValue?.('--op-wp-glow-2') || '').trim()
+    const g0 = String(html.style?.getPropertyValue?.('--op-wp-glow-0') || html.style?.getPropertyValue?.('--op-wp-prism-0') || '').trim()
+    const g1 = String(html.style?.getPropertyValue?.('--op-wp-glow-1') || html.style?.getPropertyValue?.('--op-wp-prism-1') || '').trim()
+    const g2 = String(html.style?.getPropertyValue?.('--op-wp-glow-2') || html.style?.getPropertyValue?.('--op-wp-prism-2') || '').trim()
+    const g3 = String(html.style?.getPropertyValue?.('--op-wp-glow-3') || html.style?.getPropertyValue?.('--op-wp-prism-3') || '').trim()
     if (!g0) return null
-    const key = `${dark ? 'd' : 'l'}:${g0}:${g1}:${g2}`
+    const key = `${dark ? 'd' : 'l'}:${g0}:${g1}:${g2}:${g3}`
     if (key === wpRimKey && wpRimStops) return wpRimStops
     wpRimKey = key
     const c1 = g1 || g0
     const c2 = g2 || c1
+    const c3 = g3 || c2
     wpRimStops = dark
-      ? [[0, 'rgba(255,255,255,0.88)'], [0.28, g0], [0.60, c1], [0.84, c2], [1, 'rgba(255,255,255,0)']]
-      : [[0, g0], [0.42, c1], [0.76, c2], [1, 'rgba(255,255,255,0)']]
+      ? [[0, 'rgba(255,255,255,0.98)'], [0.10, g0], [0.34, c1], [0.60, c2], [0.85, c3], [1, 'rgba(255,255,255,0)']]
+      : [[0, g0], [0.28, c1], [0.58, c2], [0.86, c3], [1, 'rgba(255,255,255,0)']]
     return wpRimStops
   }
 
@@ -222,86 +343,165 @@ export function createPrismRimController(store) {
     return 'default'
   }
 
-  const ensureCanvas = () => {
-    if (canvas && canvas.isConnected) return Boolean(ctx)
-    const existing = document.getElementById(RIM_OVERLAY_ID)
-    if (existing && existing.parentNode) existing.parentNode.removeChild(existing)
-    canvas = document.createElement('canvas')
-    canvas.id = RIM_OVERLAY_ID
-    canvas.setAttribute('aria-hidden', 'true')
-    document.body.appendChild(canvas)
-    ctx = canvas.getContext ? canvas.getContext('2d', { alpha: true }) : null
-    syncSize()
-    return Boolean(ctx)
+  const clearEntry = (entry) => {
+    if (!entry) return
+    if (entry.drawn && entry.ctx && entry.cv && entry.cv.width > 0 && entry.cv.height > 0) {
+      try { entry.ctx.clearRect(0, 0, entry.cv.width, entry.cv.height) } catch { /* ignore */ }
+    }
+    entry.drawn = false
+    if (entry.cv && entry.cv.style) entry.cv.style.display = 'none'
   }
 
-  const syncSize = () => {
-    if (!canvas) return
-    const nextW = Math.max(1, window.innerWidth || 1024)
-    const nextH = Math.max(1, window.innerHeight || 768)
-    const nextDpr = Math.max(1, Math.min(2, Number(window.devicePixelRatio) || 1))
-    if (width !== nextW || height !== nextH || dpr !== nextDpr) {
-      width = nextW
-      height = nextH
-      dpr = nextDpr
-      canvas.width = Math.round(width * dpr)
-      canvas.height = Math.round(height * dpr)
-      canvas.style.width = `${width}px`
-      canvas.style.height = `${height}px`
-      if (ctx && typeof ctx.setTransform === 'function') {
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  const removeEntry = (el, entry) => {
+    if (entry) {
+      clearEntry(entry)
+      if (entry.cv && entry.cv.parentNode) {
+        try { entry.cv.parentNode.removeChild(entry.cv) } catch { /* ignore */ }
       }
     }
+    if (el && typeof el.removeAttribute === 'function') {
+      try { el.removeAttribute(RIM_CV_ATTR) } catch { /* ignore */ }
+    }
+    mountedCanvases.delete(el)
   }
 
-  const clearOverlay = () => {
-    if (idleTimer) {
-      clearTimeout(idleTimer)
-      idleTimer = 0
+  const ensureBoxCanvas = (el, kind) => {
+    if (!el || !el.isConnected) return null
+    let entry = mountedCanvases.get(el)
+    if (entry && entry.cv && entry.cv.parentNode === el) {
+      entry.kind = kind
+      return entry
     }
-    if (hasDrawn && ctx && width > 0 && height > 0) {
-      ctx.clearRect(0, 0, width, height)
-      hasDrawn = false
+    // Remove any stale canvas on this host before mounting
+    try {
+      const existing = el.querySelector ? el.querySelector(`:scope > .${RIM_CV_CLASS}`) : null
+      if (existing && existing.parentNode) existing.parentNode.removeChild(existing)
+    } catch { /* ignore */ }
+
+    const cv = document.createElement('canvas')
+    cv.className = RIM_CV_CLASS
+    cv.setAttribute('aria-hidden', 'true')
+    cv.setAttribute('data-op-rim-kind', kind)
+    cv.style.display = 'none'
+    try { el.appendChild(cv) } catch { return null }
+    const ctx = typeof cv.getContext === 'function' ? cv.getContext('2d', { alpha: true }) : null
+    if (!ctx) {
+      try { cv.remove() } catch { /* ignore */ }
+      return null
     }
-    if (canvas) canvas.style.display = 'none'
+    try { el.setAttribute(RIM_CV_ATTR, '1') } catch { /* ignore */ }
+    entry = { cv, ctx, kind, drawn: false, w: 0, h: 0, dpr: 1 }
+    mountedCanvases.set(el, entry)
+    return entry
+  }
+
+  const clearAll = () => {
+    for (const entry of mountedCanvases.values()) clearEntry(entry)
+    hasAnyDrawn = false
     emitRimLight(null)
+  }
+
+  const ensureComposerGlassBg = (card) => {
+    if (!card || !card.isConnected) return
+    const existing = mountedGlassHosts.get(card)
+    if (existing && existing.parentNode === card) return
+    try {
+      const stale = card.querySelector ? card.querySelector(`:scope > .${COMPOSER_GLASS_CLASS}`) : null
+      if (stale && stale.parentNode) stale.parentNode.removeChild(stale)
+    } catch { /* ignore */ }
+    const bg = document.createElement('div')
+    bg.className = COMPOSER_GLASS_CLASS
+    bg.setAttribute('aria-hidden', 'true')
+    try {
+      card.insertBefore(bg, card.firstChild)
+      card.setAttribute(COMPOSER_GLASS_ATTR, '1')
+      mountedGlassHosts.set(card, bg)
+    } catch { /* ignore */ }
+  }
+
+  const removeComposerGlassBg = (card, bg) => {
+    if (bg && bg.parentNode) {
+      try { bg.parentNode.removeChild(bg) } catch { /* ignore */ }
+    }
+    if (card && typeof card.removeAttribute === 'function') {
+      try { card.removeAttribute(COMPOSER_GLASS_ATTR) } catch { /* ignore */ }
+    }
+    mountedGlassHosts.delete(card)
+  }
+
+  const syncAllComposerGlassBgs = () => {
+    const cfg = store.get()
+    if (destroyed || !cfg.enabled || !cfg.studioComposer) {
+      for (const [card, bg] of [...mountedGlassHosts.entries()]) removeComposerGlassBg(card, bg)
+      return
+    }
+    const cards = document.querySelectorAll('[data-composer-card]')
+    const live = new Set()
+    for (let i = 0; i < cards.length; i += 1) {
+      const c = cards[i]
+      if (!c || !c.isConnected) continue
+      live.add(c)
+      ensureComposerGlassBg(c)
+    }
+    for (const [card, bg] of [...mountedGlassHosts.entries()]) {
+      if (!live.has(card)) removeComposerGlassBg(card, bg)
+    }
+  }
+
+  const pruneDetached = (keepEls) => {
+    for (const [el, entry] of [...mountedCanvases.entries()]) {
+      if (!el || !el.isConnected || (keepEls && !keepEls.has(el))) {
+        removeEntry(el, entry)
+      }
+    }
+    for (const [card, bg] of [...mountedGlassHosts.entries()]) {
+      if (!card || !card.isConnected) removeComposerGlassBg(card, bg)
+    }
   }
 
   const readBoxStyle = (el, fallbackRadius) => {
     let r = fallbackRadius
     let cornerK = 1
     let borderW = 0
+    let hidden = false
     try {
       if (typeof getComputedStyle === 'function') {
         const cs = getComputedStyle(el)
-        const parsed = parseFloat(cs.borderTopLeftRadius)
-        if (Number.isFinite(parsed) && parsed >= 0) r = parsed
-        const bw = parseFloat(cs.borderTopWidth)
-        if (Number.isFinite(bw) && bw > 0) borderW = bw
-        let shape = String(cs.cornerShape || cs.getPropertyValue?.('corner-shape') || '').trim().toLowerCase()
-        if (!shape && typeof CSS !== 'undefined' && CSS.supports?.('corner-shape', 'superellipse(1.5)')) {
-          shape = String(getComputedStyle(document.documentElement)?.getPropertyValue?.('--dsw-corner-shape') || '').trim().toLowerCase()
+        if (cs) {
+          hidden = cs.display === 'none'
+            || cs.visibility === 'hidden'
+            || cs.pointerEvents === 'none'
+            || (cs.opacity !== '' && cs.opacity !== undefined && parseFloat(cs.opacity) === 0)
+          const parsed = parseFloat(cs.borderTopLeftRadius)
+          if (Number.isFinite(parsed) && parsed >= 0) r = parsed
+          const bw = parseFloat(cs.borderTopWidth)
+          if (Number.isFinite(bw) && bw > 0) borderW = bw
+          let shape = String(cs.cornerShape || cs.getPropertyValue?.('corner-shape') || '').trim().toLowerCase()
+          if (!shape && typeof CSS !== 'undefined' && CSS.supports?.('corner-shape', 'superellipse(1.5)')) {
+            shape = String(getComputedStyle(document.documentElement)?.getPropertyValue?.('--dsw-corner-shape') || '').trim().toLowerCase()
+          }
+          cornerK = parseCornerShapeK(shape)
         }
-        cornerK = parseCornerShapeK(shape)
       }
     } catch { /* fallback to default radius */ }
-    return { r, cornerK, borderW }
+    return { r, cornerK, borderW, hidden }
   }
 
   const collectTargetBoxes = (now) => {
-    // Refresh live bounding rects every draw frame so composer multiline growth,
-    // sidebar glides, or overview push-aside NEVER cause stale rim drift; only cache
-    // element lookup & computed radius/corner-shape style for 1500ms.
-    if (now - boxesCacheAt < 1500 && boxesCache.length > 0) {
+    if (now - boxesCacheAt < 400 && boxesCache.length > 0) {
       let allConnected = true
       for (let i = 0; i < boxesCache.length; i++) {
         const b = boxesCache[i]
         const el = b.el
-        if (!el || !el.isConnected || el.offsetWidth === 0 || el.offsetHeight === 0) {
+        if (!el || !el.isConnected || el.hidden || el.offsetWidth === 0 || el.offsetHeight === 0) {
           allConnected = false
           break
         }
         const rect = el.getBoundingClientRect()
+        if (rect.width < 120 || rect.height < 36) {
+          allConnected = false
+          break
+        }
         b.x = rect.left
         b.y = rect.top
         b.w = rect.width
@@ -313,35 +513,51 @@ export function createPrismRimController(store) {
     const seen = new Set()
     const next = []
 
-    const addBox = (el, fallbackRadius) => {
-      if (!el || seen.has(el) || !el.isConnected || !el.getBoundingClientRect) return
+    const addBox = (el, fallbackRadius, kind) => {
+      if (!el || seen.has(el) || !el.isConnected || el.hidden || !el.getBoundingClientRect) return
+      if (kind === 'composer' && typeof el.closest === 'function') {
+        const rightPanel = el.closest('[data-sidebar-right-panel]')
+        if (rightPanel && !el.closest('[data-dockkit-float]') && !rightPanel.hasAttribute?.('data-sidebar-right-open')) return
+      }
       seen.add(el)
       const rect = el.getBoundingClientRect()
-      if (rect.width < 160 || rect.height < 40) return
+      if (rect.width < 120 || rect.height < 36) return
       if (rect.bottom < 0 || rect.top > (window.innerHeight || 900)) return
-      const { r, cornerK, borderW } = readBoxStyle(el, fallbackRadius)
-      next.push({ el, x: rect.left, y: rect.top, w: rect.width, h: rect.height, r, cornerK, borderW })
+      const { r, cornerK, borderW, hidden } = readBoxStyle(el, fallbackRadius)
+      if (hidden) return
+      if (kind === 'menu' && !menuSeenMoveSeq.has(el)) {
+        menuSeenMoveSeq.set(el, moveSeq)
+      }
+      next.push({ el, kind, x: rect.left, y: rect.top, w: rect.width, h: rect.height, r, cornerK, borderW })
     }
 
-    // Prefer DSH 0.3.0+ `[data-composer-card]` exclusively when present so unrelated legacy
-    // `[class*="_seat"]` slot wrappers never receive stray ghost borders.
     const cards = document.querySelectorAll('[data-composer-card]')
     const seats = cards.length > 0 ? cards : document.querySelectorAll('[class*="_seat"]')
-    for (let i = 0; i < seats.length && next.length < 4; i++) {
-      addBox(seats[i], 14)
+    for (let i = 0; i < seats.length && next.length < 3; i++) {
+      addBox(seats[i], 16, 'composer')
+      if (cards.length > 0) ensureComposerGlassBg(seats[i])
+    }
+
+    const popups = document.querySelectorAll('[data-trigger-menu], [data-menu-popup]:not([data-op-mp-enhanced="1"]), [data-context-menu]')
+    for (let i = 0; i < popups.length && next.length < 5; i++) {
+      addBox(popups[i], 14, 'menu')
     }
 
     boxesCache = next
+    const nextEls = new Set(next.map((b) => b.el))
+    pruneDetached(nextEls)
+
     if (typeof ResizeObserver === 'function') {
       if (!boxResizeObs) {
         try {
           boxResizeObs = new ResizeObserver(() => {
-            if (!destroyed && hasDrawn && ptrX >= -1000 && !blurred && !document.hidden) scheduleDraw()
+            if (!destroyed && !blurred && !document.hidden && hasAnyDrawn && ptrX >= -1000) {
+              scheduleDraw()
+            }
           })
         } catch { boxResizeObs = null }
       }
       if (boxResizeObs) {
-        const nextEls = new Set(next.map((b) => b.el))
         for (const oldEl of observedBoxes) {
           if (!nextEls.has(oldEl)) {
             try { boxResizeObs.unobserve(oldEl) } catch { /* ignore */ }
@@ -358,23 +574,129 @@ export function createPrismRimController(store) {
     return boxesCache
   }
 
+  const paintLayeredPrismStroke = (ctx, pad, w, h, r, cornerK, borderW, lx, ly, radius, strength, stops, dark, withInnerSpill) => {
+    if (strength < 0.02) return
+    const lwMid = dark ? 1.85 : 1.55
+    const inset = pad > 0 ? 1 : (borderW > 0 ? Math.min(lwMid * 0.5, borderW * 0.5) : 0.75)
+    const rx = inset
+    const ry = inset
+    const rw = Math.max(2, w + pad * 2 - inset * 2)
+    const rh = Math.max(2, h + pad * 2 - inset * 2)
+    const rr = Math.max(0, r - (pad > 0 ? 0 : 0.5))
+    const gx = lx + pad
+    const gy = ly + pad
+
+    // Layer 0: Subtle clipped inner specular light spill
+    if (withInnerSpill && typeof ctx.clip === 'function' && typeof ctx.fillRect === 'function') {
+      const spillR = radius * 0.36
+      ctx.save()
+      drawPrismRimRectPath(ctx, rx, ry, rw, rh, rr, cornerK)
+      ctx.clip()
+      const spillGrad = ctx.createRadialGradient(gx, gy, 0, gx, gy, spillR)
+      if (dark) {
+        spillGrad.addColorStop(0, `rgba(255,255,255,${(0.11 * strength).toFixed(4)})`)
+        spillGrad.addColorStop(0.55, `rgba(214,228,255,${(0.03 * strength).toFixed(4)})`)
+        spillGrad.addColorStop(1, 'rgba(255,255,255,0)')
+      } else {
+        spillGrad.addColorStop(0, `rgba(59,130,246,${(0.068 * strength).toFixed(4)})`)
+        spillGrad.addColorStop(0.55, `rgba(124,58,237,${(0.022 * strength).toFixed(4)})`)
+        spillGrad.addColorStop(1, 'rgba(59,130,246,0)')
+      }
+      ctx.fillStyle = spillGrad
+      ctx.fillRect(rx, ry, rw, rh)
+      ctx.restore()
+    }
+
+    const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, radius)
+    for (let s = 0; s < stops.length; s++) grad.addColorStop(stops[s][0], stops[s][1])
+
+    ctx.save()
+    drawPrismRimRectPath(ctx, rx, ry, rw, rh, rr, cornerK)
+    // Layer 1: Wide outer chromatic bloom (upstream 4.2px)
+    ctx.strokeStyle = grad
+    ctx.lineWidth = dark ? 4.2 : 3.2
+    ctx.globalAlpha = Math.min(1, strength * (dark ? 0.42 : 0.26))
+    ctx.stroke()
+
+    // Layer 2: Crisp mid spectral rim (upstream 1.85px)
+    ctx.lineWidth = lwMid
+    ctx.globalAlpha = Math.min(1, strength * (dark ? 1.04 : 0.88))
+    ctx.stroke()
+
+    // Layer 3: Razor-sharp incandescent white specular core (upstream 1.15px)
+    if (dark) {
+      const coreR = radius * 0.54
+      const coreGrad = ctx.createRadialGradient(gx, gy, 0, gx, gy, coreR)
+      coreGrad.addColorStop(0, 'rgba(255,255,255,0.98)')
+      coreGrad.addColorStop(0.26, 'rgba(250,253,255,0.88)')
+      coreGrad.addColorStop(0.58, 'rgba(255,255,255,0.30)')
+      coreGrad.addColorStop(1, 'rgba(255,255,255,0)')
+      ctx.strokeStyle = coreGrad
+      ctx.lineWidth = 1.15
+      ctx.globalAlpha = Math.min(1, strength)
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+
+  const isPointerInBox = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h
+
+  const isTargetInside = (el, target) => {
+    if (!el || !target) return false
+    if (el === target) return true
+    if (typeof el.contains === 'function') {
+      try { return Boolean(el.contains(target)) } catch { /* ignore */ }
+    }
+    return false
+  }
+
+  const isMenuHovered = (b) => {
+    if (!isPointerInBox(b, ptrX, ptrY)) return false
+    const hasElementTarget = Boolean(
+      ptrTarget
+      && ptrTarget !== document
+      && ptrTarget !== document.documentElement
+      && ptrTarget !== document.body,
+    )
+    if (hasElementTarget) return isTargetInside(b.el, ptrTarget)
+    const seenAt = menuSeenMoveSeq.get(b.el)
+    return seenAt !== undefined && moveSeq > seenAt
+  }
+
+  const isPointerOnForeignChrome = (target, composerEl = null) => {
+    if (!target || typeof target.closest !== 'function') return false
+    try {
+      if (target.closest('[class*="_sidebarCol"], #dsh-prism-overview-card, [data-conversation-header-corner], [data-op-ag-utilities="1"]')) {
+        return true
+      }
+      const targetDock = target.closest('[data-dockkit-pane], [data-dockkit-float]')
+      const boxDock = composerEl && typeof composerEl.closest === 'function'
+        ? composerEl.closest('[data-dockkit-pane], [data-dockkit-float]')
+        : null
+      if (targetDock !== boxDock) return true
+      return false
+    } catch {
+      return false
+    }
+  }
+
   const draw = () => {
     rafId = 0
-    if (destroyed || document.hidden || blurred || !isEnabled() || ptrX < -1000) {
-      clearOverlay()
+    if (destroyed || document.hidden || blurred || !isEnabled()) {
+      clearAll()
       return
     }
-    // Yield frame budget completely while the interactive model picker popover is open
     if ((typeof window !== 'undefined' && window.__dshPrismModelMenuOpen) || document.querySelector('[data-op-mp-enhanced="1"]')) {
-      clearOverlay()
+      clearAll()
       return
     }
-    if (!ensureCanvas()) return
 
+    if (ptrTarget && ptrTarget.isConnected === false) ptrTarget = null
+    const ptrActive = ptrX >= -1000 && ptrY >= -1000
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
     const boxes = collectTargetBoxes(now)
-    if (boxes.length === 0) {
-      clearOverlay()
+    if (boxes.length === 0 || !ptrActive) {
+      clearAll()
       return
     }
 
@@ -384,65 +706,154 @@ export function createPrismRimController(store) {
     const stops = resolveCyreneRimStops(cfg, dark)
       || resolveWallpaperRimStops(cfg, dark)
       || (RIM_PALETTES[toneKey] || RIM_PALETTES.default)[dark ? 'dark' : 'light']
-    const reach = 130
+    const composerReach = 120
+    const menuRadius = 140
+    const dpr = Math.max(1, Math.min(1.5, Number(window.devicePixelRatio) || 1))
 
-    let anyLit = false
+    lastDrawX = ptrX
+    lastDrawY = ptrY
+
+    let hoveredMenuEl = null
     for (let i = 0; i < boxes.length; i++) {
       const b = boxes[i]
-      const cx = Math.max(b.x, Math.min(ptrX, b.x + b.w))
-      const cy = Math.max(b.y, Math.min(ptrY, b.y + b.h))
-      if (Math.hypot(ptrX - cx, ptrY - cy) <= reach) {
-        anyLit = true
+      if (b.kind === 'menu' && isMenuHovered(b)) {
+        hoveredMenuEl = b.el
         break
       }
     }
 
-    if (!anyLit) {
-      clearOverlay()
-      return
-    }
-
-    canvas.style.display = 'block'
-    if (typeof ctx.setTransform === 'function') ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, width, height)
-    hasDrawn = true
-    lastDrawX = ptrX
-    lastDrawY = ptrY
+    let anyLit = false
+    let emittedComposer = false
 
     for (let i = 0; i < boxes.length; i++) {
       const b = boxes[i]
-      const cx = Math.max(b.x, Math.min(ptrX, b.x + b.w))
-      const cy = Math.max(b.y, Math.min(ptrY, b.y + b.h))
-      const dist = Math.hypot(ptrX - cx, ptrY - cy)
-      if (dist > reach) continue
-      const strength = Math.pow(1 - dist / reach, 1.65) * (dark ? 0.80 : 0.42)
-      if (strength < 0.025) continue
+      const isComposer = b.kind === 'composer'
+      const isMenu = b.kind === 'menu'
 
-      const grad = ctx.createRadialGradient(ptrX, ptrY, 0, ptrX, ptrY, reach)
-      for (let s = 0; s < stops.length; s++) grad.addColorStop(stops[s][0], stops[s][1])
-      const lw = dark ? 1.25 : 1.1
-      // DSH 0.4.0 `[data-composer-card]` has `border: 0` and draws its 1px contour via
-      // outside `box-shadow: 0 0 0 1px`; stroking centered on the exact box boundary
-      // (`inset = 0`) hugs its contour pixel-for-pixel, whereas bordered boxes inset by half border.
-      const inset = b.borderW > 0 ? Math.min(lw * 0.5, b.borderW * 0.5) : 0
-      ctx.save()
-      ctx.globalAlpha = strength
-      ctx.strokeStyle = grad
-      ctx.lineWidth = lw
-      drawPrismRimRectPath(ctx, b.x + inset, b.y + inset, b.w - inset * 2, b.h - inset * 2, Math.max(0, b.r - inset), b.cornerK)
-      ctx.stroke()
-      ctx.restore()
-      if (i === 0) {
-        emitRimLight({ active: true, localX: ptrX - b.x, strength, toneKey, dark })
+      let ptrStrength = 0
+      let strokeRadius = composerReach
+      if (isMenu) {
+        if (b.el === hoveredMenuEl) {
+          ptrStrength = dark ? 0.84 : 0.52
+          strokeRadius = menuRadius
+        }
+      } else if (isComposer && !hoveredMenuEl && !isPointerOnForeignChrome(ptrTarget, b.el)) {
+        const cx = Math.max(b.x, Math.min(ptrX, b.x + b.w))
+        const cy = Math.max(b.y, Math.min(ptrY, b.y + b.h))
+        const dist = Math.hypot(ptrX - cx, ptrY - cy)
+        if (dist <= composerReach) {
+          const baseGain = dark ? 0.94 : 0.60
+          ptrStrength = Math.pow(1 - dist / composerReach, 1.75) * baseGain
+        }
+      }
+
+      if (ptrStrength < 0.025) {
+        const existing = mountedCanvases.get(b.el)
+        if (existing) clearEntry(existing)
+        continue
+      }
+
+      const entry = ensureBoxCanvas(b.el, b.kind)
+      if (!entry) continue
+
+      const pad = isComposer ? 1 : 0
+      const cssW = Math.max(4, b.w + pad * 2)
+      const cssH = Math.max(4, b.h + pad * 2)
+      const pxW = Math.max(4, Math.round(cssW * dpr))
+      const pxH = Math.max(4, Math.round(cssH * dpr))
+
+      if (entry.cv.width !== pxW || entry.cv.height !== pxH) {
+        entry.cv.width = pxW
+        entry.cv.height = pxH
+      }
+      if (entry.cv.style.display === 'none') {
+        entry.cv.style.display = 'block'
+      }
+
+      const ctx = entry.ctx
+      if (typeof ctx.setTransform === 'function') ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.clearRect(0, 0, cssW, cssH)
+      entry.drawn = true
+      anyLit = true
+
+      paintLayeredPrismStroke(
+        ctx, pad, b.w, b.h, b.r, b.cornerK, b.borderW,
+        ptrX - b.x, ptrY - b.y, strokeRadius,
+        ptrStrength, stops, dark, true,
+      )
+      if (isComposer && !emittedComposer) {
+        emittedComposer = true
+        emitRimLight({ active: true, localX: ptrX - b.x, strength: ptrStrength, toneKey, dark, cardEl: b.el })
       }
     }
 
-    // Static canvas while pointer stays still costs 0fps/0 CPU — keep the proximity rim
-    // cleanly visible until pointer moves away, leaves the window, or the window blurs.
-    if (idleTimer) {
-      clearTimeout(idleTimer)
-      idleTimer = 0
+    hasAnyDrawn = anyLit
+    if (!emittedComposer) emitRimLight(null)
+  }
+
+  const triggerComposerCaustic = (card) => {
+    if (destroyed || !card || !card.isConnected || !isEnabled()) return
+    const prev = causticTimers.get(card)
+    if (prev) clearTimeout(prev)
+    try {
+      card.removeAttribute(RIM_CAUSTIC_ATTR)
+      // Force single reflow only on explicit submit event to retrigger keyframe
+      void card.offsetWidth
+      card.setAttribute(RIM_CAUSTIC_ATTR, '1')
+    } catch { /* ignore */ }
+    const tid = setTimeout(() => {
+      causticTimers.delete(card)
+      if (card && card.isConnected) {
+        try { card.removeAttribute(RIM_CAUSTIC_ATTR) } catch { /* ignore */ }
+      }
+    }, 920)
+    causticTimers.set(card, tid)
+  }
+
+  let postActionTimer = 0
+  const schedulePostActionScan = () => {
+    if (destroyed || !isEnabled()) return
+    if (postActionTimer) clearTimeout(postActionTimer)
+    postActionTimer = setTimeout(() => {
+      postActionTimer = 0
+      if (destroyed || !isEnabled()) return
+      invalidateCache()
+      syncAllComposerGlassBgs()
+      if (ptrX >= -1000 && !blurred && !document.hidden) {
+        scheduleDraw()
+      } else {
+        pruneDetached(null)
+        clearAll()
+      }
+    }, 36)
+  }
+
+  const onDocumentClick = (ev) => {
+    if (destroyed || !isEnabled()) return
+    schedulePostActionScan()
+    const target = ev?.target
+    if (!target || typeof target.closest !== 'function') return
+    const btn = target.closest('[data-composer-card] button[class*="_primary"]:not(:disabled)')
+    if (!btn) return
+    const label = String(btn.getAttribute('aria-label') || '')
+    if (/停止|中断|stop|cancel/i.test(label)) return
+    const card = btn.closest('[data-composer-card]')
+    if (card) triggerComposerCaustic(card)
+  }
+
+  const onDocumentKeyDown = (ev) => {
+    if (destroyed || !isEnabled()) return
+    if (ev && (ev.key === '/' || ev.key === '@' || ev.key === 'Escape')) {
+      schedulePostActionScan()
     }
+    if (!ev || ev.key !== 'Enter' || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey || ev.isComposing) return
+    const target = ev.target
+    if (!target || typeof target.closest !== 'function') return
+    const card = target.closest('[data-composer-card]')
+    if (!card) return
+    const text = String(target.textContent || target.value || '').trim()
+    if (!text) return
+    triggerComposerCaustic(card)
   }
 
   const scheduleDraw = () => {
@@ -455,43 +866,84 @@ export function createPrismRimController(store) {
     boxesCache = []
   }
 
+  const resetPointer = () => {
+    ptrX = -9999
+    ptrY = -9999
+    lastDrawX = -9999
+    lastDrawY = -9999
+    ptrTarget = null
+  }
+
   const onScrollOrLayout = () => {
     invalidateCache()
-    if (ptrX >= -1000 && !blurred && !document.hidden) scheduleDraw()
+    if (!blurred && !document.hidden && ptrX >= -1000) scheduleDraw()
   }
 
   const onPointerMove = (ev) => {
     if (!isEnabled()) {
-      if (hasDrawn) clearOverlay()
+      if (hasAnyDrawn) clearAll()
       return
     }
     if (typeof window !== 'undefined' && window.__dshPrismModelMenuOpen) {
-      if (hasDrawn) clearOverlay()
+      if (hasAnyDrawn) clearAll()
       return
     }
+    const nextTarget = ev && ev.target && typeof ev.target === 'object' ? ev.target : null
     const dx = ev.clientX - lastDrawX
     const dy = ev.clientY - lastDrawY
-    if (dx * dx + dy * dy < 4) return
+    if (dx * dx + dy * dy < 4 && nextTarget === ptrTarget) return
     ptrX = ev.clientX
     ptrY = ev.clientY
+    ptrTarget = nextTarget
+    moveSeq += 1
+    if (nextTarget && typeof nextTarget.closest === 'function') {
+      try {
+        const menuHost = nextTarget.closest('[data-trigger-menu], [data-menu-popup]:not([data-op-mp-enhanced="1"]), [data-context-menu]')
+        if (menuHost && !boxesCache.some((b) => b.el === menuHost)) {
+          invalidateCache()
+        }
+      } catch { /* ignore */ }
+    }
     scheduleDraw()
   }
 
   const onPointerLeave = () => {
-    ptrX = -9999
-    ptrY = -9999
-    clearOverlay()
+    resetPointer()
+    clearAll()
   }
 
-  const onResize = () => { syncSize(); onScrollOrLayout() }
-  const onBlur = () => { blurred = true; clearOverlay() }
-  const onFocus = () => { blurred = false }
-  const onVis = () => { if (document.hidden) clearOverlay() }
-  const onBatterySaver = () => { if (!isEnabled()) clearOverlay() }
+  const onDocMouseOut = (ev) => {
+    if (!ev || ev.relatedTarget == null) onPointerLeave()
+  }
+
+  const onFocusChange = () => {
+    invalidateCache()
+    syncAllComposerGlassBgs()
+    if (!isEnabled()) {
+      clearAll()
+      return
+    }
+    if (ptrX >= -1000 && !blurred && !document.hidden) {
+      scheduleDraw()
+    } else if (hasAnyDrawn) {
+      clearAll()
+    }
+  }
+
+  const onResize = () => onScrollOrLayout()
+  const onBlur = () => { blurred = true; resetPointer(); clearAll() }
+  const onFocus = () => { blurred = false; syncAllComposerGlassBgs() }
+  const onVis = () => { if (document.hidden) { resetPointer(); clearAll() } else syncAllComposerGlassBgs() }
+  const onBatterySaver = () => { if (!isEnabled()) clearAll(); else onFocusChange() }
 
   document.addEventListener('pointermove', onPointerMove, { passive: true })
   document.addEventListener('pointerleave', onPointerLeave, { passive: true })
   document.addEventListener('pointercancel', onPointerLeave, { passive: true })
+  document.addEventListener('mouseout', onDocMouseOut, { passive: true })
+  document.addEventListener('focusin', onFocusChange, { passive: true })
+  document.addEventListener('focusout', onFocusChange, { passive: true })
+  document.addEventListener('click', onDocumentClick, { capture: true, passive: true })
+  document.addEventListener('keydown', onDocumentKeyDown, { capture: true, passive: true })
   if (document.documentElement) {
     document.documentElement.addEventListener('mouseleave', onPointerLeave, { passive: true })
   }
@@ -504,8 +956,13 @@ export function createPrismRimController(store) {
 
   const unsub = store.subscribe(() => {
     invalidateCache()
-    if (!isEnabled()) clearOverlay()
+    syncAllComposerGlassBgs()
+    if (!isEnabled()) clearAll()
+    else if (ptrX >= -1000 && !blurred && !document.hidden) scheduleDraw()
+    else if (hasAnyDrawn) clearAll()
   })
+
+  syncAllComposerGlassBgs()
 
   return {
     dispose() {
@@ -513,10 +970,36 @@ export function createPrismRimController(store) {
       unsub()
       if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)
       rafId = 0
-      clearOverlay()
+      if (postActionTimer) {
+        clearTimeout(postActionTimer)
+        postActionTimer = 0
+      }
+      for (const [card, tid] of causticTimers.entries()) {
+        clearTimeout(tid)
+        if (card && card.isConnected) {
+          try { card.removeAttribute(RIM_CAUSTIC_ATTR) } catch { /* ignore */ }
+        }
+      }
+      causticTimers.clear()
+      for (const [el, entry] of [...mountedCanvases.entries()]) {
+        removeEntry(el, entry)
+      }
+      mountedCanvases.clear()
+      for (const [card, bg] of [...mountedGlassHosts.entries()]) {
+        removeComposerGlassBg(card, bg)
+      }
+      mountedGlassHosts.clear()
+      hasAnyDrawn = false
+      resetPointer()
+      emitRimLight(null)
       document.removeEventListener('pointermove', onPointerMove)
       document.removeEventListener('pointerleave', onPointerLeave)
       document.removeEventListener('pointercancel', onPointerLeave)
+      document.removeEventListener('mouseout', onDocMouseOut)
+      document.removeEventListener('focusin', onFocusChange)
+      document.removeEventListener('focusout', onFocusChange)
+      document.removeEventListener('click', onDocumentClick, true)
+      document.removeEventListener('keydown', onDocumentKeyDown, true)
       if (document.documentElement) {
         document.documentElement.removeEventListener('mouseleave', onPointerLeave)
       }
@@ -526,14 +1009,11 @@ export function createPrismRimController(store) {
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('dsh-prism-battery-saver-change', onBatterySaver)
       document.removeEventListener('visibilitychange', onVis)
-      if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas)
       if (boxResizeObs) {
         try { boxResizeObs.disconnect() } catch { /* ignore */ }
         boxResizeObs = null
       }
       observedBoxes.clear()
-      canvas = null
-      ctx = null
       boxesCache = []
     },
   }

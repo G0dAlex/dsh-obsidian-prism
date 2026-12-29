@@ -61,11 +61,32 @@ const htmlMarkup = `<!doctype html>
         </section>
       </div>
     </div>
-    <div id="pane-embedded" data-conversation-content="" data-conversation-variant="embedded" data-conversation-session="sess-active">
-      <div data-composer-seat="">
-        <section id="card-embedded" data-composer-card="" data-composer-session="sess-active">
-          <textarea data-composer-input=""></textarea>
-        </section>
+    <div id="sr-session-active" data-sidebar-right-session="sess-active">
+      <div id="sr-panel-active" data-sidebar-right-panel="dock" data-sidebar-right-open="">
+        <div data-dockkit-host="dock">
+          <div data-dockkit-pane="pane-sub">
+            <div data-sidebar-chat="">
+              <div id="pane-embedded" data-conversation-content="" data-conversation-variant="embedded" data-conversation-session="sess-sub-1">
+                <div id="embedded-transcript">Subagent reply transcript</div>
+                <div id="seat-embedded" data-composer-seat="">
+                  <section id="card-embedded" data-composer-card="" data-composer-session="sess-sub-1">
+                    <textarea id="input-embedded" data-composer-input=""></textarea>
+                    <button id="send-embedded" type="button" aria-label="发送">Send</button>
+                  </section>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="float-sub" data-dockkit-float="" hidden>
+          <div id="pane-float" data-conversation-content="" data-conversation-variant="embedded" data-conversation-session="sess-float-1">
+            <div id="seat-float" data-composer-seat="">
+              <section id="card-float" data-composer-card="" data-composer-session="sess-float-1">
+                <textarea id="input-float" data-composer-input=""></textarea>
+              </section>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
     <div id="pane-active" data-conversation-content="" data-conversation-session="sess-active">
@@ -105,11 +126,19 @@ const setRect = (el, rect) => {
 
 const cardOld = d.getElementById('card-old')
 const cardEmbedded = d.getElementById('card-embedded')
+const seatEmbedded = d.getElementById('seat-embedded')
+const inputEmbedded = d.getElementById('input-embedded')
+const embeddedTranscript = d.getElementById('embedded-transcript')
+const srPanelActive = d.getElementById('sr-panel-active')
+const floatSub = d.getElementById('float-sub')
+const cardFloat = d.getElementById('card-float')
+const inputFloat = d.getElementById('input-float')
 const cardActive = d.getElementById('card-active')
 const seatActive = d.getElementById('seat-active')
 const paneActive = d.getElementById('pane-active')
 setRect(cardOld, { left: 320, top: 720, right: 960, bottom: 820 })
 setRect(cardEmbedded, { left: 1020, top: 720, right: 1380, bottom: 820 })
+setRect(cardFloat, { left: 980, top: 460, right: 1360, bottom: 560 })
 setRect(cardActive, { left: 320, top: 720, right: 960, bottom: 820 })
 
 w.localStorage.setItem('dsh.obsidianPrism.v1', JSON.stringify({
@@ -222,16 +251,70 @@ try {
   await wait(360)
   assert.equal(stage().parentElement, cardOld, 'After dive-out, stageEl must commit onto target card')
   assert.ok(cardOld.contains(firstCanvasRef), 'Original <canvas> instance must survive cross-card hop')
-  await wait(380)
+  await wait(460)
   assert.equal(stage().getAttribute('data-ag-mascot-hop'), null, 'Hop transition must clean up attributes after pop-in')
 
   // Switch back to sess-active for workflow & Codex parity checks
   activeSessionId = 'sess-active'
   w.history.replaceState(null, '', '/sessions/sess-active')
   for (const fn of sidebarSubs) fn()
-  await wait(740)
+  await wait(840)
   assert.equal(stage().parentElement, cardActive)
   assert.ok(cardActive.contains(firstCanvasRef))
+
+  // 2b. Focused subagent/embedded right-sidebar composer hopping:
+  //     - Clicking subagent transcript (non-input) leaves mascots on main composer
+  //     - Focusing/clicking subagent composer input hops mascots onto subagent roof (`dive-out` -> `pop-in`)
+  //     - Clicking back on main conversation body hops mascots back onto main composer
+  //     - Collapsing right sidebar (removing `data-sidebar-right-open`) immediately returns mascots to main composer
+  //     - Detached floating `[data-dockkit-float]` subagent composer can still receive focus while docked sidebar is closed
+  embeddedTranscript.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true }))
+  assert.equal(stage().parentElement, cardActive, 'Clicking subagent transcript body must NOT steal mascots')
+  assert.equal(seatEmbedded.hasAttribute('data-ag-cs-crab-seat'), false)
+
+  inputEmbedded.dispatchEvent(new w.FocusEvent('focusin', { bubbles: true }))
+  assert.equal(stage().getAttribute('data-ag-mascot-hop'), 'dive-out', 'Focusing subagent composer must start dive-out hop')
+  await wait(360)
+  assert.equal(stage().parentElement, cardEmbedded, 'After dive-out, stageEl must perch on focused subagent composer')
+  assert.equal(cardEmbedded.getAttribute('data-ag-cs-crab-anchor'), 'composer')
+  assert.equal(seatEmbedded.getAttribute('data-ag-cs-crab-seat'), '1', 'Anchored subagent seat reserves roof headroom')
+  assert.ok(cardEmbedded.contains(firstCanvasRef), 'Original <canvas> instance must survive hop to subagent composer')
+  await wait(460)
+  assert.equal(stage().getAttribute('data-ag-mascot-hop'), null)
+
+  // Clicking back on main conversation body returns mascots smoothly to main composer
+  paneActive.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true }))
+  assert.equal(stage().getAttribute('data-ag-mascot-hop'), 'dive-out', 'Clicking main conversation body must start return hop')
+  await wait(840)
+  assert.equal(stage().parentElement, cardActive, 'Mascots must return onto main composer')
+  assert.equal(seatEmbedded.hasAttribute('data-ag-cs-crab-seat'), false, 'Subagent seat releases roof headroom after return hop')
+  assert.equal(seatActive.getAttribute('data-ag-cs-crab-seat'), '1')
+
+  // Hop to subagent again, then collapse right sidebar (removing data-sidebar-right-open) -> immediate pop-in return
+  inputEmbedded.dispatchEvent(new w.FocusEvent('focusin', { bubbles: true }))
+  await wait(840)
+  assert.equal(stage().parentElement, cardEmbedded)
+  srPanelActive.removeAttribute('data-sidebar-right-open')
+  await flushMicro()
+  assert.equal(stage().parentElement, cardActive, 'Collapsing right sidebar must immediately return mascots to main composer')
+  assert.equal(stage().getAttribute('data-ag-mascot-hop'), 'pop-in', 'Collapsed sidebar return plays immediate pop-in bounce')
+  await wait(460)
+  assert.equal(stage().getAttribute('data-ag-mascot-hop'), null)
+
+  // Closed right sidebar embedded composer must NOT capture mascots even if synthetic focusin fires
+  inputEmbedded.dispatchEvent(new w.FocusEvent('focusin', { bubbles: true }))
+  assert.equal(stage().parentElement, cardActive, 'Collapsed right sidebar composer cannot capture mascots')
+
+  // Detached floating subagent pane CAN capture mascots even while docked right sidebar is closed
+  floatSub.hidden = false
+  inputFloat.dispatchEvent(new w.FocusEvent('focusin', { bubbles: true }))
+  await wait(840)
+  assert.equal(stage().parentElement, cardFloat, 'Focused detached [data-dockkit-float] subagent composer must attract mascots')
+  floatSub.hidden = true
+  await flushMicro()
+  assert.equal(stage().parentElement, cardActive, 'Hiding floating subagent pane returns mascots to main composer')
+  await wait(460)
+  srPanelActive.setAttribute('data-sidebar-right-open', '')
 
   // 3. Queued roof bar `hop-up` -> height delta -> `gravity-land` -> `roof-land`
   const queuedCard = d.createElement('div')

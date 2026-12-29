@@ -1585,6 +1585,16 @@ export function buildWallpaperSidebarMelt(rgb, sidebarAlpha) {
   return `linear-gradient(180deg, rgba(${tup}, ${edgeA.toFixed(3)}) 0%, rgba(${tup}, ${baseA.toFixed(3)}) 52%, rgba(${tup}, ${edgeA.toFixed(3)}) 100%)`
 }
 
+export function buildClearFeatherCloudGradient(rgb, readingAlpha, focalX = 0.5) {
+  const tup = wpoRgbTuple(rgb)
+  const coreA = wpoClamp(readingAlpha, 0.14, 0.72, 0.38)
+  const cx = wpoClamp(focalX > 0.58 ? 42 : (focalX < 0.38 ? 56 : 48), 36, 60, 48)
+  const a1 = (coreA * 0.74).toFixed(3)
+  const a2 = (coreA * 0.36).toFixed(3)
+  const a3 = (coreA * 0.11).toFixed(3)
+  return `radial-gradient(68% 60% at ${cx}% 46%, rgba(${tup}, ${coreA.toFixed(3)}) 0%, rgba(${tup}, ${a1}) 36%, rgba(${tup}, ${a2}) 64%, rgba(${tup}, ${a3}) 84%, transparent 100%)`
+}
+
 export function buildWallpaperMeltScrim(rgb, readingAlpha, focalX = 0.5) {
   const tup = wpoRgbTuple(rgb)
   const coreA = wpoClamp(readingAlpha, 0.24, 0.92, 0.72)
@@ -1689,8 +1699,9 @@ export function computeWallpaperOpticsBundle(dnaInput, cfg = {}, isDark = true) 
   const adaptiveTint = cfg.wallpaperAdaptiveTint !== false
   const cohesion = wpoClamp(Number(cfg.wallpaperSurfaceCohesion ?? 75) / 100, 0, 1, 0.75)
   const mood = WP_OPTICS_DIRECTOR_MOODS.includes(cfg.wallpaperDirectorMood) ? cfg.wallpaperDirectorMood : 'auto'
-  const exposure = wpoClamp(Number(cfg.wallpaperOpacity ?? 45) / 100, 0.10, 1.0, 0.45)
-  const blurPx = Math.round(wpoClamp(Number(cfg.wallpaperBlur ?? 4), 0, 24, 4))
+  const exposure = wpoClamp(Number(cfg.wallpaperOpacity ?? 45) / 100, 0.05, 1.0, 0.45)
+  const expT = wpoClamp((exposure - 0.05) / 0.90, 0, 1, 0.444)
+  const blurPx = Math.round(wpoClamp(Number(cfg.wallpaperBlur ?? 0), 0, 24, 0))
   const surfaceMode = mood === 'focus' ? 'smoked' : 'clear'
 
   const surfaceTokens = deriveCohesiveSurfaceTokens(adaptiveTint ? activeRgb : prof.accentRgb, prof, adaptiveTint ? cohesion : 0)
@@ -1705,7 +1716,9 @@ export function computeWallpaperOpticsBundle(dnaInput, cfg = {}, isDark = true) 
   const cross = computeCrossThemeProtection(dna, isLight, mood)
   const cloud = buildWallpaperZoneCloudCss(surfaceTokens.l0, dna, isLight, mood)
   const sidebarMelt = buildWallpaperSidebarMelt(surfaceTokens.glassRgb, zonal.sidebarAlpha)
-  const meltBg = buildWallpaperMeltScrim(surfaceTokens.glassRgb, zonal.readingAlpha, dna.focal?.fx ?? 0.5)
+  const meltBg = surfaceMode === 'clear'
+    ? buildClearFeatherCloudGradient(surfaceTokens.glassRgb, zonal.readingAlpha, dna.focal?.fx ?? 0.5)
+    : buildWallpaperMeltScrim(surfaceTokens.glassRgb, zonal.readingAlpha, dna.focal?.fx ?? 0.5)
 
   const filterParts = []
   if (blurPx > 0) filterParts.push(`blur(${blurPx}px)`)
@@ -1716,7 +1729,22 @@ export function computeWallpaperOpticsBundle(dnaInput, cfg = {}, isDark = true) 
   const fy = wpoClamp(dna.focal?.fy ?? 0.42, 0.18, 0.74, 0.42)
   const objPos = `${Math.round(fx * 100)}% ${Math.round(fy * 100)}%`
 
+  // Upstream Dark Cinema media exposure curve (`optics-vars-applier.js` L66):
+  // blends wallpaper into the deep obsidian stage (45% -> ~0.68, 100% -> 1.0) so
+  // bright anime artwork stays moody, sharp, and effortlessly readable under white text.
+  const cinemaMediaOpacity = wpoR4(wpoClamp(
+    mood === 'immersive'
+      ? (0.36 + Math.pow(expT, 0.68) * 0.64)
+      : mood === 'focus'
+        ? (0.22 + Math.pow(expT, 0.78) * 0.66)
+        : (0.28 + Math.pow(expT, 0.72) * 0.72),
+    0.22,
+    1.0,
+    0.64,
+  ))
+
   const cssVars = {
+    '--op-wp-media-opacity': String(cinemaMediaOpacity),
     '--op-wp-l0': wpoRgbCss(surfaceTokens.l0),
     '--op-wp-l1': wpoRgbCss(surfaceTokens.l1),
     '--op-wp-l2': wpoRgbCss(surfaceTokens.l2),
@@ -1802,6 +1830,7 @@ export function computeWallpaperOpticsBundle(dnaInput, cfg = {}, isDark = true) 
 }
 
 export const WP_OPTICS_CSS_VAR_NAMES = Object.freeze([
+  '--op-wp-media-opacity',
   '--op-wp-l0', '--op-wp-l1', '--op-wp-l2', '--op-wp-l3', '--op-wp-l4',
   '--op-wp-l0-rgb', '--op-wp-l1-rgb', '--op-wp-l2-rgb', '--op-wp-l3-rgb', '--op-wp-l4-rgb',
   '--op-wp-code-bg', '--op-wp-code-head',

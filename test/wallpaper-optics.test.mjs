@@ -154,6 +154,13 @@ test('wallpaper-optics: config normalization and stylesheet zero-:has() / zero-i
 
   const css = fs.readFileSync(path.join(ROOT, 'src/client/styles/wallpaper-optics.css'), 'utf8')
   assert.equal(css.includes(':has('), false, 'wallpaper-optics.css must contain zero relational pseudo-classes')
+  assert.match(css, /\[class\*="_sidebarCol"\]::before[\s\S]*backdrop-filter:\s*blur\(/, 'sidebar glass blur must mount on ::before so position:fixed Windows top-left toggle never clips')
+  assert.match(css, /\[data-dockkit-host="dock"\] > \[data-dockkit-pane\]::before[\s\S]*backdrop-filter:\s*blur\(/, 'right-sidebar docked pane glass blur must mount on ::before so text stays legible over wallpaper without fixed-descendant traps')
+  assert.match(css, /\[data-sidebar-right-guide-entry\]/, 'right-sidebar Start guide cards must be harmonized with frosted wallpaper glass')
+  assert.match(css, /\[data-slot="conversation\.view"\] > \[data-slot-item\]\[data-plugin="@deepseek-ai\/dsh-client-ui-trajectory"\] > div::before/, 'Trajectory top-tab view must mount a frosted wallpaper backdrop')
+  assert.match(css, /\[data-slot="conversation\.view"\] > \[data-slot-item\]\[data-plugin="@deepseek-ai\/dsh-client-ui-chat"\] > \[class\*="_frame"\]::before/, 'Active chat transcript must mount progressive top scroll-edge blur-fade')
+  assert.match(css, /--lc-canvas:\s*transparent !important/, 'dsh-context top tabs must clear opaque --lc-canvas over wallpaper')
+  assert.equal(/\[class\*="_frame"\]::after/.test(css.replace(/\[data-plugin="@deepseek-ai\/dsh-client-ui-chat"\] > \[class\*="_frame"\]::after/g, '')), false, 'only explicit ChatView > [class*="_frame"]::after or root AppFrame [style*="grid-template-columns"]::after may exist so TurnNavigator never matches')
   const js = fs.readFileSync(path.join(ROOT, 'src/client/features/wallpaper-optics.js'), 'utf8')
   assert.equal(js.includes('innerHTML'), false, 'wallpaper-optics.js must contain zero innerHTML')
 

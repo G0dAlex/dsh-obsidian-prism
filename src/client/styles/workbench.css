@@ -9,9 +9,14 @@
   position: fixed;
   inset: 0;
   z-index: 0;
+  background: var(--op-surface-0, #0B0B0E);
   pointer-events: none;
   overflow: hidden;
   display: none;
+}
+
+body:not([data-ds-dark-theme]) #dsh-prism-wallpaper-layer {
+  background: var(--op-surface-0, #F6F8FC);
 }
 
 #dsh-prism-wallpaper-layer .op-wp-media {
@@ -21,7 +26,7 @@
   height: calc(100% + 24px);
   object-fit: cover;
   opacity: var(--op-wp-opacity, 0.45);
-  filter: blur(var(--op-wp-blur, 4px));
+  filter: blur(var(--op-wp-blur, 0px));
   transform: translateZ(0);
 }
 
@@ -35,24 +40,51 @@
 /* Override opaque `--dsw-alias-bg-base` from tokens.css & DSH host theme (Dark & Light safe) */
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) body {
   --dsw-alias-bg-base: color-mix(in srgb, var(--op-surface-0, #0B0B0E) var(--op-wp-conv-overlay-pct, 40%), transparent) !important;
+  background-color: transparent !important;
+  background-image: none !important;
 }
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) {
   --dsw-alias-bg-base: color-mix(in srgb, var(--op-surface-0, #F4F7FB) var(--op-wp-conv-overlay-pct, 40%), transparent) !important;
 }
 
 /* DSH 0.3.x / 0.4.x AppFrame paints an opaque `.frame` behind `.centerCol` (especially on Windows
- * `[data-windows-titlebar]` where `.frame` fills the entire viewport with `--dsw-specific-sidebar-fill`).
- * Keep `.sidebarCol` and `.frame::before` titlebar intact while clearing `.frame` and Windows `.centerCol`
- * double-alpha stacking so `#dsh-prism-wallpaper-layer` (`z-index: 0`) shows cleanly through `--dsw-alias-bg-base`. */
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) #root,
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) #root > div,
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) #root > div > div[class*="_frame"],
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) [data-windows-titlebar] [class*="_frame"] {
+ * `html[data-windows-titlebar]` where `.frame` fills the viewport with `--dsw-specific-sidebar-fill`).
+ * CRITICAL: `data-windows-titlebar` lives on `<html>` itself — NEVER put a space before `[data-windows-titlebar]`!
+ * Also clear every nested sidebar wrapper (`SidebarRoot`'s `.root`, `[data-slot]`, `[data-slot-item]`)
+ * so ONLY `[class*="_sidebarCol"]` paints the single translucent frosted sidebar glass (matching macOS vibrancy). */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) #root {
+  position: relative;
+  z-index: 1;
   background-color: transparent !important;
   background-image: none !important;
 }
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) [data-windows-titlebar] [class*="_centerCol"] {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) #root > div,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) #root > div > div[class*="_frame"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"])[data-windows-titlebar] [class*="_frame"] {
   background-color: transparent !important;
+  background-image: none !important;
+}
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"])[data-windows-titlebar] [class*="_centerCol"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) [class*="_centerCol"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) [class*="_mainPanel"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) [class*="_sidebarCol"] > div,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) [class*="_sidebarCol"] [data-slot],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) [class*="_sidebarCol"] [data-slot-item],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) [class*="_sidebarCol"] [class*="_root"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) [class*="_sidebarCol"] aside {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"])[data-windows-titlebar] [class*="_centerCol"] {
+  border-radius: 0 !important;
+}
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"])[data-windows-titlebar] [class*="_frame"][style*="grid-template-columns"]::before {
+  z-index: 0;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-bottom: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* External Wallpaper Engine owns the page background; never stack Prism's layer on top. */
@@ -172,19 +204,217 @@ html[data-dsh-prism="on"][data-dsh-prism-code-fold="1"] pre[data-dsh-prism-long-
   isolation: isolate;
 }
 
-/* --- Phase 5: Targeted DSH Studio Composer Polish (`[data-composer-card]` on 0.3.0+, `_seat` legacy) --- */
+/* --- Phase 5: Targeted DSH Studio Composer Polish (`[data-composer-card]` on 0.3.0+, `_seat` legacy) ---
+ * CRITICAL (Chromium Backdrop Root): Never place `backdrop-filter` directly on `[data-composer-card]`
+ * because `[data-trigger-menu]` (`/` & `+` menu) is mounted inside `[data-composer-overlay]` as a
+ * descendant of `[data-composer-card]`. Instead, `.op-composer-glass-bg` sits as a sibling backing
+ * layer (`z-index: 0`) so BOTH the composer AND its floating trigger menus get true frosted blur! */
 html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [data-composer-card],
 html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [class*="_seat"] {
-  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.08)), var(--op-shadow-1, none);
-  transition: box-shadow 180ms var(--op-ease-out, ease), border-color 180ms var(--op-ease-out, ease);
+  border-radius: 14px !important;
+  background-color: color-mix(in srgb, var(--op-surface-1, var(--dsw-specific-input-major, #141418)) 80%, transparent);
+  background-image: linear-gradient(176deg, rgba(255, 255, 255, 0.055), rgba(160, 185, 245, 0.02) 36%, rgba(10, 11, 16, 0.12));
+  box-shadow:
+    inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.16)),
+    0 0 0 1px var(--op-line-2, rgba(218, 228, 255, 0.14)),
+    0 10px 28px -12px rgba(0, 0, 0, 0.56),
+    0 2px 6px rgba(0, 0, 0, 0.28);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: background-color 220ms var(--op-ease-out, ease), box-shadow 200ms var(--op-ease-out, ease), border-color 200ms var(--op-ease-out, ease);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [data-composer-card][data-op-glass-host="1"] {
+  background: transparent !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [data-composer-card][data-op-glass-host="1"] > :not(.op-composer-glass-bg):not(.op-prism-rim-cv):not([data-composer-overlay]) {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [data-composer-card][data-op-glass-host="1"] > [data-composer-overlay] {
+  z-index: 24;
+}
+
+.op-composer-glass-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-color: color-mix(in srgb, var(--op-surface-1, #141418) 78%, transparent);
+  background-image: linear-gradient(176deg, rgba(255, 255, 255, 0.06), rgba(160, 185, 245, 0.022) 38%, rgba(10, 11, 16, 0.12));
+  transition: background-color 220ms var(--op-ease-out, ease);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) .op-composer-glass-bg {
+  backdrop-filter: blur(22px) saturate(148%);
+  -webkit-backdrop-filter: blur(22px) saturate(148%);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"][data-dsh-prism-glass="0"] .op-composer-glass-bg {
+  background-color: var(--op-surface-1, #141418);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] body:not([data-ds-dark-theme]) .op-composer-glass-bg {
+  background-color: color-mix(in srgb, var(--op-surface-1, #FFFFFF) 90%, transparent);
+  background-image: linear-gradient(178deg, rgba(255, 255, 255, 0.94), rgba(246, 249, 255, 0.62) 55%, rgba(240, 245, 252, 0.42));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] body:not([data-ds-dark-theme]) [data-composer-card],
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] body:not([data-ds-dark-theme]) [class*="_seat"] {
+  background-color: color-mix(in srgb, var(--op-surface-1, #FFFFFF) 92%, transparent);
+  background-image: linear-gradient(178deg, rgba(255, 255, 255, 0.94), rgba(246, 249, 255, 0.62) 55%, rgba(240, 245, 252, 0.42));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 0 0 1px var(--op-line-2, rgba(15, 23, 42, 0.12)),
+    0 10px 28px -12px rgba(30, 58, 138, 0.14),
+    0 2px 6px rgba(15, 23, 42, 0.06);
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [data-composer-card]:focus-within,
 html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [class*="_seat"]:focus-within {
   box-shadow:
-    inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.12)),
-    0 0 0 1px var(--op-accent-soft-2, rgba(102, 157, 246, 0.28)),
-    var(--op-shadow-2, none);
+    inset 0 1px 0 color-mix(in srgb, var(--op-specular, rgba(255, 255, 255, 0.18)) 145%, rgba(255, 255, 255, 0.08)),
+    0 0 0 1px color-mix(in srgb, var(--op-accent, #669DF6) 40%, var(--op-line-3, rgba(218, 228, 255, 0.18))),
+    0 12px 32px -12px color-mix(in srgb, var(--op-accent, #669DF6) 24%, rgba(0, 0, 0, 0.64)),
+    0 4px 16px -8px rgba(0, 0, 0, 0.44);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] body:not([data-ds-dark-theme]) [data-composer-card]:focus-within,
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] body:not([data-ds-dark-theme]) [class*="_seat"]:focus-within {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 0 0 1px color-mix(in srgb, var(--op-accent, #2563EB) 44%, var(--op-line-2, rgba(15, 23, 42, 0.16))),
+    0 12px 30px -12px color-mix(in srgb, var(--op-accent, #2563EB) 22%, rgba(30, 58, 138, 0.14)),
+    0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+/* Composer inner toolbar controls — cohesive frosted pills & luminous porcelain send key
+ * Preserves DSH's native button layout while harmonizing material, specular rim & hover spring.
+ * Matches both DSH 0.4.0 `<hash>_<name>` and legacy `_<name>_<hash>` CSS module formats. */
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_add_"],
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_add"] {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  border: 1px solid var(--op-line-2, rgba(218, 228, 255, 0.14));
+  background: color-mix(in srgb, var(--op-surface-2, #1C1C22) 72%, transparent);
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.10));
+  color: var(--op-ink-2, var(--dsw-alias-label-secondary));
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 140ms var(--op-ease-spring, ease), box-shadow 150ms ease;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_add"]:hover:not(:disabled),
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_add"][aria-expanded="true"] {
+  background: var(--op-active, rgba(102, 157, 246, 0.18));
+  border-color: var(--op-line-3, rgba(218, 228, 255, 0.24));
+  color: var(--op-ink-1, var(--dsw-alias-label-primary));
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.16)), 0 2px 10px -4px rgba(0, 0, 0, 0.35);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_add"]:active:not(:disabled) {
+  transform: scale(0.93);
+}
+
+/* Model trigger inside composer — frosted glass capsule pill */
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_model"] button {
+  height: 28px;
+  padding: 0 9px 0 9px;
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  border: 1px solid var(--op-line-2, rgba(218, 228, 255, 0.12));
+  background: color-mix(in srgb, var(--op-surface-2, #1C1C22) 66%, transparent);
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.09));
+  color: var(--op-ink-2, var(--dsw-alias-label-secondary));
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 140ms var(--op-ease-spring, ease), box-shadow 150ms ease;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_model"] button:hover:not(:disabled),
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_model"] button[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--op-surface-3, #242630) 82%, transparent);
+  border-color: var(--op-line-3, rgba(218, 228, 255, 0.22));
+  color: var(--op-ink-1, var(--dsw-alias-label-primary));
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.15)), 0 2px 10px -4px rgba(0, 0, 0, 0.34);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_model"] button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Permission, mode & auxiliary toolbar buttons inside composer */
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_modes"] button,
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_tools"] > div:not([class*="_modes"]) button,
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_standardControls"] > button {
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  border: 1px solid transparent;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 140ms var(--op-ease-spring, ease);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_modes"] button:hover:not(:disabled),
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_modes"] button[aria-expanded="true"],
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_tools"] > div:not([class*="_modes"]) button:hover:not(:disabled),
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_standardControls"] > button:hover:not(:disabled) {
+  background: var(--op-hover, rgba(255, 255, 255, 0.07));
+  border-color: var(--op-line-2, rgba(218, 228, 255, 0.14));
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.10));
+  color: var(--op-ink-1, var(--dsw-alias-label-primary));
+}
+
+/* Primary Send / Stop button — crisp high-contrast porcelain white circle in dark, ink-obsidian in light */
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_primary_"],
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_primary"] {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  transition: transform 150ms var(--op-ease-spring, ease), background-color 160ms ease, box-shadow 160ms ease, opacity 140ms ease;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body[data-ds-dark-theme] [data-composer-card] button[class*="_primary"]:not(:disabled) {
+  background-color: #F2F4F8;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.72), transparent 60%);
+  color: #0E1016;
+  box-shadow:
+    inset 0 1px 0 #FFFFFF,
+    0 2px 10px -2px rgba(0, 0, 0, 0.56),
+    0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-composer-card] button[class*="_primary"]:not(:disabled) {
+  background-color: #0F172A;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 58%);
+  color: #FFFFFF;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 3px 10px -3px rgba(15, 23, 42, 0.34);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_primary"]:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_primary"]:not(:disabled):active {
+  transform: scale(0.92);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body[data-ds-dark-theme] [data-composer-card] button[class*="_primary"]:disabled:not([data-sending]) {
+  background: rgba(255, 255, 255, 0.10);
+  color: rgba(242, 244, 248, 0.36);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  opacity: 1;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-composer-card] button[class*="_primary"]:disabled:not([data-sending]) {
+  background: rgba(15, 23, 42, 0.08);
+  color: rgba(15, 23, 42, 0.34);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.08);
+  opacity: 1;
 }
 
 /* CSS.highlights fallback: keep a lightweight, accessible fade on the active
