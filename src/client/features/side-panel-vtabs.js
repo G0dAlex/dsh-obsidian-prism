@@ -77,6 +77,7 @@ export function createSidePanelVtabsController(store, options = {}) {
   let observing = false
   let railWidth = vtabsReadNum(win?.localStorage, VTABS_WIDTH_KEY, VTABS_DEFAULT_W)
   let compactMode = vtabsReadBool(win?.localStorage, VTABS_COMPACT_KEY)
+  let cancelActiveDrag = null
   const ownedLists = new Set()
   const ownedTabs = new Set()
   const ownedTitles = new Map()
@@ -115,6 +116,12 @@ export function createSidePanelVtabsController(store, options = {}) {
     const effW = compactMode ? VTABS_MIN_W : railWidth
     list.setAttribute?.(VTABS_COMPACT, compactMode ? '1' : '0')
     list.style?.setProperty?.('--op-vtabs-width', `${effW}px`)
+    const toggleBtn = list.querySelector?.(`[${VTABS_OWNED}="1"].op-vtabs-toggle`)
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-pressed', compactMode ? 'true' : 'false')
+      toggleBtn.setAttribute('title', compactMode ? 'Expand vertical tabs' : 'Collapse to icon rail')
+      toggleBtn.textContent = compactMode ? '»' : '«'
+    }
   }
 
   const mountRailControls = (list) => {
@@ -130,10 +137,9 @@ export function createSidePanelVtabsController(store, options = {}) {
       toggleBtn.addEventListener('click', (ev) => {
         ev.preventDefault()
         ev.stopPropagation()
+        if (destroyed || !isActive()) return
         compactMode = !compactMode
         vtabsWrite(win?.localStorage, VTABS_COMPACT_KEY, compactMode ? '1' : '0')
-        toggleBtn.setAttribute('aria-pressed', compactMode ? 'true' : 'false')
-        toggleBtn.textContent = compactMode ? '»' : '«'
         for (const l of ownedLists) syncListLayoutVars(l)
       })
       if (typeof list.insertBefore === 'function' && list.firstChild) {
@@ -153,29 +159,45 @@ export function createSidePanelVtabsController(store, options = {}) {
       sash.setAttribute('tabindex', '0')
 
       const onPointerDown = (ev) => {
-        if (ev.button !== 0) return
+        if (destroyed || !isActive() || ev.button !== 0) return
         ev.preventDefault()
         ev.stopPropagation()
+        if (cancelActiveDrag) cancelActiveDrag()
         const startX = ev.clientX || 0
         const startW = compactMode ? VTABS_MIN_W : railWidth
         sash.setAttribute('data-dragging', '1')
+        const detachDrag = () => {
+          sash.removeAttribute('data-dragging')
+          win?.removeEventListener?.('pointermove', onMove, true)
+          win?.removeEventListener?.('pointerup', onUp, true)
+          win?.removeEventListener?.('pointercancel', onCancel, true)
+          win?.removeEventListener?.('blur', onCancel)
+          if (cancelActiveDrag === onCancel) cancelActiveDrag = null
+        }
         const onMove = (me) => {
+          if (destroyed || !isActive()) {
+            detachDrag()
+            return
+          }
           const next = vtabsClampWidth(startW + ((me.clientX || 0) - startX))
           compactMode = next <= 60
           if (!compactMode) railWidth = next
           for (const l of ownedLists) syncListLayoutVars(l)
         }
+        const onCancel = () => {
+          detachDrag()
+        }
         const onUp = () => {
-          sash.removeAttribute('data-dragging')
-          win?.removeEventListener?.('pointermove', onMove, true)
-          win?.removeEventListener?.('pointerup', onUp, true)
-          win?.removeEventListener?.('pointercancel', onUp, true)
+          detachDrag()
+          if (destroyed || !isActive()) return
           vtabsWrite(win?.localStorage, VTABS_WIDTH_KEY, railWidth)
           vtabsWrite(win?.localStorage, VTABS_COMPACT_KEY, compactMode ? '1' : '0')
         }
+        cancelActiveDrag = onCancel
         win?.addEventListener?.('pointermove', onMove, true)
         win?.addEventListener?.('pointerup', onUp, true)
-        win?.addEventListener?.('pointercancel', onUp, true)
+        win?.addEventListener?.('pointercancel', onCancel, true)
+        win?.addEventListener?.('blur', onCancel)
       }
 
       sash.addEventListener('pointerdown', onPointerDown)
@@ -193,6 +215,10 @@ export function createSidePanelVtabsController(store, options = {}) {
   }
 
   const cleanup = () => {
+    if (cancelActiveDrag) {
+      try { cancelActiveDrag() } catch { /* ignore */ }
+      cancelActiveDrag = null
+    }
     try {
       for (const node of doc.querySelectorAll(`[${VTABS_OWNED}="1"]`)) node.remove()
     } catch { /* optional DOM */ }

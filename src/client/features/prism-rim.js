@@ -281,6 +281,11 @@ export function createPrismRimController(store) {
     return true
   }
 
+  const isGlassBgEnabled = () => {
+    const cfg = store.get()
+    return Boolean(cfg && cfg.enabled && cfg.studioComposer)
+  }
+
   let cyRimKey = ''
   let cyRimStops = null
 
@@ -429,7 +434,9 @@ export function createPrismRimController(store) {
     mountedGlassHosts.delete(card)
   }
 
+  let lastGlassSyncAt = 0
   const syncAllComposerGlassBgs = () => {
+    lastGlassSyncAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
     const cfg = store.get()
     if (destroyed || !cfg.enabled || !cfg.studioComposer) {
       for (const [card, bg] of [...mountedGlassHosts.entries()]) removeComposerGlassBg(card, bg)
@@ -533,9 +540,10 @@ export function createPrismRimController(store) {
 
     const cards = document.querySelectorAll('[data-composer-card]')
     const seats = cards.length > 0 ? cards : document.querySelectorAll('[class*="_seat"]')
+    const glassOn = isGlassBgEnabled()
     for (let i = 0; i < seats.length && next.length < 3; i++) {
       addBox(seats[i], 16, 'composer')
-      if (cards.length > 0) ensureComposerGlassBg(seats[i])
+      if (cards.length > 0 && glassOn) ensureComposerGlassBg(seats[i])
     }
 
     const popups = document.querySelectorAll('[data-trigger-menu], [data-menu-popup]:not([data-op-mp-enhanced="1"]), [data-context-menu]')
@@ -812,13 +820,23 @@ export function createPrismRimController(store) {
 
   let postActionTimer = 0
   const schedulePostActionScan = () => {
-    if (destroyed || !isEnabled()) return
+    const rimOn = isEnabled()
+    const glassOn = isGlassBgEnabled()
+    if (destroyed || (!rimOn && !glassOn)) return
     if (postActionTimer) clearTimeout(postActionTimer)
     postActionTimer = setTimeout(() => {
       postActionTimer = 0
-      if (destroyed || !isEnabled()) return
+      if (destroyed) return
+      const rimNow = isEnabled()
+      const glassNow = isGlassBgEnabled()
+      if (!rimNow && !glassNow) return
       invalidateCache()
       syncAllComposerGlassBgs()
+      if (!rimNow) {
+        pruneDetached(null)
+        clearAll()
+        return
+      }
       if (ptrX >= -1000 && !blurred && !document.hidden) {
         scheduleDraw()
       } else {
@@ -829,8 +847,10 @@ export function createPrismRimController(store) {
   }
 
   const onDocumentClick = (ev) => {
-    if (destroyed || !isEnabled()) return
-    schedulePostActionScan()
+    if (destroyed) return
+    const rimOn = isEnabled()
+    if (rimOn || isGlassBgEnabled()) schedulePostActionScan()
+    if (!rimOn) return
     const target = ev?.target
     if (!target || typeof target.closest !== 'function') return
     const btn = target.closest('[data-composer-card] button[class*="_primary"]:not(:disabled)')
@@ -841,17 +861,66 @@ export function createPrismRimController(store) {
     if (card) triggerComposerCaustic(card)
   }
 
+  const isComposerEditorTarget = (target) => {
+    if (!target || target.nodeType !== 1) return false
+    if (typeof target.closest === 'function' && target.closest('button, [role="button"], a[href]')) return false
+    const tag = String(target.tagName || '').toUpperCase()
+    if (tag === 'TEXTAREA') return true
+    if (tag === 'INPUT') {
+      const type = String(target.type || target.getAttribute?.('type') || 'text').toLowerCase()
+      return !/^(?:button|submit|reset|checkbox|radio|file|hidden|image|range|color)$/.test(type)
+    }
+    if (target.isContentEditable) return true
+    const ce = target.getAttribute?.('contenteditable')
+    if (ce === '' || ce === 'true' || ce === 'plaintext-only') return true
+    if (typeof target.closest === 'function') {
+      return Boolean(target.closest('[data-composer-input], textarea, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="textbox"]'))
+    }
+    return false
+  }
+
+  const hasOpenTriggerMenu = (card) => {
+    const isVisibleMenu = (el) => {
+      if (!el || el.isConnected === false || el.hidden) return false
+      if (el.getAttribute?.('aria-hidden') === 'true' || el.getAttribute?.('data-state') === 'closed') return false
+      if (el.style?.display === 'none' || el.style?.visibility === 'hidden') return false
+      if (el.closest?.('[hidden], [inert], [aria-hidden="true"]')) return false
+      return true
+    }
+    const checkList = (nodes) => {
+      if (!nodes) return false
+      for (let i = 0; i < nodes.length; i += 1) {
+        if (isVisibleMenu(nodes[i])) return true
+      }
+      return false
+    }
+    try {
+      if (card && typeof card.querySelectorAll === 'function') {
+        if (checkList(card.querySelectorAll('[data-trigger-menu], [role="listbox"], [data-testid="slash-command-menu"]'))) return true
+      }
+      if (typeof document.querySelectorAll === 'function') {
+        if (checkList(document.querySelectorAll('[data-trigger-menu], [role="listbox"], [data-testid="slash-command-menu"]'))) return true
+      }
+    } catch { /* ignore */ }
+    return false
+  }
+
   const onDocumentKeyDown = (ev) => {
-    if (destroyed || !isEnabled()) return
+    if (destroyed) return
     if (ev && (ev.key === '/' || ev.key === '@' || ev.key === 'Escape')) {
       schedulePostActionScan()
     }
-    if (!ev || ev.key !== 'Enter' || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey || ev.isComposing) return
-    const target = ev.target
+    if (!isEnabled()) return
+    if (!ev || ev.defaultPrevented || ev.key !== 'Enter' || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey || ev.isComposing || ev.keyCode === 229) return
+    const rawTarget = ev.target
+    const target = rawTarget && rawTarget.nodeType === 3 ? rawTarget.parentElement : rawTarget
     if (!target || typeof target.closest !== 'function') return
-    const card = target.closest('[data-composer-card]')
+    if (!isComposerEditorTarget(target)) return
+    const card = target.closest('[data-composer-card]') || target.closest('[class*="_seat"]')
     if (!card) return
-    const text = String(target.textContent || target.value || '').trim()
+    if (hasOpenTriggerMenu(card)) return
+    const editable = target.closest('[data-composer-input], textarea, input, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="textbox"]') || target
+    const text = (typeof editable.value === 'string' ? editable.value : String(editable.textContent || '')).trim()
     if (!text) return
     triggerComposerCaustic(card)
   }
@@ -876,6 +945,10 @@ export function createPrismRimController(store) {
 
   const onScrollOrLayout = () => {
     invalidateCache()
+    if (isGlassBgEnabled()) {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+      if (now - lastGlassSyncAt > 200) syncAllComposerGlassBgs()
+    }
     if (!blurred && !document.hidden && ptrX >= -1000) scheduleDraw()
   }
 
@@ -930,11 +1003,18 @@ export function createPrismRimController(store) {
     }
   }
 
-  const onResize = () => onScrollOrLayout()
+  const onResize = () => {
+    if (isGlassBgEnabled()) syncAllComposerGlassBgs()
+    onScrollOrLayout()
+  }
   const onBlur = () => { blurred = true; resetPointer(); clearAll() }
   const onFocus = () => { blurred = false; syncAllComposerGlassBgs() }
   const onVis = () => { if (document.hidden) { resetPointer(); clearAll() } else syncAllComposerGlassBgs() }
-  const onBatterySaver = () => { if (!isEnabled()) clearAll(); else onFocusChange() }
+  const onBatterySaver = () => {
+    syncAllComposerGlassBgs()
+    if (!isEnabled()) clearAll()
+    else onFocusChange()
+  }
 
   document.addEventListener('pointermove', onPointerMove, { passive: true })
   document.addEventListener('pointerleave', onPointerLeave, { passive: true })

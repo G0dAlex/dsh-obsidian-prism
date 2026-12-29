@@ -16,6 +16,12 @@ import {
   wpoFixDislikedOklch,
   wpoResolveThemeProfile,
 } from '../src/client/features/wallpaper-optics.js'
+import {
+  computeWallpaperParallaxTransform,
+  createWallpaperController,
+  isWallpaperParallaxEligible,
+} from '../src/client/features/wallpaper.js'
+import { prismSettingIndex, prismSettingsSearch } from '../src/client/dock-tools.js'
 import { DEFAULT_CONFIG, normalizeConfig } from '../src/shared/config-schema.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -137,6 +143,7 @@ test('wallpaper-optics: config normalization and stylesheet zero-:has() / zero-i
     wallpaperSurfaceCohesion: 60,
     wallpaperSwatchIndex: 2,
     wallpaperFit: 'contain',
+    wallpaperParallax: false,
     wallpaperFilmGrain: false,
   })
   assert.equal(norm.wallpaperAdaptiveTint, false)
@@ -144,7 +151,9 @@ test('wallpaper-optics: config normalization and stylesheet zero-:has() / zero-i
   assert.equal(norm.wallpaperSurfaceCohesion, 60)
   assert.equal(norm.wallpaperSwatchIndex, 2)
   assert.equal(norm.wallpaperFit, 'contain')
+  assert.equal(norm.wallpaperParallax, false)
   assert.equal(norm.wallpaperFilmGrain, false)
+  assert.equal(DEFAULT_CONFIG.wallpaperParallax, true)
 
   // Invalid values fall back safely
   const bad = normalizeConfig({ wallpaperDirectorMood: 'invalid', wallpaperSwatchIndex: 99, wallpaperSurfaceCohesion: -5 })
@@ -172,4 +181,238 @@ test('wallpaper-optics: config normalization and stylesheet zero-:has() / zero-i
   assert.ok(auraSrc.includes('--op-wp-glow-0-rgb'), 'conv-aura must adapt to wallpaper breakout glow')
   const rimSrc = fs.readFileSync(path.join(ROOT, 'src/client/features/prism-rim.js'), 'utf8')
   assert.ok(rimSrc.includes('--op-wp-glow-0'), 'prism-rim must adapt to wallpaper breakout glow')
+})
+
+test('wallpaper parallax: eligibility gates, upstream opposite-direction math, live toggle & zero-leak dispose', () => {
+  // 1. Pure eligibility gates
+  const base = {
+    enabled: true,
+    wallpaperEnabled: true,
+    wallpaperParallax: true,
+    motionLevel: 'standard',
+    reducedMotion: false,
+    batterySaver: false,
+    externalWallpaper: false,
+    hidden: false,
+    blurred: false,
+    hasMedia: true,
+  }
+  assert.equal(isWallpaperParallaxEligible(base), true)
+  assert.equal(isWallpaperParallaxEligible({ ...base, motionLevel: 'ultra' }), true)
+  assert.equal(isWallpaperParallaxEligible({ ...base, motionLevel: 'subtle' }), true)
+  assert.equal(isWallpaperParallaxEligible({ ...base, wallpaperParallax: false }), false)
+  assert.equal(isWallpaperParallaxEligible({ ...base, motionLevel: 'off' }), false)
+  assert.equal(isWallpaperParallaxEligible({ ...base, reducedMotion: true }), false)
+  assert.equal(isWallpaperParallaxEligible({ ...base, batterySaver: true }), false)
+  assert.equal(isWallpaperParallaxEligible({ ...base, externalWallpaper: true }), false)
+  assert.equal(isWallpaperParallaxEligible({ ...base, hidden: true }), false)
+  assert.equal(isWallpaperParallaxEligible({ ...base, blurred: true }), false)
+  assert.equal(isWallpaperParallaxEligible({ ...base, hasMedia: false }), false)
+
+  // 2. Opposite-direction parallax transform math (exact upstream 4.5px / 6px / 1.022 parity)
+  const center = computeWallpaperParallaxTransform(640, 360, 1280, 720, { motionLevel: 'standard', fit: 'cover' })
+  assert.equal(center.px, '0.00')
+  assert.equal(center.py, '0.00')
+  assert.equal(center.scale, 1.022)
+  assert.equal(center.transform, 'translate3d(0.00px, 0.00px, 0) scale(1.022)')
+
+  const topRightStd = computeWallpaperParallaxTransform(1280, 0, 1280, 720, { motionLevel: 'standard', fit: 'cover' })
+  assert.equal(topRightStd.px, '-4.50')
+  assert.equal(topRightStd.py, '4.50')
+  assert.equal(topRightStd.transform, 'translate3d(-4.50px, 4.50px, 0) scale(1.022)')
+
+  const botLeftUltra = computeWallpaperParallaxTransform(0, 720, 1280, 720, { motionLevel: 'ultra', fit: 'cover' })
+  assert.equal(botLeftUltra.px, '6.00')
+  assert.equal(botLeftUltra.py, '-6.00')
+  assert.equal(botLeftUltra.scale, 1.022)
+
+  const containFit = computeWallpaperParallaxTransform(1280, 720, 1280, 720, { motionLevel: 'standard', fit: 'contain' })
+  assert.equal(containFit.scale, 1)
+  assert.equal(containFit.transform, 'translate3d(-4.50px, -4.50px, 0) scale(1)')
+
+  // Out-of-bounds pointer coordinates clamp cleanly
+  const oob = computeWallpaperParallaxTransform(99999, -99999, 1280, 720, { motionLevel: 'standard', fit: 'cover' })
+  assert.equal(oob.px, '-4.50')
+  assert.equal(oob.py, '4.50')
+
+  // 3. Dock settings search discovers the parallax toggle in both Chinese and English
+  const idx = prismSettingIndex([{ id: 'wallpaper', labelKey: 'tabWallpaper' }])
+  assert.ok(prismSettingsSearch(idx, '视差').some((e) => e.key === 'lblWallpaperParallax'))
+  assert.ok(prismSettingsSearch(idx, 'parallax').some((e) => e.key === 'lblWallpaperParallax'))
+
+  // 4. Live controller mount -> pointermove -> toggle off -> toggle on -> blur -> dispose (zero leaks)
+  const prevDoc = globalThis.document
+  const prevWin = globalThis.window
+  const prevRaf = globalThis.requestAnimationFrame
+  const prevCaf = globalThis.cancelAnimationFrame
+  const docListeners = new Map()
+  const winListeners = new Map()
+  let rafQueue = []
+  let nextRaf = 1
+
+  const mkEl = (tag) => {
+    const attrs = new Map()
+    const styleProps = new Map()
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      id: '',
+      className: '',
+      parentNode: null,
+      children: [],
+      isConnected: false,
+      style: new Proxy({}, {
+        get(_t, k) {
+          if (k === 'setProperty') return (p, v) => styleProps.set(p, String(v))
+          if (k === 'removeProperty') return (p) => styleProps.delete(p)
+          if (k === 'getPropertyValue') return (p) => styleProps.get(p) || ''
+          return styleProps.get(k) || ''
+        },
+        set(_t, k, v) { styleProps.set(k, String(v)); return true },
+      }),
+      get firstChild() { return el.children[0] || null },
+      setAttribute(k, v) { attrs.set(k, String(v)) },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null },
+      hasAttribute(k) { return attrs.has(k) },
+      removeAttribute(k) { attrs.delete(k) },
+      appendChild(c) {
+        if (c.parentNode) c.parentNode.removeChild(c)
+        c.parentNode = el
+        c.isConnected = el.isConnected
+        el.children.push(c)
+        return c
+      },
+      insertBefore(c, ref) {
+        if (c.parentNode) c.parentNode.removeChild(c)
+        c.parentNode = el
+        c.isConnected = el.isConnected
+        const i = el.children.indexOf(ref)
+        if (i >= 0) el.children.splice(i, 0, c)
+        else el.children.push(c)
+        return c
+      },
+      removeChild(c) {
+        const i = el.children.indexOf(c)
+        if (i >= 0) el.children.splice(i, 1)
+        c.parentNode = null
+        c.isConnected = false
+        return c
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      getContext: () => null,
+    }
+    return el
+  }
+
+  const rootHtml = mkEl('html')
+  rootHtml.isConnected = true
+  const body = mkEl('body')
+  body.isConnected = true
+  body.setAttribute('data-ds-dark-theme', '')
+
+  const addL = (m, t, fn) => { if (!m.has(t)) m.set(t, new Set()); m.get(t).add(fn) }
+  const remL = (m, t, fn) => { m.get(t)?.delete(fn) }
+  const emitL = (m, t, ev) => { for (const fn of [...(m.get(t) || [])]) fn(ev) }
+
+  globalThis.document = {
+    hidden: false,
+    documentElement: rootHtml,
+    body,
+    createElement: mkEl,
+    getElementById: (id) => body.children.find((c) => c.id === id) || null,
+    addEventListener: (t, fn) => addL(docListeners, t, fn),
+    removeEventListener: (t, fn) => remL(docListeners, t, fn),
+  }
+  globalThis.window = {
+    innerWidth: 1280,
+    innerHeight: 720,
+    matchMedia: () => ({ matches: false }),
+    addEventListener: (t, fn) => addL(winListeners, t, fn),
+    removeEventListener: (t, fn) => remL(winListeners, t, fn),
+    dispatchEvent() { return true },
+  }
+  globalThis.requestAnimationFrame = (cb) => {
+    const id = nextRaf++
+    rafQueue.push({ id, cb, cancelled: false })
+    return id
+  }
+  globalThis.cancelAnimationFrame = (id) => {
+    const item = rafQueue.find((x) => x.id === id)
+    if (item) item.cancelled = true
+  }
+
+  const flushRaf = () => {
+    const q = rafQueue
+    rafQueue = []
+    for (const item of q) if (!item.cancelled) item.cb(Date.now())
+  }
+
+  let state = {
+    ...DEFAULT_CONFIG,
+    enabled: true,
+    wallpaperEnabled: true,
+    wallpaperBuiltin: 'obsidian-caustics',
+    wallpaperParallax: true,
+    motionLevel: 'standard',
+  }
+  const subs = new Set()
+  const store = {
+    get: () => state,
+    update(patch) {
+      state = { ...state, ...patch }
+      for (const fn of subs) fn(state)
+    },
+    subscribe(fn) {
+      subs.add(fn)
+      return () => subs.delete(fn)
+    },
+  }
+
+  let ctrl = null
+  try {
+    ctrl = createWallpaperController(store)
+    const layer = body.children.find((c) => c.id === 'dsh-prism-wallpaper-layer')
+    assert.ok(layer, 'Expected wallpaper layer mounted')
+    const stage = layer.children.find((c) => c.className === 'op-wp-stage')
+    assert.ok(stage, 'Expected dedicated .op-wp-stage wrapper for GPU parallax')
+    assert.equal(stage.style.transform, 'translate3d(0px, 0px, 0) scale(1.022)', 'Resting overscan scale pre-applied')
+    assert.equal(winListeners.get('pointermove')?.size || 0, 1, 'pointermove bound when parallax is active')
+
+    // Moving cursor to top-right shifts stage opposite direction on rAF
+    emitL(winListeners, 'pointermove', { clientX: 1280, clientY: 0 })
+    flushRaf()
+    assert.equal(stage.style.transform, 'translate3d(-4.50px, 4.50px, 0) scale(1.022)')
+
+    // Turning wallpaperParallax off resets transform immediately (and stops parallax on pointermove)
+    store.update({ wallpaperParallax: false, motionLevel: 'subtle' })
+    assert.equal(stage.style.transform, '', 'Disabling wallpaperParallax must reset stage transform')
+    assert.equal(winListeners.get('pointermove')?.size || 0, 0, 'pointermove unbound when parallax off and procedural idle')
+
+    // Turning parallax back on with ultra motionLevel re-binds and uses 6px maxShift
+    store.update({ wallpaperParallax: true, motionLevel: 'ultra' })
+    assert.equal(winListeners.get('pointermove')?.size || 0, 1)
+    emitL(winListeners, 'pointermove', { clientX: 0, clientY: 720 })
+    flushRaf()
+    assert.equal(stage.style.transform, 'translate3d(6.00px, -6.00px, 0) scale(1.022)')
+
+    // Window blur resets parallax and unbinds pointermove until focus returns
+    emitL(winListeners, 'blur', {})
+    assert.equal(stage.style.transform, '')
+    assert.equal(winListeners.get('pointermove')?.size || 0, 0)
+
+    emitL(winListeners, 'focus', {})
+    assert.equal(winListeners.get('pointermove')?.size || 0, 1)
+
+    // Dispose cleans up every listener and DOM node
+    ctrl.dispose()
+    ctrl = null
+    assert.equal(winListeners.get('pointermove')?.size || 0, 0)
+    assert.equal(body.children.find((c) => c.id === 'dsh-prism-wallpaper-layer'), undefined)
+  } finally {
+    try { ctrl?.dispose() } catch { /* ignore */ }
+    globalThis.document = prevDoc
+    globalThis.window = prevWin
+    globalThis.requestAnimationFrame = prevRaf
+    globalThis.cancelAnimationFrame = prevCaf
+  }
 })

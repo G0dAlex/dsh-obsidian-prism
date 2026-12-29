@@ -19,11 +19,23 @@ body:not([data-ds-dark-theme]) #dsh-prism-wallpaper-layer {
   background: var(--op-surface-0, #F6F8FC);
 }
 
-#dsh-prism-wallpaper-layer .op-wp-media {
+#dsh-prism-wallpaper-layer .op-wp-stage {
   position: absolute;
   inset: -12px;
   width: calc(100% + 24px);
   height: calc(100% + 24px);
+  z-index: 0;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  transition: transform 260ms ease-out;
+  pointer-events: none;
+}
+
+#dsh-prism-wallpaper-layer .op-wp-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   opacity: var(--op-wp-opacity, 0.45);
   filter: blur(var(--op-wp-blur, 0px));
@@ -33,6 +45,7 @@ body:not([data-ds-dark-theme]) #dsh-prism-wallpaper-layer {
 #dsh-prism-wallpaper-layer .op-wp-scrim {
   position: absolute;
   inset: 0;
+  z-index: 1;
   background: var(--op-surface-0, #0B0B0E);
   opacity: var(--op-wp-scrim, 0.35);
 }
@@ -238,6 +251,12 @@ html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [data-composer-car
 }
 
 .op-composer-glass-bg {
+  display: none;
+  pointer-events: none;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] .op-composer-glass-bg {
+  display: block;
   position: absolute;
   inset: 0;
   z-index: 0;

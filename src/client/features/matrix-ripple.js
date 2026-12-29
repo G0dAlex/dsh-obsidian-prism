@@ -129,12 +129,19 @@ export function createMatrixRippleController(store) {
 
   const batterySaverActive = () => document.documentElement?.getAttribute('data-dsh-prism-battery-saver') === '1'
 
+  const hasActiveWallpaper = () => {
+    const html = document.documentElement
+    if (!html) return false
+    return html.getAttribute('data-dsh-prism-wallpaper') === 'on'
+      || html.getAttribute('data-dsh-prism-ext-wallpaper') === '1'
+  }
+
   const isEnabled = () => {
     const cfg = store.get()
     if (!cfg.enabled || batterySaverActive()) return false
     if (cfg.motionLevel === 'off' || cfg.rippleMode === 'off') return false
     if (cfg.ambientIntensity === 0 || cfg.ambientIntensity === '0') return false
-    if (document.documentElement && document.documentElement.getAttribute('data-dsh-prism-wallpaper') === 'on') return false
+    if (hasActiveWallpaper()) return false
     if (reducedMotion()) return false
     return true
   }
@@ -320,6 +327,7 @@ export function createMatrixRippleController(store) {
     if (destroyed) return
     if (!isEnabled()) {
       cancelFrame()
+      hasEnergy = false
       if (canvas) {
         canvas.style.display = 'none'
         if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height)
@@ -355,6 +363,19 @@ export function createMatrixRippleController(store) {
   const onBlur = () => { blurred = true; cancelFrame() }
   const onFocus = () => { blurred = false; if (hasEnergy) scheduleFrame() }
   const onBatterySaver = () => syncState()
+  const onWallpaperOpticsChange = () => syncState()
+  let wpAttrObs = null
+  if (typeof MutationObserver === 'function' && document.documentElement) {
+    try {
+      wpAttrObs = new MutationObserver(() => {
+        if (!destroyed) syncState()
+      })
+      wpAttrObs.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-dsh-prism-wallpaper', 'data-dsh-prism-ext-wallpaper'],
+      })
+    } catch { wpAttrObs = null }
+  }
 
   document.addEventListener('pointerdown', onPointerDown, { passive: true })
   window.addEventListener('resize', onResize, { passive: true })
@@ -362,6 +383,7 @@ export function createMatrixRippleController(store) {
   window.addEventListener('blur', onBlur)
   window.addEventListener('focus', onFocus)
   window.addEventListener('dsh-prism-battery-saver-change', onBatterySaver)
+  window.addEventListener('dsh-prism-wp-optics-change', onWallpaperOpticsChange)
 
   const unsub = store.subscribe(syncState)
   syncState()
@@ -373,12 +395,17 @@ export function createMatrixRippleController(store) {
       cancelFrame()
       if (resizeTimer) clearTimeout(resizeTimer)
       unsub()
+      if (wpAttrObs) {
+        try { wpAttrObs.disconnect() } catch { /* ignore */ }
+        wpAttrObs = null
+      }
       document.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('resize', onResize)
       document.removeEventListener('visibilitychange', onVis)
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('dsh-prism-battery-saver-change', onBatterySaver)
+      window.removeEventListener('dsh-prism-wp-optics-change', onWallpaperOpticsChange)
       if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas)
       canvas = null
       ctx = null

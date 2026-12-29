@@ -78,10 +78,19 @@ export function createHostHotReloadBridge({
           // backward-compatible with the empty-body contract.
           body: JSON.stringify({ plugins: true, page: true }),
         })
+        const contentType = typeof response.headers?.get === 'function'
+          ? String(response.headers.get('content-type') || '')
+          : ''
+        const nonJsonHeader = Boolean(contentType && !/\bjson\b/i.test(contentType))
         let data = null
-        try { data = await response.json() } catch { /* non-JSON host errors stay observable */ }
+        if (!nonJsonHeader) {
+          try { data = await response.json() } catch { /* non-JSON host errors stay observable */ }
+        }
         if (!response.ok) {
           return { ok: false, status: 'failed', httpStatus: response.status, data }
+        }
+        if (nonJsonHeader || !data || typeof data !== 'object' || Array.isArray(data)) {
+          return { ok: false, status: 'unavailable', httpStatus: response.status, reason: 'non-json-response' }
         }
 
         const pending = Array.isArray(data?.pending) ? data.pending.slice() : []

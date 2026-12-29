@@ -34,6 +34,7 @@ const HTML_ATTRS = [
   'data-dsh-prism-wp-mono',
   'data-dsh-prism-wp-mood',
   'data-dsh-prism-wp-surface',
+  'data-dsh-prism-wp-parallax',
   'data-dsh-prism-wp-grain',
   'data-dsh-prism-admire',
   'data-dsh-prism-mascot',
@@ -128,6 +129,7 @@ export function syncHtmlAttributes(cfg) {
   root.setAttribute('data-dsh-prism-rim', cfg.prismRim ? '1' : '0')
   root.setAttribute('data-dsh-prism-caret', cfg.smoothCaret ? '1' : '0')
   root.setAttribute('data-dsh-prism-spring', cfg.springMotion ? '1' : '0')
+  root.setAttribute('data-dsh-prism-wp-parallax', cfg.wallpaperParallax !== false ? '1' : '0')
   root.setAttribute('data-dsh-prism-mascot', cfg.mascot)
   root.setAttribute('data-dsh-prism-vial', cfg.vialEnabled ? '1' : '0')
   root.setAttribute('data-dsh-prism-capsule', cfg.capsuleSkin !== false ? '1' : '0')

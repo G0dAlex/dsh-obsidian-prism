@@ -54,6 +54,7 @@ const OFFICIAL_CORE_STYLE_RE = /^@?deepseek-ai\/|^dsh-client-ui-|^dsh-theme-defa
 
 function cgLooksLikeExternalThemeCss(cssText) {
   if (typeof cssText !== 'string' || cssText.length < 40) return false
+  if (cssText.indexOf('--dsw-') === -1) return false
   // Only flag stylesheets that DEFINE DSH theme tokens (`--dsw-...:`), NEVER ordinary
   // UI plugins (e.g. dsh-homepage, dshmarket, dsh-better-sidebar) that merely READ
   // them via `var(--dsw-...)`!
@@ -214,12 +215,17 @@ export function analyzePluginConflicts(signals, cfg = {}) {
   const shouldYieldGlass = Boolean(cfg.enabled) && hasExternalGlass && conflictMode !== 'prism-first'
 
   // Build actionable per-plugin status & quick-fix suggestions
+  const prismDisabled = cfg.enabled === false
   const entries = items.map((item) => {
     let severity = 'ok'
     let statusKey = 'cgStatusSynced'
     let fixAction = null
 
-    if (item.category === 'theme') {
+    if (prismDisabled) {
+      severity = 'ok'
+      statusKey = 'cgStatusSynced'
+      fixAction = null
+    } else if (item.category === 'theme') {
       if (shouldYieldTheme) {
         severity = 'ok'
         statusKey = 'cgStatusThemeYielded'
@@ -309,8 +315,9 @@ function cgCollectDomSignals(ctx) {
         const id = el.id || ''
         const pluginCss = el.getAttribute?.('data-plugin-css') || ''
         if (id === 'dsh-obsidian-prism-styles' || id === 'dsh-prism-custom-css') continue
-        // Only read text for candidate plugin styles (keeps scan < 0.2ms)
-        const text = pluginCss || id ? String(el.textContent || '').slice(0, 6000) : ''
+        if (OFFICIAL_CORE_STYLE_RE.test(pluginCss) || OFFICIAL_CORE_STYLE_RE.test(id)) continue
+        // Scan full stylesheet text so large themes placing tokens past 6KB are never missed
+        const text = pluginCss || id ? String(el.textContent || '') : ''
         if (pluginCss || id) styles.push({ id, pluginCss, text })
       }
     }
@@ -403,9 +410,13 @@ export function createConflictGuardController(store, ctx, version = '1.0.0') {
   let latestReport = analyzePluginConflicts({}, store.get())
   const listeners = new Set()
 
-  const applyRootAttrs = (report) => {
+  const applyRootAttrs = (report, cfg) => {
     const html = document.documentElement
     if (!html) return
+    if (cfg?.enabled === false) {
+      for (const attr of CG_ATTRS) html.removeAttribute(attr)
+      return
+    }
     const setOrDel = (attr, on) => {
       if (on) html.setAttribute(attr, '1')
       else html.removeAttribute(attr)
@@ -425,7 +436,7 @@ export function createConflictGuardController(store, ctx, version = '1.0.0') {
     const nextSig = JSON.stringify(next.entries.map((e) => `${e.id}:${e.severity}:${e.statusKey}`))
       + `|${next.shouldYieldTheme}|${next.shouldYieldGlass}`
     latestReport = next
-    applyRootAttrs(next)
+    applyRootAttrs(next, cfg)
     if (prevSig !== nextSig) {
       for (const fn of listeners) {
         try { fn(latestReport) } catch { /* ignore */ }

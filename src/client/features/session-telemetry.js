@@ -361,7 +361,7 @@ export function aggregateAllSessions(byId, rangeDays = 0, nowMs = Date.now(), fi
       const raw = byId[id]
       if (!raw || typeof raw !== 'object' || pulseBooleanFlag(raw.blank)) continue
       const m = extractSessionMetrics(raw)
-      if (cutoff > 0 && m.updatedAt > 0 && m.updatedAt < cutoff) continue
+      if (cutoff > 0 && !(m.updatedAt >= cutoff)) continue
       rows.push({ id, ...m })
     }
   }

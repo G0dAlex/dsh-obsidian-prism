@@ -2,6 +2,31 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.12] - 2026-12-29 (壁纸指针视差与独立开关、Issue #11 全量 26 项深度审计缺陷修复)
+
+- **壁纸指针视差与独立开关（`wallpaper.js`, `workbench.css`, `wallpaper-optics.css`, `config-schema.js`, `state.js`, `studio-panel.js`, `dock-tools.js`, `i18n.js`）**：
+  - 1:1 移植上游 GPU 反向纵深壁纸指针视差（独立合成舞台 `.op-wp-stage`，标准档 `4.5px` / 极致档 `6px` / 轻微档 `2.5px` 反向平滑平移、`scale(1.022)` 铺满防露边、`contain` 模式保持 `scale(1)`、`260ms ease-out` 阻尼），并在 **Prism Studio → 壁纸工坊** 新增 **「壁纸指针视差」** 开关（`wallpaperParallax`，支持 Dock 检索「视差 / parallax」）。
+  - 静置 0fps 零功耗，在关闭开关、动效关闭、系统减弱动态效果、省电模式、外部壁纸引擎接管、窗口失焦或后台隐藏时自动解绑 `pointermove` 并平滑回正。
+- **P0 严重缺陷清零（fixes #11，感谢 `@Lmio44` 详尽审计）**：
+  - **`codex-flow.js`**：`MutationObserver` 过滤自有节点增删并改为原地复用 `.op-cf-summary-pill` / `.op-cf-error-guard`，彻底消除 10Hz 永久 DOM 销毁重建死循环。
+  - **`studio-panel.js`**：删除误粘贴的 200+ 行重复桌宠 CSS，恢复深色模式「登场角色」`.mascot-lineup` 暗底卡片并解决白底白字回归。
+  - **`home-plaque.js`**：按住欣赏改为在 `window` 监听 `pointerup`/`pointercancel`/`blur`/`keyup` 并同步外部退出状态，彻底修复 `pointer-events: none` 导致欣赏模式卡死与按钮锁死。
+  - *注（P0-4）*：概览卡隐藏原生大纲行（`rowOutline.btn.hidden = true`）为 `v1.0.18` 对齐 Antigravity 简洁概览的有意设计并受回归测试锁定，现已同步更新 Studio 提示文案明确说明通过 `Alt+Shift+L` 或左上角 `☰` 打开。
+- **P1 高危缺陷全量修复（10/10）**：
+  - **`strict-input-focus.js`**：放行 `#dsh-prism-sel-pill`、`#dsh-prism-ann-basket`、`#dsh-prism-ctx-menu`、`#dsh-prism-btw-drawer`、`#op-prism-artifacts`，开启防抢焦点不再误拦自家引用/批注/`/btw`/产物插入。
+  - **`prism-rim.js` + `workbench.css`**：修复关闭 `studioComposer` 仍误注深色遮罩、以及关闭 `prismRim`/省电时新输入框丢失毛玻璃的双向控制漏洞，并收紧回车发送光扫目标判定防斜杠菜单与按钮误触。
+  - **`wallpaper.js`**：增加单调递增 `mediaGen` 并发代数锁与 `hydrateFromStorage()` 合并去重，杜绝晚到异步读覆盖当前壁纸；修复 12 张壁纸全置顶时上传新壁纸反把自己裁切随后被孤儿清理删除的数据丢失问题，并同步清理淘汰项 Blob。
+  - **`src/host/index.js`**：壁纸 HTTP 路由强制校验斜杠边界、`HEAD` 请求严格返回空响应体、`new URL()` 畸形路径返回 `400`、`BOOT_SCRIPT` 隔离 `dsh.cyrene.v1` 坏 JSON，并支持安全 Unicode/中文/空格壁纸文件名。
+  - **`chat-file-chips.js`**：链接场景优先读取 `data-op-chip-orig-path` / `data-file-path` / `href` 而非 `title`、缺失文件提示改用 `createTranslator` 适配 `language: 'auto'`、打开缓存路径失败时自动清除过期缓存。
+  - **`pixel-mascots.js`**：`mascot: 'off'` 下打开羁绊图鉴正确同步 `__agPrism` 休整态、实时深浅色主题与 `createTranslator` 语种；跨窗格切焦点同步重置 `wasRunning`/`runStartedAt` 防误触完成庆祝；预警阈值上限由 `85%` 放宽至 `95%`；排除行内 `<code><button>` 文件芯片误判及星光酒馆弹窗点击穿透。
+  - **WebGL2 → 2D 降级防黑屏（`mascot-tavern-stage.js`, `vial-core.js`, `conv-aura.js`）**：三处渲染器在已获取 `webgl2` 上下文后若初始化或重建失败，均先创建全新 `<canvas>` 替换已锁定画布再降级 `2d` 上下文。
+  - **`conv-reorder.js` / `session-guards.js` / `conv-aura.js`**：补齐侧栏懒挂载与折叠重开自动重绑、上下文预警横幅优先绑定当前活跃会话输入框、以及底部光晕多窗格活跃可见选靶与 `ambientIntensity` 缺省值（`100`）和显式 `0` 一致化处理。
+- **P2 中危（9/9）与 P3 低危（4/4）全量修复**：
+  - **`overview-card.js` & `header-bar.js`**：重构 O(1) 产物解析与去重激活（`test/navigation33-dom.mjs` 从 >90s 超时大幅提速至 ~35s 通过，全仓 45/45 DOM 集成测试全部绿灯）；修复角落避让退让后顶栏需双点重开的问题；补齐延迟 `ctx.inject` 的 `disposed` 防护。
+  - **`turn-rail.js` / `home-plaque.js` / `context-annotations.js` / `reading-nav.js`**：排除后台隐藏 Hero 窗格对活跃对话导航与铭牌的误伤、切会话同步关闭 `/btw` 抽屉、过滤 `data-sidebar-right-open="false"|"0"`，并监听 `resize` 实时刷新铭牌左偏。
+  - **`non-git-diff.js` / `side-panel-vtabs.js` / `model-picker.js` / `conflict-guard.js` / `omni-preview.js` / `hot-reload.js`**：补齐异步 Diff 卸载校验、纵向标签分隔条拖拽折叠状态同步与中途中止清 `window` 监听、模型选择器「显示全部」持久化与语种对齐、冲突守卫取消 6KB 截断并在插件关闭时清外部属性、Omni 同容器多代码块独立按钮与流式保护、以及热重载拦截 HTTP 200 HTML 回退页。
+  - **`session-telemetry.js` / `home-dashboard.js` / `mascot-codex-theme.js` / `studio-panel.js` / `matrix-ripple.js`**：修复无时间戳会话漏入时间窗、主页仪表盘补齐配额/深浅色重绘签名并跳过隐藏 Hero、修复俄韩语 UTF-8 乱码及 `'deepy'` 阵容回退、导入配置同步校验 `toggleShortcut` 并在 Studio 补齐 `chromeMatch` / `ambientIntensity` / `chatFileChips` 控件与检索、以及字符波纹监听异步壁纸挂载自动隐藏。
+
 ## [1.2.11] - 2026-12-29 (子智能体对话框桌宠跟随跃迁、壁纸光学与磨砂玻璃对齐、边缘渐进模糊与多项体验修复)
 
 - **子智能体 / 侧边对话聚焦时桌宠跟随跃迁与分窗光效隔离（`pixel-mascots.js`, `mascot-hop-transition.js`, `mascots.css`, `prism-rim.js`）**：

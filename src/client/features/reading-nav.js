@@ -67,8 +67,15 @@ export function computeBottomRightAvoidance(doc, win, baseRight = 18, baseBottom
   const vh = Number(win?.innerHeight) || 0
   if (!doc || !(vw > 0 && vh > 0)) return { right, bottom }
   try {
-    const rightPanels = doc.querySelectorAll?.('[data-sidebar-right-open]') || []
+    const rightSel = '[data-sidebar-right-open]:not([data-sidebar-right-open="false"]):not([data-sidebar-right-open="0"])'
+    let rightPanels = doc.querySelectorAll?.(rightSel) || []
+    if (!rightPanels.length && doc.nodeType !== 9) {
+      rightPanels = doc.querySelectorAll?.('[data-sidebar-right-open]') || []
+    }
     for (const el of rightPanels) {
+      const rawOpen = el.getAttribute?.('data-sidebar-right-open')
+      if (rawOpen === 'false' || rawOpen === '0') continue
+      if (el.getAttribute?.('aria-hidden') === 'true' || el.hasAttribute?.('hidden') || el.hasAttribute?.('inert')) continue
       if (typeof el.getBoundingClientRect !== 'function') continue
       const r = el.getBoundingClientRect()
       if (r.width > 40 && r.height > 80 && r.left > 0 && r.left < vw) {

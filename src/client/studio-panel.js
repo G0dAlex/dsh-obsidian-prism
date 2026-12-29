@@ -1117,211 +1117,7 @@ const SHADOW_CSS = `
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.028);
 }
-.backdrop[data-light="1"] .mascot-status-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 38px;
-  padding: 9px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--sw-sep);
-  background: rgba(255, 255, 255, 0.032);
-}
-.backdrop[data-light="1"] .mascot-status-bar {
-  background: #FFFFFF;
-}
-.mascot-status-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink-primary);
-}
-.mascot-status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  corner-shape: round !important;
-  flex: none;
-  background: #64748B;
-}
-.mascot-status-dot[data-active="1"] {
-  background: #22C55E;
-  box-shadow: 0 0 8px rgba(34, 197, 94, 0.55);
-}
-.mascot-status-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mascot-status-meta {
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-muted);
-  white-space: nowrap;
-  flex: none;
-}
-.mascot-group-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.mascot-group-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-.mascot-beta-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  background: rgba(245, 158, 11, 0.16);
-  color: #F59E0B;
-}
-.backdrop[data-light="1"] .mascot-beta-badge {
-  background: rgba(217, 119, 6, 0.12);
-  color: #B45309;
-}
-.mascot-reset-btn {
-  appearance: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  corner-shape: round !important;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ink-muted);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  line-height: 1;
-  transition: color 140ms ease, background-color 140ms ease, transform 180ms ease;
-}
-.mascot-reset-btn:hover {
-  color: var(--ink-primary);
-  background: var(--sw-trk);
-  transform: rotate(-24deg);
-}
-.mascot-reset-btn[hidden] {
-  display: none;
-}
-.mascot-preset-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.mascot-preset-card {
-  appearance: none;
-  padding: 11px 8px 10px;
-  border-radius: 11px;
-  border: 1px solid var(--sw-sep);
-  background: rgba(255, 255, 255, 0.026);
-  color: var(--ink-primary);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  text-align: center;
-  cursor: pointer;
-  font: inherit;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
-}
-.backdrop[data-light="1"] .mascot-preset-card {
-  background: #FFFFFF;
-}
-.mascot-preset-card:hover {
-  background: rgba(255, 255, 255, 0.055);
-  border-color: var(--hairline-strong);
-}
-.backdrop[data-light="1"] .mascot-preset-card:hover {
-  background: #F8FAFC;
-}
-.mascot-preset-card[data-active="1"],
-.mascot-preset-card[aria-checked="true"] {
-  background: rgba(255, 255, 255, 0.078);
-  border-color: rgba(255, 255, 255, 0.34);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-.backdrop[data-light="1"] .mascot-preset-card[data-active="1"],
-.backdrop[data-light="1"] .mascot-preset-card[aria-checked="true"] {
-  background: #EEF2FF;
-  border-color: #2563EB;
-}
-.mascot-preset-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-primary);
-  line-height: 1.25;
-}
-.mascot-preset-sub {
-  font-size: 10.5px;
-  line-height: 1.3;
-  color: var(--ink-muted);
-}
-.mascot-tavern-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.mascot-tavern-btn {
-  min-width: 82px;
-}
-.mascot-quiet-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 2px 4px;
-  border-top: 1px solid var(--sw-sep);
-}
-.mascot-quiet-note {
-  margin: 0;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--ink-muted);
-}
-.mascot-disable-btn {
-  appearance: none;
-  width: 100%;
-  height: 34px;
-  border-radius: 8px;
-  border: 1px solid rgba(239, 68, 68, 0.24);
-  background: rgba(239, 68, 68, 0.11);
-  color: #F87171;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
-}
-.backdrop[data-light="1"] .mascot-disable-btn {
-  border-color: rgba(220, 38, 38, 0.22);
-  background: rgba(220, 38, 38, 0.08);
-  color: #DC2626;
-}
-.mascot-disable-btn:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.18);
-  border-color: rgba(239, 68, 68, 0.42);
-}
-.mascot-disable-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.mascot-lineup {
+.backdrop[data-light="1"] .mascot-lineup {
   border-color: rgba(15, 23, 42, 0.09);
   background: #FFFFFF;
 }
@@ -2076,6 +1872,7 @@ export function createStudioPanel(store, services = {}) {
       sections.push(dockEl('section', { className: 'group' }, [
         dockEl('div', { className: 'group-title', text: t('secOptics') }),
         renderToggle(t('lblNativeSkin'), t('descNativeSkin'), cfg.nativeSkin !== false, (v) => store.update({ nativeSkin: v })),
+        renderToggle(t('lblChromeMatch'), t('descChromeMatch'), cfg.chromeMatch !== false, (v) => store.update({ chromeMatch: v })),
         renderSegmented(t('lblPermissionIconTone'), t('descPermissionIconTone'), cfg.permissionIconTone || 'duotone', [
           ['off', t('optPermOff')],
           ['duotone', t('optPermDuotone')],
@@ -2256,6 +2053,7 @@ export function createStudioPanel(store, services = {}) {
         ], (v) => store.update({ wallpaperFit: v })),
         renderToggle(t('lblWallpaperHomePlaque'), t('descWallpaperHomePlaque'), cfg.wallpaperHomePlaque !== false, (v) => store.update({ wallpaperHomePlaque: v })),
         renderToggle(t('lblWallpaperMica'), t('descWallpaperMica'), cfg.wallpaperMica !== false, (v) => store.update({ wallpaperMica: v })),
+        renderToggle(t('lblWallpaperParallax'), t('descWallpaperParallax'), cfg.wallpaperParallax !== false, (v) => store.update({ wallpaperParallax: v })),
         renderToggle(t('lblWallpaperFilmGrain'), t('descWallpaperFilmGrain'), cfg.wallpaperFilmGrain !== false, (v) => store.update({ wallpaperFilmGrain: v })),
         renderSlider(t('lblWallpaperOpacity'), cfg.wallpaperOpacity, 10, 100, '%', (v) => store.update({ wallpaperOpacity: v })),
         renderSlider(t('lblWallpaperCohesion'), cfg.wallpaperSurfaceCohesion ?? 75, 0, 100, '%', (v) => store.update({ wallpaperSurfaceCohesion: v })),
@@ -2417,6 +2215,7 @@ export function createStudioPanel(store, services = {}) {
           ['medium', t('optRippleMedium')],
           ['full', t('optRippleFull')],
         ], (v) => store.update({ rippleMode: v })),
+        renderSlider(t('lblAmbientIntensity'), cfg.ambientIntensity ?? 100, 0, 100, '%', (v) => store.update({ ambientIntensity: v })),
         renderToggle(t('lblPrismRim'), t('descPrismRim'), cfg.prismRim, (v) => store.update({ prismRim: v })),
         renderToggle(t('lblSmoothCaret'), t('descSmoothCaret'), cfg.smoothCaret, (v) => store.update({ smoothCaret: v })),
         renderToggle(t('lblSpringMotion'), t('descSpringMotion'), cfg.springMotion, (v) => store.update({ springMotion: v })),
@@ -2444,6 +2243,7 @@ export function createStudioPanel(store, services = {}) {
         renderToggle(t('lblContextTools'), t('descContextTools'), cfg.contextTools !== false, (v) => store.update({ contextTools: v })),
         renderToggle(t('lblInlineDiff'), t('descInlineDiff'), cfg.inlineDiff !== false, (v) => store.update({ inlineDiff: v })),
         renderToggle(t('lblOmniPreview'), t('descOmniPreview'), cfg.omniPreview !== false, (v) => store.update({ omniPreview: v })),
+        renderToggle(t('lblChatFileChips'), t('descChatFileChips'), cfg.chatFileChips !== false, (v) => store.update({ chatFileChips: v })),
         renderToggle(t('lblSideStage'), t('descSideStage'), cfg.sideStage !== false, (v) => store.update({ sideStage: v })),
         renderToggle(t('lblCodexFlow'), t('descCodexFlow'), cfg.codexFlow !== false, (v) => store.update({ codexFlow: v })),
         renderToggle(t('lblSidePanelVtabs'), t('descSidePanelVtabs'), cfg.sidePanelVtabs === true, (v) => store.update({ sidePanelVtabs: v })),
@@ -3002,7 +2802,10 @@ export function createStudioPanel(store, services = {}) {
               if (raw === null) return
               try {
                 const next = importConfigJson(raw)
-                if (prismBindingProblem('panelShortcut', next.panelShortcut, next)) {
+                if (
+                  prismBindingProblem('panelShortcut', next.panelShortcut, next)
+                  || prismBindingProblem('toggleShortcut', next.toggleShortcut, next)
+                ) {
                   setToast(t('shortcutConflict'))
                   return
                 }

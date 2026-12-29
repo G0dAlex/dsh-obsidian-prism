@@ -408,10 +408,14 @@ const OV_ICONS = Object.freeze({
 export function ovIsElementVisible(el) {
   if (!el || !el.isConnected) return false
   try {
-    if (el.getAttribute?.('aria-hidden') === 'true' || el.hasAttribute?.('hidden') || el.hasAttribute?.('inert')) return false
+    if (el.hidden || el.getAttribute?.('aria-hidden') === 'true' || el.hasAttribute?.('hidden') || el.hasAttribute?.('inert')) return false
+    if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden' || el.style.opacity === '0')) return false
     if (typeof el.closest === 'function' && el.closest('[hidden], [inert], [aria-hidden="true"]')) return false
     const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null
     if (rect && (rect.width <= 0 || rect.height <= 0)) return false
+    if (typeof el.checkVisibility === 'function') {
+      return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+    }
     if (typeof getComputedStyle === 'function') {
       const st = getComputedStyle(el)
       if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') return false
@@ -1017,7 +1021,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   }
 
   const toggleCollapsed = () => {
-    collapsed = !collapsed
+    const effectiveOpen = headerSnap.showButton ? headerSnap.open : !collapsed
+    collapsed = effectiveOpen
     userPinnedOpen = !collapsed
     card.setAttribute('data-collapsed', collapsed ? '1' : '0')
     headBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
@@ -1069,7 +1074,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   const React = deps.React || null
   let disposeHeaderSlot = null
   const registerHeaderSlot = (scope) => {
-    if (disposeHeaderSlot || !React || !scope) return false
+    if (disposed || disposeHeaderSlot || !React || !scope) return false
     const slots = typeof scope.get === 'function' ? (scope.get('slots') || scope.slots) : scope.slots
     if (!slots || typeof slots.register !== 'function' || typeof slots.inject !== 'function') return false
     const h = React.createElement
@@ -1132,6 +1137,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   try {
     if (!registerHeaderSlot(ctx) && ctx && typeof ctx.inject === 'function') {
       disposeHeaderInject = ctx.inject(['slots'], (child) => {
+        if (disposed) return
         try { registerHeaderSlot(child) } catch { /* fail-open */ }
       })
     }
@@ -1241,7 +1247,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   }
 
   const registerTrajectoryTab = (scope) => {
-    if (trajectoryTabRegistered || !React || !scope) return false
+    if (disposed || trajectoryTabRegistered || !React || !scope) return false
     const slots = typeof scope.get === 'function' ? (scope.get('slots') || scope.slots) : scope.slots
     const sidebarRightTabs = typeof scope.get === 'function'
       ? (scope.get('sidebarRightTabs') || scope.sidebarRightTabs)
@@ -1296,6 +1302,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   try {
     if (!registerTrajectoryTab(ctx) && ctx && typeof ctx.inject === 'function') {
       disposeTrajectoryInject = ctx.inject(['slots', 'sidebarRightTabs'], (child) => {
+        if (disposed) return
         try { registerTrajectoryTab(child) } catch { /* fail-open */ }
       })
     }
@@ -1366,34 +1373,25 @@ export function createOverviewCardController(store, ctx, deps = {}) {
 
   const nodeIds = new WeakMap()
   let nextId = 0
-  const scanArtifacts = (activeSessionId) => {
+  const extractDomArtifact = (node, activeSessionId) => {
+    if (!node || !ovIsElementVisible(node) || !prismOwnsNode(node, activeSessionId)
+      || node.closest?.('[hidden],[inert],[aria-hidden="true"],[role="dialog"],[data-changed-files]')) {
+      return null
+    }
+    const heading = node.querySelector?.('h1, h2, h3, h4, strong, [class*="title"]')
+    const rawLabel = String(heading?.textContent || node.getAttribute?.('aria-label') || node.textContent || '').trim()
+    const label = rawLabel.split('\n')[0].trim()
+    if (!label || isEditSummaryLabel(label)) return null
+    // Titles are display text only. Never collapse unnamed nodes by text.
+    const id = node.getAttribute?.('data-artifact-id') || node.getAttribute?.('data-document-id')
+    if (!id && !nodeIds.has(node)) nodeIds.set(node, ++nextId)
+    const key = JSON.stringify([activeSessionId, id ? 'doc' : 'node', id || nodeIds.get(node)])
+    const path = activeSessionId ? explicitPrismPath(node.getAttribute?.('data-file-path')) : ''
+    return { key, label, kind: 'dom', node, path, docId: id || '' }
+  }
+
+  const scanTabArtifacts = (activeSessionId, seenKeys = new Set()) => {
     const results = []
-    const seenKeys = new Set()
-
-    // 1. Live DSH plan / artifact / deliverable DOM cards in current conversation
-    // Exclude `[data-changed-files]` edit-count summary bars (`已编辑 N 个文件`) so only
-    // genuine artifact/plan/presented document cards appear in Artifacts.
-    try {
-      const nodes = document.querySelectorAll('[data-plan-card], [data-plan-artifacts] button, [data-presented-file], [data-testid*="artifact-card"], [class*="planCard"]')
-      for (const node of nodes) {
-        if (!ovIsElementVisible(node) || !prismOwnsNode(node, activeSessionId) ||
-          node.closest('[hidden],[inert],[aria-hidden="true"],[role="dialog"],[data-changed-files]')) continue
-        const heading = node.querySelector('h1, h2, h3, h4, strong, [class*="title"]')
-        const rawLabel = String(heading?.textContent || node.getAttribute('aria-label') || node.textContent || '').trim()
-        const label = rawLabel.split('\n')[0].trim()
-        if (!label || isEditSummaryLabel(label)) continue
-        // Titles are display text only. Never collapse unnamed nodes by text.
-        const id = node.getAttribute('data-artifact-id') || node.getAttribute('data-document-id')
-        if (!id && !nodeIds.has(node)) nodeIds.set(node, ++nextId)
-        const key = JSON.stringify([activeSessionId, id ? 'doc' : 'node', id || nodeIds.get(node)])
-        if (seenKeys.has(key)) continue
-        seenKeys.add(key)
-        const path = activeSessionId ? explicitPrismPath(node.getAttribute('data-file-path')) : ''
-        results.push({ key, label, kind: 'dom', node, path })
-      }
-    } catch { /* ignore */ }
-
-    // 2. Open right-sidebar tabs bound to the active session (files/diffs/previews)
     try {
       const sr = getService('sidebarRight')
       const openTabs = typeof sr?.openTabs?.getSnapshot === 'function' ? sr.openTabs.getSnapshot() : null
@@ -1413,16 +1411,65 @@ export function createOverviewCardController(store, ctx, deps = {}) {
         }
       }
     } catch { /* ignore */ }
+    return results
+  }
+
+  const scanArtifacts = (activeSessionId) => {
+    const results = []
+    const seenKeys = new Set()
+
+    // 1. Live DSH plan / artifact / deliverable DOM cards in current conversation
+    // Exclude `[data-changed-files]` edit-count summary bars (`已编辑 N 个文件`) so only
+    // genuine artifact/plan/presented document cards appear in Artifacts.
+    try {
+      const nodes = document.querySelectorAll('[data-plan-card], [data-plan-artifacts] button, [data-presented-file], [data-testid*="artifact-card"], [class*="planCard"]')
+      for (const node of nodes) {
+        const item = extractDomArtifact(node, activeSessionId)
+        if (!item || seenKeys.has(item.key)) continue
+        seenKeys.add(item.key)
+        results.push(item)
+      }
+    } catch { /* ignore */ }
+
+    // 2. Open right-sidebar tabs bound to the active session (files/diffs/previews)
+    for (const tabItem of scanTabArtifacts(activeSessionId, seenKeys)) {
+      results.push(tabItem)
+    }
 
     return results
   }
 
   const resolveArtifact = (art, session) => {
-    if (disposed || session !== readActiveSessionId()) return null
-    return scanArtifacts(session).find(x => x.key === art.key && x.label === art.label && x.path === art.path)
+    if (disposed || !art || session !== readActiveSessionId()) return null
+    if (art.kind === 'tab') {
+      return scanTabArtifacts(session).find(x => x.key === art.key && x.label === art.label && x.path === art.path) || null
+    }
+    if (art.kind === 'dom') {
+      if (art.node && art.node.isConnected) {
+        const direct = extractDomArtifact(art.node, session)
+        if (direct && direct.key === art.key && direct.label === art.label && direct.path === art.path) {
+          return direct
+        }
+        if (!art.docId) return null
+      }
+      if (art.docId) {
+        try {
+          const candidates = document.querySelectorAll('[data-artifact-id], [data-document-id]')
+          for (const node of candidates) {
+            const id = node.getAttribute?.('data-artifact-id') || node.getAttribute?.('data-document-id')
+            if (id !== art.docId) continue
+            const item = extractDomArtifact(node, session)
+            if (item && item.key === art.key && item.label === art.label && item.path === art.path) return item
+          }
+        } catch { /* ignore */ }
+        return null
+      }
+      return null
+    }
+    return scanArtifacts(session).find(x => x.key === art.key && x.label === art.label && x.path === art.path) || null
   }
-  const activateArtifact = (art, session) => {
-    const current = resolveArtifact(art, session)
+  const activateArtifact = (art, session, preResolved = false) => {
+    const current = preResolved ? (disposed || session !== readActiveSessionId() ? null : art) : resolveArtifact(art, session)
     if (!current) { render(); return }
     if (current.kind === 'dom') {
       deps.reading?.remember(current.node)
@@ -1432,7 +1479,9 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     }
   }
   const picker = createArtifactPicker({
-    read: readActiveSessionId, scan: scanArtifacts, resolve: resolveArtifact, activate: activateArtifact, store,
+    read: readActiveSessionId, scan: scanArtifacts, resolve: resolveArtifact,
+    activate: (fresh, session) => activateArtifact(fresh, session, true),
+    store,
     nativeActions: (art, session) => nativeArtifactActions(getService, art, session),
   })
   let outlineOnly = false

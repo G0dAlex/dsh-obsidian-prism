@@ -118,8 +118,10 @@ export function createConvReorderController(store, opts = {}) {
   let mvRaf = 0
   let pendingMove = null
   let apRaf = 0
+  let rootCheckRaf = 0
   let suppressClickUntil = 0
   let mutObs = null
+  let rootObs = null
   let observedList = null
   const managedFlows = new Set()
 
@@ -301,6 +303,27 @@ export function createConvReorderController(store, opts = {}) {
       if (!disposed && !busy && enabled) scheduleApply()
     })
     try { mutObs.observe(listArea, { childList: true, subtree: true }) } catch { /* ignore */ }
+  }
+
+  const bindRootObserver = () => {
+    if (disposed || !enabled || rootObs) return
+    const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null)
+    if (typeof MO !== 'function') return
+    const target = (typeof doc.getElementById === 'function' && doc.getElementById('root')) || doc.body
+    if (!target) return
+    rootObs = new MO(() => {
+      if (disposed || busy || !enabled || rootCheckRaf) return
+      rootCheckRaf = rAF(() => {
+        rootCheckRaf = 0
+        if (disposed || busy || !enabled) return
+        const area = doc.querySelector(CR_SB_SEL)
+        if (area !== observedList) {
+          if (area) applyAll()
+          else bindObserver()
+        }
+      })
+    })
+    try { rootObs.observe(target, { childList: true, subtree: true }) } catch { rootObs = null }
   }
 
   const applyAll = () => {
@@ -613,6 +636,7 @@ export function createConvReorderController(store, opts = {}) {
     win?.addEventListener?.('blur', cancelDrag, false)
     win?.addEventListener?.('click', onClickCapture, true)
     doc.addEventListener('keydown', onKeyDown, true)
+    bindRootObserver()
     applyAll()
   }
 
@@ -621,6 +645,11 @@ export function createConvReorderController(store, opts = {}) {
     enabled = false
     cancelDrag()
     apRaf = caf(apRaf)
+    rootCheckRaf = caf(rootCheckRaf)
+    if (rootObs) {
+      try { rootObs.disconnect() } catch { /* ignore */ }
+      rootObs = null
+    }
     if (mutObs) {
       try { mutObs.disconnect() } catch { /* ignore */ }
       mutObs = null

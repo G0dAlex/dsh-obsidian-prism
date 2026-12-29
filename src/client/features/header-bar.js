@@ -381,7 +381,7 @@ export function createHeaderBarController(store, ctx, deps = {}) {
   }
 
   const registerSlots = (scope) => {
-    if (slotDisposers.length > 0 || !React || !scope) return false
+    if (disposed || slotDisposers.length > 0 || !React || !scope) return false
     const slots = typeof scope.get === 'function' ? (scope.get('slots') || scope.slots) : scope.slots
     if (!slots || typeof slots.register !== 'function' || typeof slots.inject !== 'function') return false
     const h = React.createElement
@@ -475,6 +475,7 @@ export function createHeaderBarController(store, ctx, deps = {}) {
   try {
     if (!registerSlots(ctx) && ctx && typeof ctx.inject === 'function') {
       disposeInject = ctx.inject(['slots'], (child) => {
+        if (disposed) return
         try { registerSlots(child) } catch { /* fail-open */ }
       })
     }

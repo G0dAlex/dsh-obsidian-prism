@@ -381,6 +381,7 @@ export function createContextAnnotationsController(store, ctx) {
   let ctxMenuEl = null
   let activeTurnMoreBtn = null
   let shareModalEl = null
+  let btwDrawerEl = null
   let selTimer = 0
 
   const isEnabled = () => {
@@ -389,25 +390,6 @@ export function createContextAnnotationsController(store, ctx) {
   }
 
   const readBasketSession = () => prismSessionId(ctx) || ''
-
-  const syncBasketSession = () => {
-    const next = readBasketSession()
-    if (basketSession === null) {
-      basketSession = next
-      return false
-    }
-    if (next === basketSession) return false
-    basketSession = next
-    items.length = 0
-    basketExpanded = false
-    feedback = ''
-    closeSelPill()
-    closeCtxMenu()
-    closeShareModal()
-    removeEl(basketEl)
-    basketEl = null
-    return true
-  }
 
   const removeEl = (node) => {
     try {
@@ -438,6 +420,33 @@ export function createContextAnnotationsController(store, ctx) {
   const closeShareModal = () => {
     removeEl(shareModalEl)
     shareModalEl = null
+  }
+
+  const closeBtwDrawer = () => {
+    removeEl(btwDrawerEl)
+    btwDrawerEl = null
+    const leftover = document.getElementById(CA_BTW_DRAWER_ID)
+    if (leftover && leftover.parentNode) leftover.parentNode.removeChild(leftover)
+  }
+
+  const syncBasketSession = () => {
+    const next = readBasketSession()
+    if (basketSession === null) {
+      basketSession = next
+      return false
+    }
+    if (next === basketSession) return false
+    basketSession = next
+    items.length = 0
+    basketExpanded = false
+    feedback = ''
+    closeSelPill()
+    closeCtxMenu()
+    closeShareModal()
+    closeBtwDrawer()
+    removeEl(basketEl)
+    basketEl = null
+    return true
   }
 
   const renderBasket = () => {
@@ -564,7 +573,9 @@ export function createContextAnnotationsController(store, ctx) {
       const vh = window.innerHeight || 0
       let rightOffset = 18
       if (vw > 0 && vh > 0) {
-        for (const el of document.querySelectorAll('[data-sidebar-right-open]')) {
+        const rightSel = '[data-sidebar-right-open]:not([data-sidebar-right-open="false"]):not([data-sidebar-right-open="0"])'
+        for (const el of document.querySelectorAll(rightSel)) {
+          if (el.getAttribute?.('aria-hidden') === 'true' || el.hasAttribute?.('hidden') || el.hasAttribute?.('inert')) continue
           const r = el.getBoundingClientRect()
           if (r.width > 40 && r.height > 80 && r.left > 0 && r.left < vw) {
             rightOffset = Math.max(rightOffset, Math.round(vw - r.left + 14))
@@ -960,17 +971,9 @@ export function createContextAnnotationsController(store, ctx) {
     }
   }
 
-  let btwDrawerEl = null
   let btwHistory = []
   let turnMoreObs = null
   let turnMoreTimer = 0
-
-  const closeBtwDrawer = () => {
-    removeEl(btwDrawerEl)
-    btwDrawerEl = null
-    const leftover = document.getElementById(CA_BTW_DRAWER_ID)
-    if (leftover && leftover.parentNode) leftover.parentNode.removeChild(leftover)
-  }
 
   const openBtwDrawer = (seedQuote = '') => {
     closeBtwDrawer()

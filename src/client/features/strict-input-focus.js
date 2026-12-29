@@ -176,8 +176,18 @@ function sifHasSlashMenuOpen(doc, activeEl) {
   } catch { return false }
 }
 
+const SIF_SELECTION_ACTION_IDS = new Set([
+  'dsh-prism-sel-pill',
+  'dsh-prism-ann-basket',
+  'dsh-prism-ctx-menu',
+  'dsh-prism-btw-drawer',
+  'op-prism-artifacts',
+])
+
 function sifIsSelectionAction(target) {
-  return Boolean(sifWalkAncestors(target, 8, (cur) => {
+  return Boolean(sifWalkAncestors(target, 12, (cur) => {
+    const id = String(cur?.id || sifGetAttr(cur, 'id') || '')
+    if (id && SIF_SELECTION_ACTION_IDS.has(id)) return true
     if (sifHasCls(cur, 'op-sel-bar') || sifHasCls(cur, 'op-ann-pill')) return true
     const tid = String(sifGetAttr(cur, 'data-testid') || '')
     if (tid === 'selection-quote-button' || tid === 'selection-btw-button' || tid === 'prism-prompt-enhancer-btn' || tid === 'prism-prompt-enhancer-restore') return true
@@ -348,6 +358,11 @@ export function createStrictInputFocusGuard(options = {}) {
     }
     if (sifIsExplicitFocusShortcut(ev)) {
       grantAuth(null, shortcutWindowMs, now)
+      return
+    }
+    const keyTarget = sifNormalizeEl(evTarget(ev))
+    if (sifIsSelectionAction(keyTarget) && (ev.key === 'Enter' || (ev.key === ' ' && !sifIsEditableControl(keyTarget)))) {
+      grantAuth(null, authWindowMs, now)
       return
     }
     if (!ev.ctrlKey && !ev.metaKey && !ev.altKey) revokeAuth(false, now)

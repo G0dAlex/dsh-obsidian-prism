@@ -681,6 +681,12 @@ export function createNonGitDiffController(ctx, store, options = {}) {
   let timer = null
   let observer = null
   const listeners = new Set()
+  const pendingTimers = new Set()
+
+  const clearPendingTimers = () => {
+    for (const tid of pendingTimers) clearTimeout(tid)
+    pendingTimers.clear()
+  }
 
   const translate = () => createTranslator(store?.get?.().language || 'auto').t
   const cleanup = () => {
@@ -711,9 +717,9 @@ export function createNonGitDiffController(ctx, store, options = {}) {
       try {
         if (typeof win?.navigator?.clipboard?.writeText !== 'function') throw new Error('clipboardUnavailable')
         await win.navigator.clipboard.writeText(text)
-        copy.textContent = translate()('inlineDiffCopied')
+        if (!destroyed && copy.isConnected) copy.textContent = translate()('inlineDiffCopied')
       } catch {
-        copy.textContent = translate()('inlineDiffCopyFailed')
+        if (!destroyed && copy.isConnected) copy.textContent = translate()('inlineDiffCopyFailed')
       }
     })
     const close = doc.createElement('button')
@@ -803,22 +809,28 @@ export function createNonGitDiffController(ctx, store, options = {}) {
     button.addEventListener('click', async event => {
       event.preventDefault()
       event.stopPropagation()
+      if (destroyed || !isActive() || !row.isConnected || !button.isConnected) return
       button.disabled = true
       button.textContent = translate()('inlineDiffLoading')
       try {
         const fresh = extractNonGitDiffPayload(badge, row, win)
         if (fresh.cascadeId !== payload.cascadeId || fresh.stepIndex !== payload.stepIndex) throw new Error('inlineDiffStale')
-        showPanel(row, payload, await callNonGitDiff(provider, payload), button)
+        const result = await callNonGitDiff(provider, payload)
+        if (destroyed || !isActive() || !row.isConnected || !button.isConnected) return
+        showPanel(row, payload, result, button)
       } catch (error) {
+        if (destroyed || !isActive() || !row.isConnected || !button.isConnected) return
         button.disabled = false
         button.textContent = error?.message === 'inlineDiffSensitive'
           ? translate()('inlineDiffSensitive')
           : error?.message === 'inlineDiffStale' ? translate()('inlineDiffStale') : translate()('inlineDiffError')
-        setTimeout(() => {
+        const tid = setTimeout(() => {
           if (button.isConnected) button.textContent = translate()('inlineDiffOpen')
+          pendingTimers.delete(tid)
         }, 1800)
+        pendingTimers.add(tid)
       } finally {
-        if (button.isConnected) button.disabled = false
+        if (!destroyed && button.isConnected) button.disabled = false
       }
     })
     row.appendChild(button)
@@ -837,10 +849,12 @@ export function createNonGitDiffController(ctx, store, options = {}) {
         try {
           openNonGitNativePreview(native, payload)
           preview.textContent = translate()('inlineDiffNativeOpened')
-          setTimeout(() => { if (preview.isConnected) preview.textContent = translate()('inlineDiffNativePreview') }, 900)
+          const tid = setTimeout(() => { if (preview.isConnected) preview.textContent = translate()('inlineDiffNativePreview'); pendingTimers.delete(tid) }, 900)
+          pendingTimers.add(tid)
         } catch {
           preview.textContent = translate()('inlineDiffNativeFailed')
-          setTimeout(() => { if (preview.isConnected) preview.textContent = translate()('inlineDiffNativePreview') }, 1800)
+          const tid = setTimeout(() => { if (preview.isConnected) preview.textContent = translate()('inlineDiffNativePreview'); pendingTimers.delete(tid) }, 1800)
+          pendingTimers.add(tid)
         }
       })
       row.appendChild(preview)
@@ -905,6 +919,7 @@ export function createNonGitDiffController(ctx, store, options = {}) {
       if (destroyed) return
       destroyed = true
       stopObserving()
+      clearPendingTimers()
       observer = null
       try { unsub?.() } catch { /* ignore */ }
       for (const node of listeners) try { node.replaceWith(node.cloneNode(true)) } catch { /* ignore */ }

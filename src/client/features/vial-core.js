@@ -983,6 +983,7 @@ const DSH_VIAL_CORE = (() => {
     }
 
     let glState = null
+    let glAcquired = false
     let glContextLost = false
     let lastScaleSig = ''
     let scaleCanvas = null
@@ -1119,10 +1120,14 @@ const DSH_VIAL_CORE = (() => {
     }
 
     const ensure2dFallback = () => {
-      if (!ctx2d && canvas && canvas.getContext) {
-        try { ctx2d = canvas.getContext('2d') } catch { ctx2d = null }
-        if (!ctx2d && glContextLost) ctx2d = swapCanvasFor2D()
+      if (ctx2d) return ctx2d
+      if (!canvas || !canvas.getContext) return null
+      if (glAcquired || glContextLost) {
+        ctx2d = swapCanvasFor2D()
+        if (ctx2d) return ctx2d
       }
+      try { ctx2d = canvas.getContext('2d') } catch { ctx2d = null }
+      if (!ctx2d && (glAcquired || glContextLost)) ctx2d = swapCanvasFor2D()
       return ctx2d
     }
 
@@ -1150,6 +1155,7 @@ const DSH_VIAL_CORE = (() => {
       try {
         const gl = glCanvas.getContext('webgl2', glOpts())
         if (gl) {
+          glAcquired = true
           restoreGlCanvas()
           glState = buildGlState(gl)
           glContextLost = false
@@ -1158,14 +1164,19 @@ const DSH_VIAL_CORE = (() => {
         }
       } catch {
         glState = null
+        glContextLost = true
+        ensure2dFallback()
+        notifyWake()
       }
     }
 
     if (canvas && typeof canvas.getContext === 'function') {
+      let initGl = null
       try {
-        const gl = canvas.getContext('webgl2', glOpts())
-        if (gl) {
-          glState = buildGlState(gl)
+        initGl = canvas.getContext('webgl2', glOpts())
+        if (initGl) {
+          glAcquired = true
+          glState = buildGlState(initGl)
           if (typeof canvas.addEventListener === 'function') {
             canvas.addEventListener('webglcontextlost', onGlLost)
             canvas.addEventListener('webglcontextrestored', onGlRestored)
@@ -1178,6 +1189,9 @@ const DSH_VIAL_CORE = (() => {
         }
       } catch {
         glState = null
+        if (initGl) {
+          try { initGl.getExtension?.('WEBGL_lose_context')?.loseContext?.() } catch { /* ignore */ }
+        }
       }
       if (!glState) ensure2dFallback()
     }

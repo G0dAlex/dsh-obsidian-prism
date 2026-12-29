@@ -128,8 +128,16 @@ export function createCodexFlowController(store, options = {}) {
   let lightboxEl = null
   const owned = new Set()
   const expandedGroups = new Set()
+  const trackedParents = new Set()
+  const pillStateByEl = new WeakMap()
   const isActive = () => store?.get?.().codexFlow !== false && store?.get?.().enabled !== false
   const tr = () => createTranslator(store?.get?.().language || 'auto').t
+  const isOwnedNode = (node) => Boolean(
+    node && (
+      node.getAttribute?.(CF_OWNED_ATTR) === '1'
+      || node.closest?.(`[${CF_OWNED_ATTR}="1"]`)
+    )
+  )
 
   const closeLightbox = () => {
     if (lightboxEl && lightboxEl.parentNode) lightboxEl.parentNode.removeChild(lightboxEl)
@@ -188,8 +196,16 @@ export function createCodexFlowController(store, options = {}) {
         observer = new MutationObserver(records => {
           if (destroyed) return
           for (const record of records) {
-            if (record.target?.getAttribute?.(CF_OWNED_ATTR) === '1' || record.target?.closest?.(`[${CF_OWNED_ATTR}="1"]`)) continue
-            if (record.type === 'attributes' || record.addedNodes.length || record.removedNodes.length) { schedule(); break }
+            if (isOwnedNode(record.target)) continue
+            if (record.type === 'attributes') { schedule(); break }
+            if (record.type === 'childList') {
+              const added = record.addedNodes ? [...record.addedNodes] : []
+              const removed = record.removedNodes ? [...record.removedNodes] : []
+              if (!added.length && !removed.length) continue
+              if (added.every(isOwnedNode) && removed.every(isOwnedNode)) continue
+              schedule()
+              break
+            }
           }
         })
       }
@@ -223,7 +239,25 @@ export function createCodexFlowController(store, options = {}) {
     }
     owned.clear()
     expandedGroups.clear()
+    trackedParents.clear()
     count = 0
+  }
+
+  const getDirectOwnedExtras = (parent) => {
+    const out = []
+    if (parent?.children && typeof parent.children.length === 'number') {
+      for (let i = 0; i < parent.children.length; i += 1) {
+        const ch = parent.children[i]
+        if (ch?.getAttribute?.(CF_OWNED_ATTR) === '1' && ch.getAttribute?.('data-op-cf-gallery') !== '1') {
+          out.push(ch)
+        }
+      }
+      return out
+    }
+    for (const el of parent?.querySelectorAll?.(`:scope > [${CF_OWNED_ATTR}="1"]`) || []) {
+      if (el.getAttribute?.('data-op-cf-gallery') !== '1') out.push(el)
+    }
+    return out
   }
 
   const enhanceParents = (nodes) => {
@@ -241,15 +275,24 @@ export function createCodexFlowController(store, options = {}) {
       list.push(node)
     }
 
-    // Clear stale summaries/guards in tracked parents before recomputing
+    // Remove owned pills/guards from parents that no longer have any step nodes
+    for (const oldParent of [...trackedParents]) {
+      if (!byParent.has(oldParent)) {
+        for (const extra of getDirectOwnedExtras(oldParent)) extra.remove()
+        trackedParents.delete(oldParent)
+      }
+    }
+
+    // Reconcile summary pills & trailing error guards in place (avoid destroy/recreate churn)
     let groupSeq = 0
     for (const [parent, stepList] of byParent.entries()) {
-      for (const old of parent.querySelectorAll?.(`:scope > [${CF_OWNED_ATTR}="1"]`) || []) old.remove()
-      for (const st of stepList) {
-        st.removeAttribute(CF_COLLAPSED_ATTR)
-        st.removeAttribute(CF_GROUP_ATTR)
-      }
+      trackedParents.add(parent)
       const analysis = cfAnalyzeStepRuns(stepList)
+      const desiredGroup = new Map()
+      const desiredCollapsed = new Set()
+      const keptOwned = new Set()
+      const existingOwned = getDirectOwnedExtras(parent)
+      const existingGuard = existingOwned.find((el) => el.getAttribute?.('data-op-cf-guard') === '1' || el.classList?.contains?.('op-cf-error-guard')) || null
 
       for (let r = 0; r < analysis.foldableRuns.length; r += 1) {
         const run = analysis.foldableRuns[r]
@@ -257,40 +300,99 @@ export function createCodexFlowController(store, options = {}) {
         const groupId = `cf-g-${groupSeq++}-${run.length}`
         const isExpanded = expandedGroups.has(groupId)
         for (let k = 0; k < run.length; k += 1) {
-          run[k].setAttribute(CF_GROUP_ATTR, groupId)
-          if (!isExpanded) run[k].setAttribute(CF_COLLAPSED_ATTR, '1')
+          desiredGroup.set(run[k], groupId)
+          if (!isExpanded) desiredCollapsed.add(run[k])
         }
-        const pill = doc.createElement('button')
-        pill.type = 'button'
-        pill.className = 'op-cf-summary-pill'
-        pill.setAttribute(CF_OWNED_ATTR, '1')
-        pill.setAttribute('aria-expanded', isExpanded ? 'true' : 'false')
-        pill.textContent = (isExpanded ? t('cfCollapseSteps') : t('cfExpandSteps')).replace('{n}', String(run.length))
-        pill.addEventListener('click', (ev) => {
-          ev.preventDefault()
-          ev.stopPropagation()
-          if (expandedGroups.has(groupId)) expandedGroups.delete(groupId)
-          else expandedGroups.add(groupId)
-          const nowOpen = expandedGroups.has(groupId)
-          pill.setAttribute('aria-expanded', nowOpen ? 'true' : 'false')
-          pill.textContent = (nowOpen ? t('cfCollapseSteps') : t('cfExpandSteps')).replace('{n}', String(run.length))
-          for (let k = 0; k < run.length; k += 1) {
-            if (nowOpen) run[k].removeAttribute(CF_COLLAPSED_ATTR)
-            else run[k].setAttribute(CF_COLLAPSED_ATTR, '1')
+
+        const wantExpanded = isExpanded ? 'true' : 'false'
+        const wantText = (isExpanded ? t('cfCollapseSteps') : t('cfExpandSteps')).replace('{n}', String(run.length))
+        const prevSib = first.previousElementSibling
+        let pill = (
+          prevSib
+          && prevSib.getAttribute?.(CF_OWNED_ATTR) === '1'
+          && (prevSib.getAttribute?.('data-op-cf-pill') === '1' || prevSib.classList?.contains?.('op-cf-summary-pill'))
+          && !keptOwned.has(prevSib)
+        ) ? prevSib : null
+
+        if (pill) {
+          pillStateByEl.set(pill, { groupId, run })
+          if (pill.getAttribute?.('data-op-cf-group-id') !== groupId) pill.setAttribute('data-op-cf-group-id', groupId)
+          if (pill.getAttribute?.('aria-expanded') !== wantExpanded) pill.setAttribute('aria-expanded', wantExpanded)
+          if (pill.textContent !== wantText) pill.textContent = wantText
+          keptOwned.add(pill)
+        } else {
+          pill = doc.createElement('button')
+          pill.type = 'button'
+          pill.className = 'op-cf-summary-pill'
+          pill.setAttribute(CF_OWNED_ATTR, '1')
+          pill.setAttribute('data-op-cf-pill', '1')
+          pill.setAttribute('data-op-cf-group-id', groupId)
+          pill.setAttribute('aria-expanded', wantExpanded)
+          pill.textContent = wantText
+          pillStateByEl.set(pill, { groupId, run })
+          pill.addEventListener('click', (ev) => {
+            ev.preventDefault()
+            ev.stopPropagation()
+            const st = pillStateByEl.get(pill)
+            if (!st) return
+            const curT = tr()
+            if (expandedGroups.has(st.groupId)) expandedGroups.delete(st.groupId)
+            else expandedGroups.add(st.groupId)
+            const nowOpen = expandedGroups.has(st.groupId)
+            pill.setAttribute('aria-expanded', nowOpen ? 'true' : 'false')
+            pill.textContent = (nowOpen ? curT('cfCollapseSteps') : curT('cfExpandSteps')).replace('{n}', String(st.run.length))
+            for (let k = 0; k < st.run.length; k += 1) {
+              if (nowOpen) st.run[k].removeAttribute(CF_COLLAPSED_ATTR)
+              else st.run[k].setAttribute(CF_COLLAPSED_ATTR, '1')
+            }
+          })
+          if (first.parentNode === parent && typeof parent.insertBefore === 'function') {
+            parent.insertBefore(pill, first)
+            keptOwned.add(pill)
           }
-        })
-        if (first.parentNode === parent && typeof parent.insertBefore === 'function') {
-          parent.insertBefore(pill, first)
+        }
+      }
+
+      for (let i = 0; i < stepList.length; i += 1) {
+        const st = stepList[i]
+        const gid = desiredGroup.get(st)
+        if (gid) {
+          if (st.getAttribute?.(CF_GROUP_ATTR) !== gid) st.setAttribute(CF_GROUP_ATTR, gid)
+        } else if (st.hasAttribute?.(CF_GROUP_ATTR)) {
+          st.removeAttribute(CF_GROUP_ATTR)
+        }
+        if (desiredCollapsed.has(st)) {
+          if (st.getAttribute?.(CF_COLLAPSED_ATTR) !== '1') st.setAttribute(CF_COLLAPSED_ATTR, '1')
+        } else if (st.hasAttribute?.(CF_COLLAPSED_ATTR)) {
+          st.removeAttribute(CF_COLLAPSED_ATTR)
         }
       }
 
       if (analysis.trailingErrorStreak >= CF_MIN_ERROR_STREAK) {
-        const guard = doc.createElement('div')
-        guard.className = 'op-cf-error-guard'
-        guard.setAttribute(CF_OWNED_ATTR, '1')
-        guard.setAttribute('role', 'status')
-        guard.textContent = t('cfErrorStreakGuard').replace('{n}', String(analysis.trailingErrorStreak))
-        parent.appendChild(guard)
+        const wantGuardText = t('cfErrorStreakGuard').replace('{n}', String(analysis.trailingErrorStreak))
+        const wantGuardSig = String(analysis.trailingErrorStreak)
+        if (existingGuard) {
+          if (existingGuard.getAttribute?.('data-op-cf-streak') !== wantGuardSig) {
+            existingGuard.setAttribute('data-op-cf-streak', wantGuardSig)
+          }
+          if (existingGuard.textContent !== wantGuardText) existingGuard.textContent = wantGuardText
+          if (parent.lastElementChild !== existingGuard) parent.appendChild(existingGuard)
+          keptOwned.add(existingGuard)
+        } else {
+          const guard = doc.createElement('div')
+          guard.className = 'op-cf-error-guard'
+          guard.setAttribute(CF_OWNED_ATTR, '1')
+          guard.setAttribute('data-op-cf-guard', '1')
+          guard.setAttribute('data-op-cf-streak', wantGuardSig)
+          guard.setAttribute('role', 'status')
+          guard.textContent = wantGuardText
+          parent.appendChild(guard)
+          keptOwned.add(guard)
+        }
+      }
+
+      for (let i = 0; i < existingOwned.length; i += 1) {
+        if (!keptOwned.has(existingOwned[i])) existingOwned[i].remove()
       }
     }
 

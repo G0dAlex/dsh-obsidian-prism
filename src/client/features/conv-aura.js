@@ -378,7 +378,15 @@ function caComputeHorizonUniforms(dark, presence, prism, surge, speed, spectrumC
   }
 }
 
-function createHorizonWebGL2Renderer(canvas) {
+function caResolveAmbientIntensity(cfg) {
+  const raw = cfg?.ambientIntensity
+  if (raw === undefined || raw === null || raw === '') return 100
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return 100
+  return Math.max(0, Math.min(100, n))
+}
+
+function createHorizonWebGL2Renderer(canvas, outInfo = null) {
   let gl = null
   try {
     gl = canvas?.getContext?.('webgl2', {
@@ -389,6 +397,7 @@ function createHorizonWebGL2Renderer(canvas) {
       powerPreference: 'low-power',
     }) || null
   } catch { gl = null }
+  if (gl && outInfo) outInfo.glAcquired = true
   if (!gl || gl.isContextLost?.()) return null
 
   let prog = null
@@ -432,6 +441,7 @@ function createHorizonWebGL2Renderer(canvas) {
     }
   } catch {
     free()
+    try { gl.getExtension?.('WEBGL_lose_context')?.loseContext?.() } catch { /* ignore */ }
     return null
   }
 
@@ -739,16 +749,86 @@ export function createConvAuraController(store, ctx, options = {}) {
     const cfg = store?.get?.()
     if (!cfg || cfg.enabled === false || cfg.convAura === false) return false
     if (cfg.motionLevel === 'off' || reducedMotion()) return false
-    if ((Number(cfg.ambientIntensity) || 0) <= 0) return false
+    if (caResolveAmbientIntensity(cfg) <= 0) return false
     if (doc.documentElement?.getAttribute?.('data-dsh-prism-battery-saver') === '1') return false
     return true
+  }
+
+  const resolveActiveSessionId = () => {
+    try {
+      const sr = typeof ctx?.get === 'function' ? ctx.get('sidebarRight') : ctx?.sidebarRight
+      const mounted = sr?.mounted?.getSnapshot?.()
+      if (typeof mounted === 'string' && mounted.trim()) return mounted.trim()
+      if (typeof mounted === 'number' && Number.isFinite(mounted)) return String(mounted)
+    } catch { /* ignore */ }
+    try {
+      const sessSvc = typeof ctx?.get === 'function' ? ctx.get('sessions') : ctx?.sessions
+      const activeId = sessSvc?.active?.getSnapshot?.() ?? sessSvc?.currentId ?? null
+      if (typeof activeId === 'string' && activeId.trim()) return activeId.trim()
+      if (typeof activeId === 'number' && Number.isFinite(activeId)) return String(activeId)
+    } catch { /* ignore */ }
+    try {
+      const anchorSid = doc.querySelector?.('[data-op-pulse-anchor][data-op-session-id]')?.getAttribute?.('data-op-session-id')
+      if (anchorSid && String(anchorSid).trim()) return String(anchorSid).trim()
+    } catch { /* ignore */ }
+    try {
+      const loc = win?.location
+      if (loc) {
+        const match = /\/sessions?\/([^/?#]+)/i.exec(`${loc.pathname || ''}${loc.hash || ''}`)
+        if (match) return decodeURIComponent(match[1])
+      }
+    } catch { /* ignore */ }
+    return null
+  }
+
+  const readPaneSessionTag = (pane) => {
+    if (!pane) return ''
+    try {
+      const direct = pane.getAttribute?.('data-conversation-session')
+        || pane.getAttribute?.('data-session-id')
+        || pane.getAttribute?.('data-op-session-id')
+      if (direct && String(direct).trim()) return String(direct).trim()
+      const card = pane.querySelector?.('[data-composer-session]')
+      const cardSid = card?.getAttribute?.('data-composer-session')
+      if (cardSid && String(cardSid).trim()) return String(cardSid).trim()
+      const owner = pane.closest?.('[data-conversation-session], [data-session-id], [data-op-session-id]')
+      const ownerSid = owner?.getAttribute?.('data-conversation-session')
+        || owner?.getAttribute?.('data-session-id')
+        || owner?.getAttribute?.('data-op-session-id')
+      if (ownerSid && String(ownerSid).trim()) return String(ownerSid).trim()
+    } catch { /* ignore */ }
+    return ''
+  }
+
+  const isPaneVisuallyHidden = (el) => {
+    if (!el || el.isConnected === false || el.hidden) return true
+    if (el.getAttribute?.('aria-hidden') === 'true' || el.hasAttribute?.('inert')) return true
+    if (el.style?.display === 'none' || el.style?.visibility === 'hidden') return true
+    if (el.closest?.('[hidden], [inert], [aria-hidden="true"]')) return true
+    if (typeof win?.getComputedStyle === 'function') {
+      try {
+        const cs = win.getComputedStyle(el)
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true
+      } catch { /* ignore */ }
+    }
+    return false
+  }
+
+  const hasPositiveRect = (el) => {
+    if (!el || typeof el.getBoundingClientRect !== 'function') return false
+    try {
+      const r = el.getBoundingClientRect()
+      return Boolean(r && Number(r.width) > 0 && Number(r.height) > 0)
+    } catch {
+      return false
+    }
   }
 
   const readServiceRunning = () => {
     try {
       const sessSvc = typeof ctx?.get === 'function' ? ctx.get('sessions') : ctx?.sessions
       const snap = sessSvc?.list?.getSnapshot?.()
-      const activeId = sessSvc?.active?.getSnapshot?.() || sessSvc?.currentId || null
+      const activeId = readPaneSessionTag(convRoot) || resolveActiveSessionId()
       if (snap?.byId && activeId && snap.byId[activeId]?.running) return true
     } catch { /* ignore */ }
     return false
@@ -788,22 +868,27 @@ export function createConvAuraController(store, ctx, options = {}) {
    */
   const findConvTarget = () => {
     const panes = doc.querySelectorAll('[data-conversation-content]:not([data-conversation-variant="embedded"])')
+    const candidates = []
     for (let i = 0; i < panes.length; i += 1) {
       const pane = panes[i]
-      if (!pane) continue
-      if (pane.closest?.('[hidden], [inert], [aria-hidden="true"]')) continue
+      if (!pane || isPaneVisuallyHidden(pane)) continue
       const isHero = pane.getAttribute?.('data-content-phase') === 'hero'
         || Boolean(pane.closest?.('[data-phase="hero"]'))
-      if (isHero) {
-        return { root: pane, seat: pane, isComposerSeat: false }
-      }
-      const composerSeat = pane.querySelector?.('[data-composer-seat]') || null
-      if (composerSeat && !composerSeat.closest?.('[hidden], [inert], [aria-hidden="true"]')) {
-        return { root: pane, seat: composerSeat, isComposerSeat: true }
-      }
-      return { root: pane, seat: pane, isComposerSeat: false }
+      const composerSeat = isHero ? null : (pane.querySelector?.('[data-composer-seat]') || null)
+      const usableSeat = Boolean(composerSeat && !isPaneVisuallyHidden(composerSeat))
+      const seat = usableSeat ? composerSeat : pane
+      const visibleRect = hasPositiveRect(seat) || hasPositiveRect(pane)
+      const tag = readPaneSessionTag(pane)
+      candidates.push({ root: pane, seat, isComposerSeat: usableSeat, visibleRect, tag })
     }
-    return null
+    if (!candidates.length) return null
+    const pool = candidates.some((c) => c.visibleRect)
+      ? candidates.filter((c) => c.visibleRect)
+      : candidates
+    const activeSid = resolveActiveSessionId()
+    const chosen = (activeSid && (pool.find((c) => c.tag && c.tag === activeSid) || pool.find((c) => !c.tag)))
+      || pool[0]
+    return chosen ? { root: chosen.root, seat: chosen.seat, isComposerSeat: chosen.isComposerSeat } : null
   }
 
   const stopLoop = () => {
@@ -886,7 +971,7 @@ export function createConvAuraController(store, ctx, options = {}) {
             childList: true,
             subtree: true,
             attributes: true,
-            attributeFilter: ['data-content-phase', 'data-phase'],
+            attributeFilter: ['data-content-phase', 'data-phase', 'hidden', 'aria-hidden', 'inert', 'data-conversation-session'],
           })
         } catch { mountObs = null }
       }
@@ -981,7 +1066,7 @@ export function createConvAuraController(store, ctx, options = {}) {
     const opt = computeConvAuraOptics(ph, phaseAt, now, dark, wasRunning, opticsBuf, darkStyle)
     syncCanvasSize()
     if (drawW > 0 && drawH > 0) {
-      const amb = Math.max(0, Math.min(1, (Number(cfg.ambientIntensity) || 100) / 100))
+      const amb = caResolveAmbientIntensity(cfg) / 100
       const specCode = caResolveSpectrumCode(cfg)
       const wpGlow = caReadWallpaperGlow(doc, cfg)
       if (glRenderer && !glRenderer.isLost()) {
@@ -1015,6 +1100,28 @@ export function createConvAuraController(store, ctx, options = {}) {
     }, gap)
   }
 
+  const replaceCanvasFor2D = () => {
+    if (!hostEl) return null
+    const fresh = doc.createElement('canvas')
+    fresh.className = 'op-conv-aura-canvas'
+    if (canvasEl && canvasEl.parentNode === hostEl) {
+      if (typeof hostEl.replaceChild === 'function') {
+        hostEl.replaceChild(fresh, canvasEl)
+      } else {
+        try { hostEl.removeChild(canvasEl) } catch { /* ignore */ }
+        hostEl.appendChild(fresh)
+      }
+      try { canvasEl.width = 0; canvasEl.height = 0 } catch { /* ignore */ }
+    } else {
+      hostEl.appendChild(fresh)
+    }
+    canvasEl = fresh
+    drawW = 0
+    drawH = 0
+    try { ctx2d = canvasEl.getContext?.('2d') || null } catch { ctx2d = null }
+    return ctx2d
+  }
+
   const sync = () => {
     if (destroyed) return
     if (!isEnabled()) {
@@ -1046,9 +1153,14 @@ export function createConvAuraController(store, ctx, options = {}) {
       canvasEl.className = 'op-conv-aura-canvas'
       hostEl.appendChild(canvasEl)
 
-      glRenderer = createHorizonWebGL2Renderer(canvasEl)
+      const glProbe = { glAcquired: false }
+      glRenderer = createHorizonWebGL2Renderer(canvasEl, glProbe)
       if (!glRenderer) {
-        try { ctx2d = canvasEl.getContext?.('2d') || null } catch { ctx2d = null }
+        if (glProbe.glAcquired) {
+          replaceCanvasFor2D()
+        } else {
+          try { ctx2d = canvasEl.getContext?.('2d') || null } catch { ctx2d = null }
+        }
       } else {
         canvasEl.addEventListener?.('webglcontextlost', (e) => {
           try { e?.preventDefault?.() } catch { /* ignore */ }
@@ -1059,7 +1171,7 @@ export function createConvAuraController(store, ctx, options = {}) {
           try { glRenderer?.dispose?.(false) } catch { /* ignore */ }
           glRenderer = createHorizonWebGL2Renderer(canvasEl)
           if (!glRenderer) {
-            try { ctx2d = canvasEl.getContext?.('2d') || null } catch { ctx2d = null }
+            replaceCanvasFor2D()
           }
           if (!doc.hidden && !winBlurred && isEnabled()) tick()
         })

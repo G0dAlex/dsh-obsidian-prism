@@ -66,6 +66,28 @@ export function prioritizePinnedWallpaperItems(items) {
     .map(({ item }) => item)
 }
 
+function wpInsertLibraryItemWithEviction(remainingItems, newItem, maxItems = WP_MAX_LIBRARY) {
+  const combined = prioritizePinnedWallpaperItems([newItem, ...(Array.isArray(remainingItems) ? remainingItems : [])])
+  if (combined.length <= maxItems) {
+    return { kept: combined, evicted: [] }
+  }
+  const toEvict = combined.length - maxItems
+  const candidates = combined
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => item && item.id !== newItem.id)
+    .sort((a, b) => (
+      Number(Boolean(a.item.pinned)) - Number(Boolean(b.item.pinned))
+      || (Number(a.item.savedAt) || 0) - (Number(b.item.savedAt) || 0)
+      || b.index - a.index
+    ))
+  const evicted = candidates.slice(0, toEvict).map(({ item }) => item)
+  const evictedSet = new Set(evicted)
+  return {
+    kept: combined.filter((it) => !evictedSet.has(it)),
+    evicted,
+  }
+}
+
 export function pinWallpaperItem(items, id, pinned = true) {
   const list = Array.isArray(items) ? items.map((item) => ({ ...item })) : []
   const target = list.find((item) => item && item.id === id)
@@ -118,6 +140,61 @@ export function computeWallpaperCssVars(cfg = {}) {
     '--op-wp-scrim': String(scrim / 100),
     '--op-wp-conv-overlay': String(overlay / 100),
     '--op-wp-conv-overlay-pct': `${overlay}%`,
+  }
+}
+
+/**
+ * Pure gate for upstream Obsidian Prism wallpaper pointer parallax eligibility.
+ */
+export function isWallpaperParallaxEligible({
+  enabled = true,
+  wallpaperEnabled = false,
+  wallpaperParallax = true,
+  motionLevel = 'standard',
+  reducedMotion = false,
+  batterySaver = false,
+  externalWallpaper = false,
+  hidden = false,
+  blurred = false,
+  hasMedia = false,
+} = {}) {
+  if (!enabled || !wallpaperEnabled || wallpaperParallax === false || !hasMedia) return false
+  if (hidden || blurred || reducedMotion || batterySaver || externalWallpaper) return false
+  const level = String(motionLevel || 'standard').trim().toLowerCase()
+  if (level === 'off') return false
+  return true
+}
+
+/**
+ * Pure opposite-direction depth parallax math (1:1 upstream `wallpaper-runtime.js` & `optics-vars-applier.js` parity:
+ * `maxShift` 4.5px in standard, 6px in ultra, gentle 2.5px in subtle; `scale(1.022)` overscan in cover mode).
+ */
+export function computeWallpaperParallaxTransform(
+  clientX,
+  clientY,
+  viewportWidth = 1280,
+  viewportHeight = 720,
+  opts = {},
+) {
+  const vw = Math.max(1, Number(viewportWidth) || 1280)
+  const vh = Math.max(1, Number(viewportHeight) || 720)
+  const rawX = Number(clientX)
+  const rawY = Number(clientY)
+  const nx = Number.isFinite(rawX) ? Math.max(-1, Math.min(1, (rawX / vw) * 2 - 1)) : 0
+  const ny = Number.isFinite(rawY) ? Math.max(-1, Math.min(1, (rawY / vh) * 2 - 1)) : 0
+  const level = String(opts?.motionLevel || 'standard').trim().toLowerCase()
+  const fit = opts?.fit === 'contain' ? 'contain' : 'cover'
+  const maxShift = level === 'ultra' ? 6 : level === 'subtle' ? 2.5 : 4.5
+  const scale = fit === 'contain' ? 1 : (level === 'subtle' ? 1.016 : 1.022)
+  const px = (-nx * maxShift).toFixed(2)
+  const py = (-ny * maxShift).toFixed(2)
+  return {
+    px,
+    py,
+    scale,
+    nx,
+    ny,
+    transform: `translate3d(${px}px, ${py}px, 0) scale(${scale})`,
   }
 }
 
@@ -300,6 +377,7 @@ export function createWallpaperController(store) {
   }
 
   let layer = null
+  let stageEl = null
   let mediaEl = null
   let procCanvas = null
   let procCtx = null
@@ -308,6 +386,10 @@ export function createWallpaperController(store) {
   let procLastTs = 0
   let procPtr = { x: 0, y: 0 }
   let procTargetPtr = { x: 0, y: 0 }
+  let parallaxRafId = 0
+  let pendingParallax = null
+  let pointerBound = false
+  let currentParallaxScale = 1
   let scrimEl = null
   let grainEl = null
   let admirePill = null
@@ -316,6 +398,9 @@ export function createWallpaperController(store) {
   let libraryItems = [] // [{ id, name, kind, thumb, savedAt }]
   let libraryHydrated = false
   let libraryHydratePromise = null
+  let mediaGen = 0
+  let hydrateInFlight = null
+  let lastSavedAt = 0
   let lastActiveId = null
   let destroyed = false
   let blurred = false
@@ -674,7 +759,7 @@ export function createWallpaperController(store) {
       procCanvas.className = 'op-wp-media op-wp-procedural'
       procCanvas.setAttribute('aria-hidden', 'true')
       procCtx = procCanvas.getContext ? procCanvas.getContext('2d') : null
-      layer.insertBefore(procCanvas, scrimEl)
+      ;(stageEl || layer).appendChild(procCanvas)
     }
     paintProceduralFrame(cfg, 0)
     const shouldAnimate = !document.hidden
@@ -709,12 +794,96 @@ export function createWallpaperController(store) {
     }
   }
 
+  const cancelParallaxRaf = () => {
+    if (parallaxRafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(parallaxRafId)
+    }
+    parallaxRafId = 0
+    pendingParallax = null
+  }
+
+  const resetStageTransform = () => {
+    cancelParallaxRaf()
+    currentParallaxScale = 1
+    if (stageEl && stageEl.style) {
+      stageEl.style.transform = ''
+    }
+  }
+
+  const isParallaxEligibleNow = (cfg = store.get()) => {
+    if (destroyed) return false
+    const extWallpaper = document.documentElement?.getAttribute?.('data-dsh-prism-ext-wallpaper') === '1'
+    const hasMedia = Boolean(currentMeta || isBuiltinWorldActive(cfg))
+    return isWallpaperParallaxEligible({
+      enabled: cfg?.enabled,
+      wallpaperEnabled: cfg?.wallpaperEnabled,
+      wallpaperParallax: cfg?.wallpaperParallax,
+      motionLevel: cfg?.motionLevel,
+      reducedMotion: reducedMotion(),
+      batterySaver: batterySaverActive(),
+      externalWallpaper: extWallpaper,
+      hidden: Boolean(document.hidden),
+      blurred,
+      hasMedia,
+    })
+  }
+
+  const flushParallaxFrame = () => {
+    parallaxRafId = 0
+    const next = pendingParallax
+    pendingParallax = null
+    if (destroyed || !next) return
+    const cfg = store.get()
+    if (!isParallaxEligibleNow(cfg)) {
+      resetStageTransform()
+      return
+    }
+    if (stageEl && stageEl.style) {
+      stageEl.style.transform = next.transform
+    }
+  }
+
+  const syncParallaxListener = () => {
+    const cfg = store.get()
+    const wantParallax = isParallaxEligibleNow(cfg)
+    const wantProcPtr = Boolean(
+      procCanvas
+      && isBuiltinWorldActive(cfg)
+      && !document.hidden
+      && !blurred
+      && !reducedMotion()
+      && !batterySaverActive()
+      && cfg.motionLevel !== 'off'
+      && cfg.motionLevel !== 'subtle'
+    )
+    if (!wantParallax) {
+      resetStageTransform()
+    } else {
+      const nextScale = cfg.wallpaperFit === 'contain' ? 1 : (cfg.motionLevel === 'subtle' ? 1.016 : 1.022)
+      const scaleChanged = nextScale !== currentParallaxScale
+      currentParallaxScale = nextScale
+      if (stageEl && stageEl.style && (!stageEl.style.transform || scaleChanged)) {
+        stageEl.style.transform = `translate3d(0px, 0px, 0) scale(${nextScale})`
+      }
+    }
+    const wantBind = wantParallax || wantProcPtr
+    if (wantBind !== pointerBound) {
+      pointerBound = wantBind
+      try {
+        if (wantBind) window.addEventListener('pointermove', onPointerMove, { passive: true })
+        else window.removeEventListener('pointermove', onPointerMove)
+      } catch { /* ignore */ }
+    }
+  }
+
   const syncPlayback = () => {
     const cfg = store.get()
     if (isBuiltinWorldActive(cfg)) {
       syncProceduralWorld(cfg)
+      syncParallaxListener()
       return
     }
+    syncParallaxListener()
     if (!mediaEl || mediaEl.tagName !== 'VIDEO') return
     const shouldPlay = cfg.enabled && cfg.wallpaperEnabled && !document.hidden && !blurred && !reducedMotion() && !batterySaverActive()
     try {
@@ -767,10 +936,14 @@ export function createWallpaperController(store) {
     layer = document.createElement('div')
     layer.id = WP_LAYER_ID
     layer.setAttribute('aria-hidden', 'true')
+    stageEl = document.createElement('div')
+    stageEl.className = 'op-wp-stage'
+    stageEl.setAttribute('aria-hidden', 'true')
     scrimEl = document.createElement('div')
     scrimEl.className = 'op-wp-scrim'
     grainEl = document.createElement('div')
     grainEl.className = 'op-wp-grain'
+    layer.appendChild(stageEl)
     layer.appendChild(scrimEl)
     layer.appendChild(grainEl)
     document.body.insertBefore(layer, document.body.firstChild)
@@ -876,7 +1049,7 @@ export function createWallpaperController(store) {
       img.addEventListener('load', onReady, { once: true })
       mediaEl = img
     }
-    layer.insertBefore(mediaEl, scrimEl)
+    ;(stageEl || layer).appendChild(mediaEl)
     currentMeta = { id, kind, name: name || 'wallpaper' }
     applyVisualVars()
     if (kind !== 'video' && mediaEl && mediaEl.complete && mediaEl.naturalWidth > 0) {
@@ -884,58 +1057,75 @@ export function createWallpaperController(store) {
     }
   }
 
+  const canApplyHydratedMedia = (gen) => {
+    if (destroyed || gen !== mediaGen) return false
+    const cfg = store.get()
+    return Boolean(cfg && cfg.enabled !== false && cfg.wallpaperEnabled && wpResolveBuiltinWorldId(cfg.wallpaperBuiltin) === 'none')
+  }
+
   const hydrateFromStorage = async () => {
-    try {
-      await ensureLibraryIndex()
-      if (destroyed) return
-      if (libraryItems.length > 0) {
-        await cleanupLibraryOrphans()
-        if (destroyed) return
-        const targetId = lastActiveId || (libraryItems[0] && libraryItems[0].id)
-        if (targetId) {
-          const rec = await idbGetKey(`item:${targetId}`)
-          if (destroyed) return
-          if (rec && rec.blob) {
-            revokeUrl()
-            currentObjectUrl = URL.createObjectURL(rec.blob)
-            mountMedia(currentObjectUrl, rec.kind || 'image', rec.name, targetId)
-            return
+    if (hydrateInFlight && !currentMeta) return hydrateInFlight
+    const gen = ++mediaGen
+    const run = (async () => {
+      try {
+        await ensureLibraryIndex()
+        if (!canApplyHydratedMedia(gen)) return
+        if (libraryItems.length > 0) {
+          await cleanupLibraryOrphans()
+          if (!canApplyHydratedMedia(gen)) return
+          const targetId = lastActiveId || (libraryItems[0] && libraryItems[0].id)
+          if (targetId) {
+            const rec = await idbGetKey(`item:${targetId}`)
+            if (!canApplyHydratedMedia(gen)) return
+            if (rec && rec.blob) {
+              revokeUrl()
+              currentObjectUrl = URL.createObjectURL(rec.blob)
+              mountMedia(currentObjectUrl, rec.kind || 'image', rec.name, targetId)
+              return
+            }
           }
         }
+        // Seamless migration from legacy v1 single 'active' key
+        const legacy = await idbGetKey(WP_RECORD_KEY)
+        if (!canApplyHydratedMedia(gen)) return
+        if (legacy && legacy.blob) {
+          const migratedId = `wp-${legacy.savedAt || Date.now()}`
+          libraryItems = [{ id: migratedId, name: legacy.name || 'wallpaper', kind: legacy.kind || 'image', thumb: '', savedAt: legacy.savedAt || Date.now() }]
+          libraryHydrated = true
+          lastActiveId = migratedId
+          try {
+            await idbPutKey(`item:${migratedId}`, legacy)
+            await idbPutKey(WP_LIBRARY_KEY, { activeId: migratedId, items: libraryItems })
+          } catch { /* ignore */ }
+          if (!canApplyHydratedMedia(gen)) return
+          revokeUrl()
+          currentObjectUrl = URL.createObjectURL(legacy.blob)
+          mountMedia(currentObjectUrl, legacy.kind || 'image', legacy.name, migratedId)
+          return
+        }
+      } catch {
+        // IndexedDB absent or empty; try optional host folder route.
       }
-      // Seamless migration from legacy v1 single 'active' key
-      const legacy = await idbGetKey(WP_RECORD_KEY)
-      if (destroyed) return
-      if (legacy && legacy.blob) {
-        const migratedId = `wp-${legacy.savedAt || Date.now()}`
-        libraryItems = [{ id: migratedId, name: legacy.name || 'wallpaper', kind: legacy.kind || 'image', thumb: '', savedAt: legacy.savedAt || Date.now() }]
-        libraryHydrated = true
-        lastActiveId = migratedId
-        try {
-          await idbPutKey(`item:${migratedId}`, legacy)
-          await idbPutKey(WP_LIBRARY_KEY, { activeId: migratedId, items: libraryItems })
-        } catch { /* ignore */ }
-        if (destroyed) return
-        revokeUrl()
-        currentObjectUrl = URL.createObjectURL(legacy.blob)
-        mountMedia(currentObjectUrl, legacy.kind || 'image', legacy.name, migratedId)
-        return
-      }
-    } catch {
-      // IndexedDB absent or empty; try optional host folder route.
-    }
 
-    if (destroyed || typeof fetch !== 'function') return
-    try {
-      const resp = await fetch('/api/dsh-obsidian-prism/wallpapers', { cache: 'no-store' })
-      if (!resp.ok || destroyed) return
-      const data = await resp.json()
-      const first = data && Array.isArray(data.items) ? data.items[0] : null
-      if (first && first.url) {
-        mountMedia(first.url, first.kind || 'image', first.name, 'host-0')
+      if (!canApplyHydratedMedia(gen) || typeof fetch !== 'function') return
+      try {
+        const resp = await fetch('/api/dsh-obsidian-prism/wallpapers', { cache: 'no-store' })
+        if (!resp.ok || !canApplyHydratedMedia(gen)) return
+        const data = await resp.json()
+        if (!canApplyHydratedMedia(gen)) return
+        const first = data && Array.isArray(data.items) ? data.items[0] : null
+        if (first && first.url) {
+          mountMedia(first.url, first.kind || 'image', first.name, 'host-0')
+        }
+      } catch {
+        // No host wallpaper folder configured; stay silent.
       }
-    } catch {
-      // No host wallpaper folder configured; stay silent.
+    })()
+    hydrateInFlight = run
+    try {
+      return await run
+    } finally {
+      if (hydrateInFlight === run) hydrateInFlight = null
     }
   }
 
@@ -944,29 +1134,41 @@ export function createWallpaperController(store) {
     const isVideo = (file.type && file.type.startsWith('video/')) || WP_VIDEO_EXT_RE.test(file.name)
     const isAllowed = (file.type && (file.type.startsWith('image/') || file.type.startsWith('video/'))) || WP_ALLOWED_EXT_RE.test(file.name)
     if (!isAllowed) return false
+    const gen = ++mediaGen
     await ensureLibraryIndex()
-    if (destroyed) return false
+    if (destroyed || gen !== mediaGen) return false
     const kind = isVideo ? 'video' : 'image'
     const id = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
     const normalizedName = normalizeWallpaperName(file.name)
     const previous = libraryItems.find((item) => normalizeWallpaperName(item.name) === normalizedName)
-    const record = { blob: file, kind, name: file.name, savedAt: Date.now() }
+    const maxExistingSavedAt = libraryItems.reduce((acc, it) => Math.max(acc, Number(it?.savedAt) || 0), lastSavedAt)
+    const savedAt = Math.max(Date.now(), maxExistingSavedAt + 1)
+    lastSavedAt = savedAt
+    const record = { blob: file, kind, name: file.name, savedAt }
+    const duplicateIds = duplicateWallpaperIds(libraryItems, file.name).filter((oldId) => oldId !== id)
+    const remaining = libraryItems.filter((x) => normalizeWallpaperName(x.name) !== normalizedName)
+    const newItem = { id, name: file.name, kind, thumb: '', pinned: Boolean(previous?.pinned), savedAt: record.savedAt }
+    const { kept: nextItems, evicted } = wpInsertLibraryItemWithEviction(remaining, newItem, WP_MAX_LIBRARY)
     try {
-      // Replacing a same-named wallpaper should not leave its old blob orphaned
-      // in IndexedDB after the library index drops it.
-      for (const oldId of duplicateWallpaperIds(libraryItems, file.name)) {
-        if (oldId !== id) await idbDeleteKey(`item:${oldId}`)
-      }
       await idbPutKey(`item:${id}`, record)
+      if (destroyed || gen !== mediaGen) return false
       await idbPutKey(WP_RECORD_KEY, record)
-      libraryItems = prioritizePinnedWallpaperItems([{ id, name: file.name, kind, thumb: '', pinned: Boolean(previous?.pinned), savedAt: record.savedAt }, ...libraryItems.filter((x) => normalizeWallpaperName(x.name) !== normalizedName)]).slice(0, WP_MAX_LIBRARY)
+      if (destroyed || gen !== mediaGen) return false
+      libraryItems = nextItems
       libraryHydrated = true
       lastActiveId = id
       await idbPutKey(WP_LIBRARY_KEY, { activeId: id, items: libraryItems })
+      // Replacing a same-named wallpaper or evicting a full library slot must not leave orphaned blobs in IndexedDB.
+      for (const oldId of duplicateIds) {
+        await idbDeleteKey(`item:${oldId}`)
+      }
+      for (const ev of evicted) {
+        if (ev && ev.id && ev.id !== id) await idbDeleteKey(`item:${ev.id}`)
+      }
     } catch {
       // Still allow session-only preview even if IndexedDB is blocked
     }
-    if (destroyed) return false
+    if (destroyed || gen !== mediaGen) return false
     revokeUrl()
     currentObjectUrl = URL.createObjectURL(file)
     mountMedia(currentObjectUrl, kind, file.name, id)
@@ -976,17 +1178,18 @@ export function createWallpaperController(store) {
 
   const selectFromLibrary = async (id) => {
     if (!id) return false
+    const gen = ++mediaGen
     await ensureLibraryIndex()
-    if (destroyed) return false
+    if (destroyed || gen !== mediaGen) return false
     try {
       const rec = await idbGetKey(`item:${id}`)
-      if (!rec || !rec.blob || destroyed) return false
+      if (!rec || !rec.blob || destroyed || gen !== mediaGen) return false
       revokeUrl()
       currentObjectUrl = URL.createObjectURL(rec.blob)
       lastActiveId = id
       mountMedia(currentObjectUrl, rec.kind || 'image', rec.name, id)
       await persistLibraryIndex()
-      if (destroyed) return false
+      if (destroyed || gen !== mediaGen) return false
       store.update({ wallpaperEnabled: true, wallpaperBuiltin: 'none', wallpaperSwatchIndex: 0 })
       return true
     } catch {
@@ -1052,9 +1255,11 @@ export function createWallpaperController(store) {
   }
 
   const clearMedia = async () => {
+    const gen = ++mediaGen
     await ensureLibraryIndex()
+    if (destroyed || gen !== mediaGen) return
     try { await idbDeleteKey(WP_RECORD_KEY) } catch { /* ignore */ }
-    if (destroyed) return
+    if (destroyed || gen !== mediaGen) return
     revokeUrl()
     clearVideoResampleTimer()
     currentDna = null
@@ -1071,7 +1276,7 @@ export function createWallpaperController(store) {
       mediaEl = null
     }
     await persistLibraryIndex()
-    if (destroyed) return
+    if (destroyed || gen !== mediaGen) return
     store.update({ wallpaperEnabled: false, wallpaperBuiltin: 'none' })
     applyVisualVars()
   }
@@ -1081,9 +1286,26 @@ export function createWallpaperController(store) {
   const onFocus = () => { blurred = false; syncPlayback() }
   const onBatterySaver = () => syncPlayback()
   const onPointerMove = (ev) => {
-    if (!procCanvas || !window.innerWidth || !window.innerHeight) return
-    procTargetPtr.x = (ev.clientX / window.innerWidth) * 2 - 1
-    procTargetPtr.y = (ev.clientY / window.innerHeight) * 2 - 1
+    if (destroyed || !ev) return
+    const vw = window.innerWidth || 1280
+    const vh = window.innerHeight || 720
+    if (procCanvas && vw && vh) {
+      procTargetPtr.x = Math.max(-1, Math.min(1, (ev.clientX / vw) * 2 - 1))
+      procTargetPtr.y = Math.max(-1, Math.min(1, (ev.clientY / vh) * 2 - 1))
+    }
+    const cfg = store.get()
+    if (!isParallaxEligibleNow(cfg)) return
+    pendingParallax = computeWallpaperParallaxTransform(ev.clientX, ev.clientY, vw, vh, {
+      motionLevel: cfg.motionLevel,
+      fit: cfg.wallpaperFit,
+    })
+    if (!parallaxRafId) {
+      if (typeof requestAnimationFrame === 'function') {
+        parallaxRafId = requestAnimationFrame(flushParallaxFrame)
+      } else {
+        flushParallaxFrame()
+      }
+    }
   }
   const onResize = () => {
     if (procCanvas && isBuiltinWorldActive(store.get())) {
@@ -1113,7 +1335,6 @@ export function createWallpaperController(store) {
   document.addEventListener('click', onAdmireClick)
   window.addEventListener('blur', onBlur)
   window.addEventListener('focus', onFocus)
-  window.addEventListener('pointermove', onPointerMove, { passive: true })
   window.addEventListener('resize', onResize, { passive: true })
   window.addEventListener('dsh-prism-battery-saver-change', onBatterySaver)
 
@@ -1152,8 +1373,11 @@ export function createWallpaperController(store) {
     },
     dispose() {
       destroyed = true
+      mediaGen += 1
+      hydrateInFlight = null
       clearVideoResampleTimer()
       stopProceduralLoop()
+      resetStageTransform()
       syncMicaThemeObserver(false)
       unsub()
       exitAdmire()
@@ -1163,12 +1387,16 @@ export function createWallpaperController(store) {
       document.removeEventListener('click', onAdmireClick)
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('focus', onFocus)
-      window.removeEventListener('pointermove', onPointerMove)
+      if (pointerBound) {
+        pointerBound = false
+        window.removeEventListener('pointermove', onPointerMove)
+      }
       window.removeEventListener('resize', onResize)
       window.removeEventListener('dsh-prism-battery-saver-change', onBatterySaver)
       revokeUrl()
       if (layer && layer.parentNode) layer.parentNode.removeChild(layer)
       layer = null
+      stageEl = null
       mediaEl = null
       procCanvas = null
       procCtx = null

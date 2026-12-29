@@ -898,7 +898,20 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
   background-color: rgba(var(--op-wp-brand-rgb), 0.68) !important;
 }
 
+html[data-dsh-prism-motion="off"] #dsh-prism-wallpaper-layer .op-wp-stage {
+  transition: none !important;
+  transform: none !important;
+}
+
+html[data-dsh-prism-wp-parallax="0"] #dsh-prism-wallpaper-layer .op-wp-stage {
+  transform: translate3d(0, 0, 0) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"] #dsh-prism-wallpaper-layer .op-wp-stage {
+    transition: none !important;
+    transform: none !important;
+  }
   html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"] #dsh-prism-wallpaper-layer .op-wp-media,
   html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"] #dsh-prism-wallpaper-layer .op-wp-scrim,
   html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"] #dsh-prism-wallpaper-layer .op-wp-grain,

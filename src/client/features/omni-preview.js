@@ -25,6 +25,7 @@ const FILE_SELECTOR = [
 ].join(', ')
 const OMNI_OWN_BUTTON = 'data-dsh-prism-omni-preview-button'
 const OMNI_WB_BTN_ATTR = 'data-dsh-prism-omni-wb-btn'
+const OMNI_WB_BOUND_ATTR = 'data-dsh-prism-omni-wb-bound'
 const OMNI_MODAL_ID = 'dsh-prism-omni-modal'
 const MAX_PATH = 2048
 const MAX_PREVIEW_BYTES = 200 * 1024 * 1024
@@ -369,6 +370,7 @@ export function createOmniPreviewController(ctx, store, options = {}) {
   let observer = null
   let modalEl = null
   const mounted = new Set()
+  const boundWbBtns = new WeakMap()
   const translate = () => createTranslator(store?.get?.().language || 'auto').t
 
   const closeModal = () => {
@@ -503,6 +505,7 @@ export function createOmniPreviewController(ctx, store, options = {}) {
     closeModal()
     try {
       for (const node of doc.querySelectorAll(`[${OMNI_OWN_BUTTON}="1"], [${OMNI_WB_BTN_ATTR}="1"]`)) node.remove()
+      for (const pre of doc.querySelectorAll(`[${OMNI_WB_BOUND_ATTR}]`)) pre.removeAttribute(OMNI_WB_BOUND_ATTR)
     } catch { /* optional DOM */ }
     mounted.clear()
   }
@@ -546,8 +549,12 @@ export function createOmniPreviewController(ctx, store, options = {}) {
     for (let i = 0; i < pres.length; i += 1) {
       const pre = pres[i]
       if (!pre || pre.closest?.(`#${OMNI_MODAL_ID}, #dsh-prism-studio-host, [data-dsh-prism-inline-diff-panel="1"]`)) continue
+      // Skip code blocks inside actively streaming containers so partial chunks aren't prematurely bound
+      if (pre.closest?.('[data-streaming]:not([data-streaming="false"]):not([data-streaming="0"])')) continue
       const host = pre.parentElement
-      if (!host || host.querySelector?.(`[${OMNI_WB_BTN_ATTR}="1"]`)) continue
+      if (!host) continue
+      const existingBtn = boundWbBtns.get(pre)
+      if (pre.getAttribute?.(OMNI_WB_BOUND_ATTR) === '1' && existingBtn && existingBtn.isConnected) continue
       const code = pre.querySelector?.('code') || pre
       const cls = String(code.className || pre.className || '')
       const lm = /language-([a-z0-9_-]+)/i.exec(cls)
@@ -564,11 +571,29 @@ export function createOmniPreviewController(ctx, store, options = {}) {
       btn.addEventListener('click', (ev) => {
         ev.preventDefault()
         ev.stopPropagation()
-        openWorkbench({ kind, title: `${translate()('omniWorkbenchTitle')} · ${kind.toUpperCase()}`, text: rawText })
+        const liveCode = pre.querySelector?.('code') || pre
+        const liveText = String(liveCode.textContent || '')
+        const liveKind = omniClassifyCodeContent(langHint, liveText) || kind
+        openWorkbench({
+          kind: liveKind,
+          title: `${translate()('omniWorkbenchTitle')} · ${liveKind.toUpperCase()}`,
+          text: liveText,
+        })
       })
-      const banner = host.querySelector?.('[data-code-block-banner], .op-code-fold-bar')
+      let banner = null
+      const prevSib = pre.previousElementSibling
+      if (prevSib && (prevSib.matches?.('[data-code-block-banner], .op-code-fold-bar') || prevSib.getAttribute?.('data-code-block-banner') !== null)) {
+        banner = prevSib
+      } else {
+        const hostPres = host.querySelectorAll?.('pre')
+        if (hostPres && hostPres.length === 1) {
+          banner = host.querySelector?.('[data-code-block-banner], .op-code-fold-bar') || null
+        }
+      }
       if (banner && typeof banner.appendChild === 'function') banner.appendChild(btn)
       else if (typeof host.insertBefore === 'function') host.insertBefore(btn, pre)
+      pre.setAttribute?.(OMNI_WB_BOUND_ATTR, '1')
+      boundWbBtns.set(pre, btn)
     }
   }
 
@@ -586,8 +611,30 @@ export function createOmniPreviewController(ctx, store, options = {}) {
     const target = doc.body || doc.documentElement
     if (!target) return
     try {
-      if (!observer) observer = new MutationObserver(schedule)
-      observer.observe(target, { childList: true, subtree: true })
+      if (!observer) {
+        observer = new MutationObserver((records) => {
+          if (destroyed) return
+          const isOwn = (n) => Boolean(
+            n && (
+              n.getAttribute?.(OMNI_OWN_BUTTON) === '1'
+              || n.getAttribute?.(OMNI_WB_BTN_ATTR) === '1'
+              || n.id === OMNI_MODAL_ID
+              || n.closest?.(`#${OMNI_MODAL_ID}`)
+            )
+          )
+          for (let i = 0; i < records.length; i += 1) {
+            const r = records[i]
+            if (isOwn(r?.target)) continue
+            if (r?.type === 'attributes') { schedule(); break }
+            const added = r?.addedNodes ? [...r.addedNodes] : []
+            const removed = r?.removedNodes ? [...r.removedNodes] : []
+            if ((added.length || removed.length) && added.every(isOwn) && removed.every(isOwn)) continue
+            schedule()
+            break
+          }
+        })
+      }
+      observer.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-streaming'] })
       observing = true
     } catch { observer = null; observing = false }
   }

@@ -76,11 +76,104 @@ export function createHomePlaqueController(store, wallpaperSvc) {
   let lastSig = ''
   let mutObs = null
   let rafId = 0
+  let peeking = false
+  let peekKeyActive = null
+  let peekListenersBound = false
 
-  const isHeroVisible = () => Boolean(
-    document.querySelector('[data-phase="hero"] [data-conversation-scroll]')
-    || document.querySelector('[data-conversation-content][data-content-phase="hero"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll]')
-  )
+  const isNodeVisible = (el) => {
+    if (!el || el.nodeType !== 1 || el.isConnected === false) return false
+    if (el.hidden) return false
+    if (typeof el.closest === 'function' && el.closest('[hidden], [inert], [aria-hidden="true"]')) return false
+    const getCS = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+      ? window.getComputedStyle
+      : null
+    for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
+      if (cur.hidden || cur.hasAttribute?.('hidden') || cur.hasAttribute?.('inert') || cur.getAttribute?.('aria-hidden') === 'true') {
+        return false
+      }
+      if (getCS) {
+        try {
+          const cs = getCS(cur)
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse')) {
+            return false
+          }
+        } catch { /* ignore */ }
+      }
+      if (cur === document.body || cur === document.documentElement) break
+    }
+    return true
+  }
+
+  const isHeroVisible = () => {
+    const heroSel = '[data-phase="hero"] [data-conversation-scroll], [data-conversation-content][data-content-phase="hero"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll]'
+    const candidates = typeof document.querySelectorAll === 'function'
+      ? document.querySelectorAll(heroSel)
+      : []
+    for (let i = 0; i < candidates.length; i += 1) {
+      const el = candidates[i]
+      if (el && !el.closest?.('[data-conversation-variant="embedded"]') && isNodeVisible(el)) return true
+    }
+    return false
+  }
+
+  const unbindPeekWindowListeners = () => {
+    if (!peekListenersBound) return
+    peekListenersBound = false
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('pointerup', endPeek, true)
+      window.removeEventListener('pointercancel', endPeek, true)
+      window.removeEventListener('blur', endPeek)
+      window.removeEventListener('keyup', onPeekKeyUp, true)
+    }
+  }
+
+  const endPeek = () => {
+    unbindPeekWindowListeners()
+    const wasPeeking = peeking
+    peeking = false
+    peekKeyActive = null
+    if (wasPeeking && wallpaperSvc && typeof wallpaperSvc.toggleAdmire === 'function' && wallpaperSvc.isAdmiring?.()) {
+      wallpaperSvc.toggleAdmire()
+    }
+  }
+
+  const onPeekKeyUp = (ev) => {
+    if (!peeking) {
+      unbindPeekWindowListeners()
+      return
+    }
+    if (!peekKeyActive || !ev || ev.key === peekKeyActive || ev.key === 'Escape') {
+      endPeek()
+    }
+  }
+
+  const bindPeekWindowListeners = () => {
+    if (peekListenersBound) return
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
+    peekListenersBound = true
+    window.addEventListener('pointerup', endPeek, true)
+    window.addEventListener('pointercancel', endPeek, true)
+    window.addEventListener('blur', endPeek)
+    window.addEventListener('keyup', onPeekKeyUp, true)
+  }
+
+  const startPeek = (ev, keyTrigger = null) => {
+    if (ev && ev.type === 'pointerdown' && ev.button !== undefined && ev.button !== 0) return
+    ev?.stopPropagation?.()
+    if (!wallpaperSvc || typeof wallpaperSvc.toggleAdmire !== 'function') return
+    // Reset stale local flag if admire mode was exited externally (e.g. Escape or admire pill click)
+    if (peeking && !wallpaperSvc.isAdmiring?.()) {
+      unbindPeekWindowListeners()
+      peeking = false
+      peekKeyActive = null
+    }
+    if (!peeking && !wallpaperSvc.isAdmiring?.()) {
+      peeking = true
+      peekKeyActive = keyTrigger
+      bindPeekWindowListeners()
+      wallpaperSvc.toggleAdmire()
+    }
+  }
 
   const computeLeftPx = () => {
     const sb = document.querySelector('[class*="_sidebarCol"]')
@@ -94,6 +187,7 @@ export function createHomePlaqueController(store, wallpaperSvc) {
   }
 
   const unmount = () => {
+    endPeek()
     lastSig = ''
     if (plaqueEl && plaqueEl.parentNode) plaqueEl.parentNode.removeChild(plaqueEl)
     plaqueEl = null
@@ -137,6 +231,7 @@ export function createHomePlaqueController(store, wallpaperSvc) {
     }
     plaqueEl.style.setProperty('--op-wp-plaque-left', `${leftPx}px`)
     if (sig === lastSig) return
+    endPeek()
     lastSig = sig
     plaqueEl.setAttribute('aria-label', title)
     while (plaqueEl.firstChild) plaqueEl.removeChild(plaqueEl.firstChild)
@@ -186,24 +281,12 @@ export function createHomePlaqueController(store, wallpaperSvc) {
     peekBtn.type = 'button'
     peekBtn.className = 'op-wp-plq-btn'
     peekBtn.textContent = t('wpPlaquePeek')
-    let peeking = false
-    const startPeek = (ev) => {
-      ev.stopPropagation()
-      if (!peeking && wallpaperSvc && typeof wallpaperSvc.toggleAdmire === 'function' && !wallpaperSvc.isAdmiring?.()) {
-        peeking = true
-        wallpaperSvc.toggleAdmire()
-      }
-    }
-    const endPeek = () => {
-      if (peeking && wallpaperSvc && typeof wallpaperSvc.toggleAdmire === 'function' && wallpaperSvc.isAdmiring?.()) {
-        peeking = false
-        wallpaperSvc.toggleAdmire()
-      }
-    }
-    peekBtn.addEventListener('pointerdown', startPeek)
-    peekBtn.addEventListener('pointerup', endPeek)
-    peekBtn.addEventListener('pointerleave', endPeek)
-    peekBtn.addEventListener('pointercancel', endPeek)
+    peekBtn.addEventListener('pointerdown', (ev) => startPeek(ev, null))
+    peekBtn.addEventListener('keydown', (ev) => {
+      if (ev.repeat || (ev.key !== ' ' && ev.key !== 'Enter')) return
+      ev.preventDefault()
+      startPeek(ev, ev.key)
+    })
 
     const hideBtn = document.createElement('button')
     hideBtn.type = 'button'
@@ -240,13 +323,15 @@ export function createHomePlaqueController(store, wallpaperSvc) {
     if (!mutObs && typeof MutationObserver === 'function') {
       const target = document.getElementById('root') || document.body
       mutObs = new MutationObserver(() => schedule())
-      try { mutObs.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-phase', 'data-content-phase'] }) } catch { /* ignore */ }
+      try { mutObs.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-phase', 'data-content-phase', 'hidden', 'aria-hidden'] }) } catch { /* ignore */ }
     }
   }
 
   const onOpticsChange = () => schedule()
+  const onResize = () => schedule()
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('dsh-prism-wp-optics-change', onOpticsChange)
+    window.addEventListener('resize', onResize, { passive: true })
   }
 
   const unsub = store.subscribe((next) => {
@@ -261,8 +346,10 @@ export function createHomePlaqueController(store, wallpaperSvc) {
     dispose() {
       if (disposed) return
       disposed = true
+      endPeek()
       if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('dsh-prism-wp-optics-change', onOpticsChange)
+        window.removeEventListener('resize', onResize)
       }
       try { unsub?.() } catch { /* ignore */ }
       if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)

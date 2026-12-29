@@ -264,7 +264,7 @@ export function initMascotTavernStage(root = typeof globalThis !== "undefined" ?
     const unbindCv = (cv) => { cv.removeEventListener?.('pointermove', onMove); cv.removeEventListener?.('pointerleave', onLeave); cv.removeEventListener?.('click', onClick); };
     bindCv(canvas);
 
-    const fallbackTo2d = () => {
+    const fallbackTo2d = (redraw = true) => {
       webglBlocked = true;
       if (webglStage) { try { webglStage.dispose(); } catch {} webglStage = null; }
       clrRect(); unbindCv(canvas);
@@ -273,7 +273,7 @@ export function initMascotTavernStage(root = typeof globalThis !== "undefined" ?
       else { clearNode(frame); frame.appendChild(nextCv); }
       canvas = nextCv; bindCv(canvas);
       modeNote.textContent = tr('masTavern2dNote'); modeNote.hidden = false;
-      if (!disposed) drawFrame(nowMs(), true);
+      if (redraw && !disposed) drawFrame(nowMs(), true);
     };
 
     const scheduleWakeDraw = () => {
@@ -292,13 +292,13 @@ export function initMascotTavernStage(root = typeof globalThis !== "undefined" ?
       const eng = resolveStageEngine(ctx); if (!eng) return null;
       try {
         const inst = eng.createStage({
-          canvas, doc, onContextLost: fallbackTo2d,
+          canvas, doc, onContextLost: () => fallbackTo2d(true),
           onAtlasReady: () => { if (!disposed) scheduleWakeDraw(); },
           onWake: (needsDraw) => { if (!disposed && (needsDraw || pendingWakeDraw)) scheduleWakeDraw(); },
         });
         if (inst) { webglStage = inst; webglStage.setPointer?.(ptrNormX, ptrNormY, ptrInside); modeNote.hidden = true; return webglStage; }
       } catch {}
-      webglBlocked = true; modeNote.textContent = tr('masTavern2dNote'); modeNote.hidden = false;
+      fallbackTo2d(false);
       return null;
     };
 

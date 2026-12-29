@@ -220,6 +220,7 @@ export function createSessionGuardsController(store, ctx) {
   let guardLabel = null
   let guardCompactBtn = null
   let guardComposerRo = null
+  let guardObservedCard = null
   let guardResizeBound = false
   let currentGuardSid = ''
 
@@ -228,16 +229,46 @@ export function createSessionGuardsController(store, ctx) {
       try { guardComposerRo.disconnect() } catch { /* ignore */ }
       guardComposerRo = null
     }
+    guardObservedCard = null
     if (guardResizeBound) {
       try { window.removeEventListener('resize', positionGuardBanner) } catch { /* ignore */ }
       guardResizeBound = false
     }
   }
 
+  const resolveGuardComposerCard = (sid) => {
+    const editor = findPrismComposer(document, sid)
+    if (editor) {
+      const scopedCard = typeof editor.closest === 'function' ? editor.closest('[data-composer-card]') : null
+      return scopedCard || editor
+    }
+    const cards = typeof document.querySelectorAll === 'function'
+      ? document.querySelectorAll('[data-composer-card]')
+      : []
+    let firstNonHidden = null
+    for (let i = 0; i < cards.length; i += 1) {
+      const c = cards[i]
+      if (!c || c.hidden || c.closest?.('[hidden], [inert], [aria-hidden="true"]')) continue
+      if (!firstNonHidden) firstNonHidden = c
+      if (typeof c.getBoundingClientRect === 'function') {
+        const r = c.getBoundingClientRect()
+        if (r && r.width > 0 && r.height > 0) return c
+      }
+    }
+    return firstNonHidden
+  }
+
   const positionGuardBanner = () => {
     if (!guardNode || !guardNode.isConnected) return
-    const card = document.querySelector('[data-composer-card]') || findPrismComposer(document, currentGuardSid)
+    const card = resolveGuardComposerCard(currentGuardSid || readActiveSessionId())
     if (!card || typeof card.getBoundingClientRect !== 'function') return
+    if (guardComposerRo && card !== guardObservedCard) {
+      try {
+        if (guardObservedCard) guardComposerRo.unobserve?.(guardObservedCard)
+        guardComposerRo.observe(card)
+        guardObservedCard = card
+      } catch { /* ignore */ }
+    }
     const pos = computeComposerBannerPosition(card.getBoundingClientRect(), {
       width: window.innerWidth,
       height: window.innerHeight,
@@ -345,12 +376,13 @@ export function createSessionGuardsController(store, ctx) {
         guardResizeBound = true
       }
       if (typeof ResizeObserver === 'function') {
-        const card = document.querySelector('[data-composer-card]') || findPrismComposer(document, sid)
+        const card = resolveGuardComposerCard(sid)
         if (card) {
           try {
             guardComposerRo = new ResizeObserver(() => positionGuardBanner())
             guardComposerRo.observe(card)
-          } catch { guardComposerRo = null }
+            guardObservedCard = card
+          } catch { guardComposerRo = null; guardObservedCard = null }
         }
       }
     }

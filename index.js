@@ -1,5 +1,5 @@
 /**
- * dsh-obsidian-prism v1.2.11 — Built Host Entry (do not edit directly; edit src/host/index.js)
+ * dsh-obsidian-prism v1.2.12 — Built Host Entry (do not edit directly; edit src/host/index.js)
  * License: GPL-3.0-only — see LICENSE, NOTICE, and THIRD_PARTY_NOTICES.md
  */
 /**
@@ -50,8 +50,11 @@ const BOOT_SCRIPT = `(function(){try{
   if(/([?&])prism=off(&|$)/.test(location.search)) return;
   if(document.querySelector('[id*="boot-cover"],[id*="splash"]') || document.documentElement.hasAttribute('data-dsh-glass') || document.documentElement.hasAttribute('data-we-wallpaper') || document.documentElement.hasAttribute('data-we-glass-page')) return;
   if(!/([?&])cyrene=off(&|$)/.test(location.search)){
-    var cyRaw = localStorage.getItem('dsh.cyrene.v1');
-    var cyCfg = cyRaw ? JSON.parse(cyRaw) : null;
+    var cyCfg = null;
+    try{
+      var cyRaw = localStorage.getItem('dsh.cyrene.v1');
+      cyCfg = cyRaw ? JSON.parse(cyRaw) : null;
+    }catch(e){}
     if((cyCfg && cyCfg.enabled !== false) || document.documentElement.getAttribute('data-cyrene') === 'on') return;
   }
   var raw = localStorage.getItem('dsh.obsidianPrism.v1');
@@ -79,7 +82,14 @@ export function safeResolveWallpaperFile(dir, rawName) {
   } catch {
     return null
   }
-  if (!/^[a-zA-Z0-9._-]+$/.test(decoded) || decoded.includes('..')) return null
+  if (
+    !decoded
+    || decoded.includes('..')
+    || decoded.includes('/')
+    || decoded.includes('\\')
+    || /[\x00-\x1f\x7f<>:"|?*]/.test(decoded)
+    || /^\.|[. ]$/.test(decoded)
+  ) return null
   const ext = path.extname(decoded).toLowerCase()
   const mime = ALLOWED_MEDIA_MIME[ext]
   if (!mime) return null
@@ -135,11 +145,16 @@ export function listWallpaperFiles(dir) {
   }
 }
 
-function sendJson(res, status, payload) {
+function sendJson(res, status, payload, headOnly = false) {
   const body = JSON.stringify(payload)
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
+  res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')))
   res.setHeader('Cache-Control', 'no-store')
+  if (headOnly) {
+    res.end()
+    return
+  }
   res.end(body)
 }
 
@@ -164,19 +179,32 @@ function pipeMediaStream(res, filePath, options) {
 
 function createWallpaperHandler(wallpaperDir) {
   return (req, res) => {
-    if (req.method && req.method !== 'GET' && req.method !== 'HEAD') {
+    const isHead = req.method === 'HEAD'
+    if (req.method && req.method !== 'GET' && !isHead) {
       sendJson(res, 405, { ok: false, error: 'Method Not Allowed' })
       return
     }
-    const urlPath = new URL(req.url || '/', 'http://127.0.0.1').pathname
-    const rest = urlPath.slice(WALLPAPER_ROUTE_PREFIX.length).replace(/^\/+/, '')
+    let urlPath = ''
+    try {
+      urlPath = new URL(req.url || '/', 'http://127.0.0.1').pathname
+    } catch {
+      sendJson(res, 400, { ok: false, error: 'Bad Request' }, isHead)
+      return
+    }
+    if (urlPath !== WALLPAPER_ROUTE_PREFIX && !urlPath.startsWith(`${WALLPAPER_ROUTE_PREFIX}/`)) {
+      sendJson(res, 404, { ok: false, error: 'Not Found' }, isHead)
+      return
+    }
+    const rest = urlPath === WALLPAPER_ROUTE_PREFIX
+      ? ''
+      : urlPath.slice(WALLPAPER_ROUTE_PREFIX.length + 1).replace(/^\/+/, '')
     if (!rest) {
-      sendJson(res, 200, { ok: true, items: listWallpaperFiles(wallpaperDir) })
+      sendJson(res, 200, { ok: true, items: listWallpaperFiles(wallpaperDir) }, isHead)
       return
     }
     const resolved = safeResolveWallpaperFile(wallpaperDir, rest)
     if (!resolved) {
-      sendJson(res, 404, { ok: false, error: 'Not Found' })
+      sendJson(res, 404, { ok: false, error: 'Not Found' }, isHead)
       return
     }
     res.setHeader('Content-Type', resolved.mime)
@@ -269,6 +297,6 @@ export function apply(ctx) {
     ctx?.logger?.debug?.('[dsh-obsidian-prism] webServer hook skipped:', error?.message ?? error)
   }
 
-  ctx?.logger?.debug?.('[dsh-obsidian-prism] host plugin active (v1.0.0)')
+  ctx?.logger?.debug?.('[dsh-obsidian-prism] host plugin active')
 }
 

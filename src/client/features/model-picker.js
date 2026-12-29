@@ -787,10 +787,10 @@ export function createSessionModelPickerBridge({
     const disabled = Boolean(
       btn.disabled || (typeof btn.getAttribute === 'function' && btn.getAttribute('aria-disabled') === 'true')
     )
-    const storeLang = String(
-      (typeof store !== 'undefined' && store && typeof store.get === 'function' && store.get()?.language) || ''
-    ).toLowerCase()
-    const isZh = /[\u4e00-\u9fff]/.test(label) || storeLang.startsWith('zh')
+    const { locale } = createTranslator(
+      (typeof store !== 'undefined' && store && typeof store.get === 'function' && store.get()?.language) || 'auto'
+    )
+    const isZh = String(locale || '').toLowerCase().startsWith('zh')
     return {
       button: btn,
       label: label || (isZh ? '智能体团队协作' : 'Agent Team'),
@@ -2381,6 +2381,7 @@ export function createSessionModelPickerBridge({
             ev.preventDefault()
             ev.stopPropagation()
             activeProviderFilter = '__all__'
+            writeModelProviderPreference(win?.localStorage, '__all__')
             view.syncProviderPills()
             view.populateModelList()
           })

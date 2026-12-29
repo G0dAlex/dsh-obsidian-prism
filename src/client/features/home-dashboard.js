@@ -902,6 +902,21 @@ function hdIsVisibleNode(el) {
   if (!el || el.nodeType !== 1 || !el.isConnected) return false
   if (el.hidden) return false
   if (typeof el.closest === 'function' && el.closest('[hidden], [inert], [aria-hidden="true"]')) return false
+  const getCS = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+    ? window.getComputedStyle
+    : null
+  if (getCS) {
+    for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
+      if (cur.hidden || cur.hasAttribute?.('hidden') || cur.hasAttribute?.('inert') || cur.getAttribute?.('aria-hidden') === 'true') {
+        return false
+      }
+      try {
+        const cs = getCS(cur)
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse')) return false
+      } catch { /* ignore */ }
+      if (typeof document !== 'undefined' && (cur === document.body || cur === document.documentElement)) break
+    }
+  }
   if (typeof el.getBoundingClientRect === 'function') {
     const r = el.getBoundingClientRect()
     if (!r || r.width <= 0 || r.height <= 0) return false
@@ -1070,9 +1085,25 @@ export function createHomeDashboardController(store, ctx) {
 
   const findVisibleHero = () => {
     if (typeof document === 'undefined') return null
-    const scrollEl = document.querySelector('[data-phase="hero"] [data-conversation-scroll]')
-      || document.querySelector('[data-conversation-content][data-content-phase="hero"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll]')
-    if (!scrollEl || !hdIsVisibleNode(scrollEl)) return null
+    const heroSel = '[data-phase="hero"] [data-conversation-scroll], [data-conversation-content][data-content-phase="hero"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll]'
+    let candidates = []
+    if (typeof document.querySelectorAll === 'function') {
+      candidates = Array.from(document.querySelectorAll(heroSel))
+    } else if (typeof document.querySelector === 'function') {
+      const hit = document.querySelector('[data-phase="hero"] [data-conversation-scroll]')
+        || document.querySelector('[data-conversation-content][data-content-phase="hero"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll]')
+      if (hit) candidates = [hit]
+    }
+    let scrollEl = null
+    for (let i = 0; i < candidates.length; i += 1) {
+      const cand = candidates[i]
+      if (!cand || cand.closest?.('[data-conversation-variant="embedded"]')) continue
+      if (hdIsVisibleNode(cand)) {
+        scrollEl = cand
+        break
+      }
+    }
+    if (!scrollEl) return null
     const headlineEl = scrollEl.querySelector('[class*="_headline"]')
     const bodyEl = scrollEl.querySelector('[class*="_heroWorkspaceRow"]')
       || scrollEl.querySelector('[data-composer-card]')
@@ -1884,8 +1915,14 @@ export function createHomeDashboardController(store, ctx) {
     const projSig = (data.allProjects || []).slice(0, 12).map((p) => `${p.id}:${p.tokens}:${p.sessions}`).join('|')
     const optsSig = (data.projectOptions || []).map((p) => `${p.id}:${p.label}:${p.tokens}`).join('|')
     const heatSig = (data.heatmap || []).reduce((acc, c) => acc + (c.tokens > 0 ? `${c.dateKey}:${c.level};` : ''), '')
+    const qWinSig = (w) => (w ? `${Math.round((Number(w.fraction) || 0) * 1000)}:${w.used ?? ''}:${w.limit ?? ''}:${w.remaining ?? ''}:${w.resetAt ?? ''}` : '-')
+    const quotaSig = data.quota
+      ? `${qWinSig(data.quota.fiveHour)}/${qWinSig(data.quota.weekly)}`
+      : 'none'
+    const isDark = !hdIsLightTheme()
     return [
       lang,
+      isDark ? '1' : '0',
       activeTab,
       projectId,
       metric,
@@ -1900,6 +1937,7 @@ export function createHomeDashboardController(store, ctx) {
       data.activeDays,
       data.cacheHitRate === null ? 'n' : Math.round(data.cacheHitRate * 1000),
       data.topModel,
+      quotaSig,
       optsSig,
       modelsSig,
       daysSig,
@@ -2183,8 +2221,14 @@ export function createHomeDashboardController(store, ctx) {
           childList: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ['data-phase', 'data-content-phase', 'hidden', 'aria-hidden'],
+          attributeFilter: ['data-phase', 'data-content-phase', 'hidden', 'aria-hidden', 'data-ds-dark-theme'],
         })
+        if (obsTarget !== document.body && document.body) {
+          mutObs.observe(document.body, {
+            attributes: true,
+            attributeFilter: ['data-ds-dark-theme'],
+          })
+        }
       } catch { /* ignore */ }
     }
 

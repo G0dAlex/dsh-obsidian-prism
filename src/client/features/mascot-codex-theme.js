@@ -34,7 +34,7 @@ export function initMascotCodexTheme(root = typeof globalThis !== "undefined" ? 
   // 12-locale compact UI micro-copy: [zh-CN|zh-TW|en|ja|ko|es|fr|de|tr|vi|pt-BR|ru]
   const UI_STRINGS = unpackTable({
     statusAll: '全部|全部|All|すべて|전체|Todos|Tout|Alle|Tümü|Tất cả|Todos|Все',
-    statusTodo: '未点亮|未點亮|Locked|未解放|미해금|Pendientes|À découvrir|Offen|Açılmamış|Chưa mở|Pendentes|Закры��о',
+    statusTodo: '未点亮|未點亮|Locked|未解放|미해금|Pendientes|À découvrir|Offen|Açılmamış|Chưa mở|Pendentes|Закрыто',
     statusDone: '已点亮|已點亮|Unlocked|解放済|해금됨|Logrados|Débloqués|Entdeckt|Açılan|Đã mở|Desbloqueados|Открыто',
     rosterActive: '在场|在場|On Stage|出陣中|무대 위|En escena|En scène|Aktiv|Sahnede|Trên sân|Em cena|На сцене',
     rosterRest: '休整|休整|Resting|待機中|휴식 중|Descanso|Au repos|Ruhend|Dinleniyor|Nghỉ ngơi|Descansando|Отдых',
@@ -48,7 +48,7 @@ export function initMascotCodexTheme(root = typeof globalThis !== "undefined" ? 
   const TRIGGER_TAGS = unpackTable({
     poke: '左键单击|左鍵單擊|Click|左クリック|좌클릭|Clic izq.|Clic G|Linksklick|Sol Tık|Nhấp trái|Clique esq.|ЛКМ',
     pet: '长按 0.4s|長按 0.4s|Hold 0.4s|長押し 0.4s|0.4초 길게|Mantener 0.4s|Appui 0,4s|Halten 0,4s|0,4sn Basılı|Giữ 0,4s|Segurar 0,4s|Удерж. 0,4с',
-    feed_donut: '右键投喂|右鍵投餵|Right-Click|右クリック|우���릭|Clic der.|Clic D|Rechtsklick|Sağ Tık|Nhấp phải|Clique dir.|ПКМ',
+    feed_donut: '右键投喂|右鍵投餵|Right-Click|右クリック|우클릭|Clic der.|Clic D|Rechtsklick|Sağ Tık|Nhấp phải|Clique dir.|ПКМ',
     feed_coffee: 'Alt+左键|Alt+左鍵|Alt+Click|Alt+クリック|Alt+클릭|Alt+Clic|Alt+Clic|Alt+Klick|Alt+Tık|Alt+Nhấp|Alt+Clique|Alt+ЛКМ',
     sleep_wake: '点击唤醒|點擊喚醒|Click Zzz|居眠りクリック|졸음 클릭|Clic Zzz|Clic Zzz|Zzz-Klick|Zzz Tık|Nhấp Zzz|Clique Zzz|Клик Zzz',
     tower_stack: '拖拽叠塔|拖曳疊塔|Drag Stack|ドラッグ重ね|드래그 탑|Apilar|Empiler|Stapeln|Üste Sürükle|Kéo xếp|Empilhar|В башню',
@@ -88,6 +88,7 @@ export function initMascotCodexTheme(root = typeof globalThis !== "undefined" ? 
 
   const PRESET_ROSTERS = Object.freeze({
     off: { clawd: false, cat: false, dragon: false, whale: false },
+    deepy: { clawd: false, cat: false, dragon: false, whale: true },
     crab: { clawd: true, cat: true, dragon: false, whale: false },
     dual: { clawd: true, cat: true, dragon: false, whale: false },
     minis: { clawd: true, cat: true, dragon: false, whale: false },

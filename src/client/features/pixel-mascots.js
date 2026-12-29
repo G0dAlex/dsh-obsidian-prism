@@ -806,9 +806,19 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
   let codexDialog = null
   let tavernPanelMod = null
   let tavernSession = null
+  let codexThemeObs = null
+  const stopCodexThemeObs = () => {
+    if (codexThemeObs) {
+      try { codexThemeObs.disconnect() } catch { /* ignore */ }
+      codexThemeObs = null
+    }
+  }
   const closeCodex = () => {
-    try { codexDialog?.dispose?.() } catch { /* already detached */ }
+    const dlg = codexDialog
     codexDialog = null
+    stopCodexThemeObs()
+    try { dlg?.dispose?.() } catch { /* already detached */ }
+    if (destroyed || !isEnabled()) syncMirroredRootAttrs(false, false)
   }
   const removeTavernStyle = () => {
     try { document.getElementById(TAVERN_STYLE_ID)?.remove?.() } catch { /* ignore */ }
@@ -837,6 +847,7 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
   let blurred = false
   let wasRunning = false
   let runStartedAt = 0
+  let runSessionKey = ''
   let wasVialOpen = false
   let wasVialHigh = false
   let vialHighSessionKey = ''
@@ -868,8 +879,9 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
         window.__agPrism = {
           getState: () => {
             const c = store.get()
-            const spec = toUpstreamMascotSpec(c?.mascot)
-            return { cfg: { mascot: spec, features: { mascot: spec !== 'off' } } }
+            const enabledNow = isEnabled()
+            const spec = enabledNow ? toUpstreamMascotSpec(c?.mascot) : 'off'
+            return { cfg: { mascot: spec, features: { mascot: enabledNow && spec !== 'off' } } }
           },
         }
       }
@@ -1073,14 +1085,9 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     return preferredPrimary[0] || null
   }
 
-  const syncMirroredRootAttrs = (active, modelMenuOpen = false) => {
+  const syncCodexHostAttrs = () => {
     const html = document.documentElement
     if (!html) return
-    if (!active) {
-      for (const a of MIRRORED_HTML_ATTRS) html.removeAttribute(a)
-      syncAgPrismBridge(false)
-      return
-    }
     syncAgPrismBridge(true)
     const cfg = store.get()
     const isDark = Boolean(document.body?.hasAttribute?.('data-ds-dark-theme'))
@@ -1096,6 +1103,46 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     setAttr('data-ag-cs-light-preset', cfg.lightPreset || 'crystal')
     setAttr('data-ag-cs-accent', cfg.accentTone || 'follow')
     setAttr('data-ag-cs-motion', cfg.motionLevel || 'standard')
+  }
+
+  const startCodexThemeObs = () => {
+    stopCodexThemeObs()
+    if (typeof MutationObserver !== 'function' || !document.body) return
+    try {
+      codexThemeObs = new MutationObserver(() => {
+        if (destroyed || !codexDialog) return
+        syncCodexHostAttrs()
+      })
+      codexThemeObs.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['data-ds-dark-theme'],
+      })
+    } catch { codexThemeObs = null }
+  }
+
+  const syncMirroredRootAttrs = (active, modelMenuOpen = false) => {
+    const html = document.documentElement
+    if (!html) return
+    if (!active) {
+      if (!destroyed && codexDialog) {
+        html.removeAttribute('data-ag-cs-win-blur')
+        html.removeAttribute('data-ag-cs-model-menu')
+        html.removeAttribute(HAS_CRAB_ATTR)
+        syncCodexHostAttrs()
+        return
+      }
+      for (const a of MIRRORED_HTML_ATTRS) html.removeAttribute(a)
+      syncAgPrismBridge(false)
+      return
+    }
+    syncCodexHostAttrs()
+    const setAttr = (k, v) => {
+      if (v === null || v === undefined || v === '') {
+        if (html.hasAttribute(k)) html.removeAttribute(k)
+      } else if (html.getAttribute(k) !== String(v)) {
+        html.setAttribute(k, String(v))
+      }
+    }
     setAttr('data-ag-cs-win-blur', blurred || document.hidden ? '1' : null)
     setAttr('data-ag-cs-model-menu', modelMenuOpen ? '1' : null)
     setAttr(HAS_CRAB_ATTR, '1')
@@ -1225,6 +1272,7 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     lastMainSessionId = null
     wasRunning = false
     runStartedAt = 0
+    runSessionKey = ''
     wasVialOpen = false
     wasVialHigh = false
     vialHighSessionKey = ''
@@ -1485,6 +1533,14 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
 
     const sawNewChangedFiles = scanChangedFilesForSession(card, activeCardSid, nextCardLogicalKey, isInitialMount)
 
+    // Isolate streaming lifecycle per logical card context (main vs embedded subagent / other session)
+    // so switching focus from a streaming main chat to an idle subagent composer never falsely fires streamDone.
+    if (runSessionKey !== nextCardLogicalKey) {
+      runSessionKey = nextCardLogicalKey
+      wasRunning = Boolean(nextState.streaming)
+      runStartedAt = nextState.streaming ? nowFn() : 0
+    }
+
     if (!rigApi && canMountRealCanvas()) {
       try {
         rigApi = rigMod.mountDualMascotStage(stageEl, nextState)
@@ -1522,7 +1578,7 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
         }
 
         // 4. High context pressure warning (`>= 85%` or configured guard threshold, 10m cooldown inside rig)
-        const warnRatio = Math.min(0.85, Math.max(0.6, (Number(cfg.contextGuardThreshold) || 85) / 100))
+        const warnRatio = Math.min(0.95, Math.max(0.6, (Number(cfg.contextGuardThreshold) || 85) / 100))
         if (vialHighSessionKey !== nextCardLogicalKey) {
           vialHighSessionKey = nextCardLogicalKey
           wasVialHigh = false
@@ -1752,12 +1808,23 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     if (!btn || btn.disabled || btn.getAttribute?.('aria-disabled') === 'true') return false
     if (btn.closest?.('#dsh-prism-studio-host, [role="dialog"], [data-composer-card]')) return false
     if (btn.getAttribute?.('data-op-ai') === 'copy-check') return true
-    if (btn.closest?.('pre, code, [data-code-block]')) return true
-    const label = `${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''} ${btn.textContent || ''}`
-    if (!/copy|复制/i.test(label)) return false
-    let cur = btn.parentElement
-    for (let depth = 0; cur && cur !== document.body && depth < 4; depth += 1, cur = cur.parentElement) {
-      if (cur.querySelector?.('pre, code')) return true
+    if (btn.hasAttribute?.('data-copy') || btn.hasAttribute?.('data-copy-code')) return true
+    const metaLabel = `${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''} ${btn.getAttribute?.('data-testid') || ''} ${btn.getAttribute?.('data-action') || ''}`
+    const inInlineCode = Boolean(btn.closest?.('code') && !btn.closest?.('pre'))
+    if (inInlineCode) return /copy|复制/i.test(metaLabel)
+    const label = `${metaLabel} ${btn.textContent || ''}`
+    if (/copy|复制/i.test(label)) {
+      if (btn.closest?.('pre, [data-code-block]')) return true
+      let cur = btn.parentElement
+      for (let depth = 0; cur && cur !== document.body && depth < 4; depth += 1, cur = cur.parentElement) {
+        if (cur.querySelector?.('pre, code')) return true
+      }
+      return false
+    }
+    if (!btn.closest?.('code') && btn.closest?.('pre')) {
+      if (btn.closest?.('[class*="toolbar"], [class*="header"], [class*="banner"], [class*="actions"], [role="toolbar"]')) {
+        return true
+      }
     }
     return false
   }
@@ -1822,7 +1889,7 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     if (isRippleActive() && stageEl && Number.isFinite(ev?.clientX)) {
       const inOwnUi = Boolean(
         stageEl.contains?.(t) ||
-        t?.closest?.('#dsh-prism-studio-host, [data-ag-mascot-codex-modal="1"]')
+        t?.closest?.(`#dsh-prism-studio-host, [data-ag-mascot-codex-modal="1"], [${TAVERN_MODAL_ATTR}="1"]`)
       )
       if (!inOwnUi) {
         const sr = readNodeRect(stageEl)
@@ -1911,9 +1978,16 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     }
     if (!isEnabled()) {
       unmountStage()
+      if (codexDialog) {
+        syncCodexHostAttrs()
+        try { codexDialog.panel?.sync?.() } catch { /* ignore */ }
+      }
       return
     }
     syncStage()
+    if (codexDialog) {
+      try { codexDialog.panel?.sync?.() } catch { /* ignore */ }
+    }
     if (rigApi && cfg?.mascotHabitat) {
       try { rigApi.setHabitatPreview(cfg.mascotHabitat) } catch { /* ignore */ }
     }
@@ -2030,17 +2104,31 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
       ensureUpstreamModules()
       if (!codexUiMod || typeof codexUiMod.openCodex !== 'function') return false
       try {
-        const lang = store.get().language === 'en' ? 'en' : 'zh-CN'
         closeCodex()
+        syncCodexHostAttrs()
+        startCodexThemeObs()
         codexDialog = codexUiMod.openCodex({
           doc: document,
           win: window,
           selectedPet: selectedPet || undefined,
-          getLang: () => lang,
-          onClose: () => { codexDialog = null },
+          getLang: () => createTranslator(store.get().language).locale,
+          onClose: () => {
+            codexDialog = null
+            stopCodexThemeObs()
+            if (destroyed || !isEnabled()) syncMirroredRootAttrs(false, false)
+          },
         })
-        return Boolean(codexDialog?.ok)
+        if (!codexDialog?.ok) {
+          codexDialog = null
+          stopCodexThemeObs()
+          if (destroyed || !isEnabled()) syncMirroredRootAttrs(false, false)
+          return false
+        }
+        return true
       } catch {
+        codexDialog = null
+        stopCodexThemeObs()
+        if (destroyed || !isEnabled()) syncMirroredRootAttrs(false, false)
         return false
       }
     },

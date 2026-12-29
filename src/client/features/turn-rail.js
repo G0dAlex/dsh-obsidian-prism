@@ -445,7 +445,7 @@ export function createTurnRailController(store, options = {}) {
     const primaryRail = rails[0] || null
     const primarySlot = primaryRail?.parentElement || null
     const turnCount = primaryRail ? (primaryRail.querySelectorAll?.('button[data-index]')?.length || 0) : 0
-    const isHero = Boolean(doc.querySelector('[data-phase="hero"] [data-conversation-scroll]'))
+    const isHero = Boolean(primaryRail?.closest?.('[data-phase="hero"], [data-content-phase="hero"]'))
 
     if (!primaryRail || !primarySlot || turnCount < TR_MIN_TURNS || isHero) {
       closePopover()
