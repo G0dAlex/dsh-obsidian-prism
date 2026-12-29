@@ -3617,7 +3617,7 @@ export function initDualMascotRig(root = typeof globalThis !== "undefined" ? glo
       if (!isAttrB()) { wb = false; if (dozing) { wakeUp(); return; } }
       syncHeartbeat();
       if (!theaterTimer && currentTickMs > 0 && !dozing && !reducedMotion) scheduleTheater();
-      if (canDrawNow()) renderAllFrames();
+      if (canDrawNow() || (vramReclaimed && !isPpOpen())) renderAllFrames();
     };
     const onWBlur = () => {
       if (disposed) return;
@@ -4037,7 +4037,7 @@ export function initDualMascotRig(root = typeof globalThis !== "undefined" ? glo
         for (const a of activeMainActors()) if (!a.dragging && !a.seq) startClip(a, 'squash', 240);
       },
     };
-    const syncVis = () => { syncHeartbeat(); if (!isVramSleepState() && !isWindowBlurred()) renderAllFrames(); };
+    const syncVis = () => { syncHeartbeat(); if (!isVramSleepState() && (!isWindowBlurred() || vramReclaimed)) renderAllFrames(); };
     const handleNotify = (event, payload) => {
       if (disposed) return;
       const fn = hasOwn(NOTIFY, event) ? NOTIFY[event] : null;
@@ -4052,7 +4052,10 @@ export function initDualMascotRig(root = typeof globalThis !== "undefined" ? glo
       if (event === 'activity') { if (wasDozing) renderAllFrames(); return; }
       fn(pl); renderAllFrames();
     };
-    const onApproach = () => { if (yieldMode !== 'peek' && !sbYield && (dozing || nowMs() - lastActivityAt >= 1000)) markActivity(); };
+    const onApproach = () => {
+      if (wb && !isAttrB() && doc?.hasFocus?.()) { wb = false; syncPwr(); }
+      if (yieldMode !== 'peek' && !sbYield && (dozing || nowMs() - lastActivityAt >= 1000)) markActivity();
+    };
     regEvs(hostEl, [['pointerenter', onApproach, { passive: true }], ['pointermove', onApproach, { passive: true }]]);
     const onSbPointer = (evt) => { if (!disposed) setSbYield(isPtOverScrollBottom(evt?.clientX, evt?.clientY)); };
     const clearSbYield = () => { if (!disposed) setSbYield(false); };

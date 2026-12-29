@@ -453,6 +453,43 @@ try {
   shadow.querySelector('[data-mascot-preset="quad-minis"]').click()
   assert.ok(stage(), 'Selecting quad-minis preset re-mounts composer stage')
 
+  // Verify transient InputBar toast/notice and Hero workspace row NEVER hijack stageEl off [data-composer-card]
+  const toastEl = d.createElement('div')
+  toastEl.className = 'GRgSLq_notice'
+  toastEl.setAttribute('role', 'status')
+  Object.defineProperty(toastEl, 'offsetHeight', { configurable: true, get: () => 36 })
+  seatActive.insertBefore(toastEl, cardActive)
+  const heroRowEl = d.createElement('div')
+  heroRowEl.className = 'an3WzG_heroWorkspaceRow'
+  Object.defineProperty(heroRowEl, 'offsetHeight', { configurable: true, get: () => 32 })
+  seatActive.insertBefore(heroRowEl, toastEl)
+  await flushMicro()
+  assert.equal(stage().parentElement, cardActive, 'Toast notice and Hero workspace row must NEVER hijack mascot stage')
+  toastEl.remove()
+  heroRowEl.remove()
+  await flushMicro()
+
+  // Verify Windows screenshot flow: window.blur -> document.hidden=true (VRAM zeroed 0x0) -> document.hidden=false
+  // while STILL blurred (no window.focus yet!) -> canvases MUST immediately restore non-zero size so mascots never vanish!
+  let simHidden = false
+  Object.defineProperty(d, 'hidden', { configurable: true, get: () => simHidden })
+  w.dispatchEvent(new w.Event('blur'))
+  assert.equal(d.documentElement.getAttribute('data-ag-cs-win-blur'), '1')
+  simHidden = true
+  d.dispatchEvent(new w.Event('visibilitychange'))
+  const stageCvsAfterHide = [...stage().querySelectorAll('.ag-v2-mascot-canvas')]
+  assert.ok(stageCvsAfterHide.every((c) => c.width === 0 && c.height === 0), 'Hidden window must reclaim mascot canvas VRAM to 0x0')
+  simHidden = false
+  d.dispatchEvent(new w.Event('visibilitychange'))
+  const stageCvsAfterScreenshot = [...stage().querySelectorAll('.ag-v2-mascot-canvas')]
+  assert.ok(
+    stageCvsAfterScreenshot.every((c) => c.width > 0 && c.height > 0),
+    'Returning from fullscreen screenshot overlay must immediately restore canvas dimensions even before window.focus fires',
+  )
+  // Clicking back inside DSH without a synthetic window.focus self-heals stale blurred state
+  d.body.dispatchEvent(mkPtr('pointerdown', { bubbles: true, button: 0, buttons: 1, pointerId: 12, clientX: 200, clientY: 200 }))
+  assert.equal(d.documentElement.hasAttribute('data-ag-cs-win-blur'), false, 'Live click inside DSH must clear stale win-blur attribute')
+
   // Verify coexistence with installed `dsh-pet` (`petApi7340`): active in default `smart` mode, yields only in `host-first`
   api.updateConfig({ conflictMode: 'host-first' })
   assert.equal(stage(), null, 'host-first conflictMode must yield composer-roof mascots when dsh-pet is installed')

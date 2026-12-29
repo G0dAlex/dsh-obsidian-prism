@@ -538,14 +538,23 @@ export function findQueuedRoofAnchor(card) {
     return /(?:^|\s)(?:ag-cs-|ag-v2-|op-conv-aura|op-pe-)/.test(cls)
   }
 
+  const isIgnoredRoofSibling = (el) => {
+    if (!el || el.nodeType !== 1) return true
+    if (el.matches?.('[role="status"], [role="alert"], [data-composer-overlay], [data-composer-dock], [class*="_heroWorkspaceRow"], [class*="_toast"], [class*="_notice"]')) return true
+    if (el.querySelector?.('[class*="_headline"], [class*="_titleGroup"], [class*="_fishHitbox"]')) return true
+    return false
+  }
+
+  const QUEUED_ROOF_SEL = '[data-testid="queued-messages-card"], [data-queued-messages], [data-composer-queue], [data-pending-steering]'
+  const DSH_QUEUE_DOCK_SEL = '[data-slot="conversation.input.dock"], [class*="_dock"]:not([data-composer-dock])'
+
   const measureCandidate = (el) => {
-    if (!el || el === card || isOwnPluginEl(el) || !isNodeVisible(el)) return null
-    const explicit = Boolean(
-      el.matches?.('[data-testid="queued-messages-card"], [data-queued-messages], [data-composer-queue], [data-pending-steering]') ||
-      el.querySelector?.('[data-testid="queued-messages-card"], [data-queued-messages], [data-composer-queue], [data-pending-steering]')
-    )
-    const target = (explicit && el.querySelector?.('[data-testid="queued-messages-card"], [data-queued-messages], [data-composer-queue]')) || el
-    if (!isNodeVisible(target) || isOwnPluginEl(target)) return null
+    if (!el || el === card || isOwnPluginEl(el) || isIgnoredRoofSibling(el) || !isNodeVisible(el)) return null
+    const explicit = Boolean(el.matches?.(QUEUED_ROOF_SEL) || el.querySelector?.(QUEUED_ROOF_SEL))
+    const queueDock = !explicit && Boolean(el.matches?.(DSH_QUEUE_DOCK_SEL) || el.querySelector?.('[class*="_panel"] [class*="_pendingRow"], [class*="_dock"] [class*="_row"]'))
+    if (!explicit && !queueDock) return null
+    const target = (explicit && el.querySelector?.(QUEUED_ROOF_SEL)) || el
+    if (!isNodeVisible(target) || isOwnPluginEl(target) || isIgnoredRoofSibling(target)) return null
     const h = Math.round(Number(target.offsetHeight) || Number(readNodeRect(target)?.height) || 0)
     if (h > 1) return { anchor: target, height: h, attachHeight }
     if (explicit) return { anchor: target, height: 48, attachHeight }
@@ -1311,10 +1320,10 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
         ((prevAnchorKind === 'composer' && nextAnchorKind === 'queued' && sameComposerSeat(prevParent, targetHost)) ||
          (prevAnchorKind === 'queued' && nextAnchorKind === 'composer' && (sameComposerSeat(prevParent, targetHost) || prevParent.isConnected === false || prevParent.hidden)))
       )
-      if (isVertRoof && typeof hopMod?.runVerticalRoofTransition === 'function') {
+      if (isVertRoof && !document.hidden && !blurred && typeof hopMod?.runVerticalRoofTransition === 'function') {
         reattached = commitAnchor()
         runVert(prevParent, targetHost, nextAnchorKind === 'queued' ? 'hop-up' : 'gravity-land', roofH > 0 ? roofH : (lastQueuedRoofH || 48))
-      } else if (card && prevAnchorKind !== 'fallback' && prevParent.isConnected !== false && typeof hopMod?.runMascotHopTransition === 'function') {
+      } else if (card && !document.hidden && !blurred && prevAnchorKind !== 'fallback' && prevParent.isConnected !== false && typeof hopMod?.runMascotHopTransition === 'function') {
         const hopRes = hopMod.runMascotHopTransition({
           ...hopBase,
           fromAnchor: prevParent,
@@ -1551,8 +1560,23 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     }
   }
 
+  const healStaleBlur = (forceClear = false) => {
+    if (destroyed || document.hidden || !blurred) return false
+    let focused = forceClear
+    if (!focused) {
+      try { focused = typeof document.hasFocus === 'function' && Boolean(document.hasFocus()) } catch { focused = false }
+    }
+    if (!focused) return false
+    blurred = false
+    syncStage()
+    try { rigApi?.syncPowerState?.() } catch { /* ignore */ }
+    return true
+  }
+
   const onInput = (ev) => {
-    if (destroyed || !isEnabled() || !rigApi) return
+    if (destroyed || !isEnabled()) return
+    healStaleBlur(true)
+    if (!rigApi) return
     const t = ev?.target
     const card = t?.closest?.('[data-composer-card]')
     if (!card || card.closest?.('[data-conversation-variant="embedded"]')) return
@@ -1570,7 +1594,9 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
   }
 
   const onKeyDown = (ev) => {
-    if (destroyed || !isEnabled() || !rigApi || !ev) return
+    if (destroyed || !isEnabled() || !ev) return
+    healStaleBlur(true)
+    if (!rigApi) return
     if (ev.key !== 'Enter' || ev.shiftKey || ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing || ev.keyCode === 229) return
     const t = ev.target
     const card = t?.closest?.('[data-composer-card]')
@@ -1628,6 +1654,7 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
 
   const onDocClick = (ev) => {
     if (destroyed || !isEnabled()) return
+    healStaleBlur(true)
     const t = ev?.target
     if (!t || typeof t.closest !== 'function') return
     const btn = t.closest('button, [role="button"]')
@@ -1662,7 +1689,8 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
   }
 
   const onDocPointerDown = (ev) => {
-    if (destroyed || !isEnabled() || document.hidden || blurred) return
+    if (destroyed || !isEnabled() || document.hidden) return
+    healStaleBlur(true)
     const t = ev?.target
     if (t && typeof t.closest === 'function') {
       trackActiveComposerFromTarget(t)
@@ -1688,8 +1716,14 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     }
   }
 
+  const onDocPointerMove = () => {
+    if (!blurred || destroyed || document.hidden || !isEnabled()) return
+    healStaleBlur(false)
+  }
+
   const onFocusIn = (ev) => {
     if (!destroyed && isEnabled() && ev?.target?.closest) {
+      healStaleBlur(true)
       trackActiveComposerFromTarget(ev.target)
     }
   }
@@ -1706,6 +1740,11 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
       syncMirroredRootAttrs(isEnabled(), false)
       try { rigApi?.syncPowerState?.() } catch { /* ignore */ }
     } else {
+      if (blurred) {
+        try {
+          if (typeof document.hasFocus === 'function' && document.hasFocus()) blurred = false
+        } catch { /* ignore */ }
+      }
       syncStage()
       try { rigApi?.syncPowerState?.() } catch { /* ignore */ }
     }
@@ -1735,6 +1774,7 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
   document.addEventListener('click', onDocClick, true)
   document.addEventListener('copy', onDocCopy, true)
   document.addEventListener('pointerdown', onDocPointerDown, { capture: true, passive: true })
+  document.addEventListener('pointermove', onDocPointerMove, { capture: true, passive: true })
   document.addEventListener('focusin', onFocusIn, true)
   document.addEventListener('visibilitychange', onVis)
   window.addEventListener('blur', onBlur)
@@ -2075,6 +2115,7 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
       document.removeEventListener('click', onDocClick, true)
       document.removeEventListener('copy', onDocCopy, true)
       document.removeEventListener('pointerdown', onDocPointerDown, true)
+      document.removeEventListener('pointermove', onDocPointerMove, true)
       document.removeEventListener('focusin', onFocusIn, true)
       document.removeEventListener('visibilitychange', onVis)
       window.removeEventListener('blur', onBlur)
