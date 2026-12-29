@@ -1,8 +1,21 @@
 /* ============================================================================
- * Prism Optical for DSH — Native `settings.general.item` Row Styles
- * Always uses `--dsw-*` fallbacks so rows look native even when theme is OFF.
+ * Prism Optical for DSH — Unified Settings Design Language
+ *
+ * 1. Native `settings.general.item` Prism rows (`.op-settings-row`, `.op-segmented`,
+ *    `.op-action-btn`) with safe `--dsw-*` fallbacks when Prism is OFF.
+ * 2. DSH native Settings modal (`[data-shortcut-modal="settings"]`) harmonized 1:1
+ *    with Prism Studio (`#dsh-prism-studio-host`): smoked frosted glass shell,
+ *    recessed left navigation rail with glowing active prism blade, frosted group
+ *    cards with specular top hairlines, and wallpaper optical tint resonance.
+ *
+ * Strictly zero relational pseudo-classes, zero undefined `--op-*` tokens,
+ * explicit `corner-shape: round !important;` on circles/pills, and automatic
+ * yield to external themes (`ext-theme-yield="1"`) and glass engines (`ext-glass="1"`).
  * ========================================================================== */
 
+/* --------------------------------------------------------------------------
+ * 1. Native `settings.general.item` Row Controls
+ * -------------------------------------------------------------------------- */
 .op-settings-row {
   display: flex;
   align-items: center;
@@ -34,24 +47,24 @@
 .op-segmented {
   display: inline-flex;
   flex: none;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--dsw-radius-sm, 8px);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
   background: var(--dsw-alias-interactive-bg-hover);
   border: 1px solid var(--dsw-alias-border-l1);
 }
 
 .op-seg-btn {
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 18px;
   padding: 4px 11px;
-  border: 0;
-  border-radius: calc(var(--dsw-radius-sm, 8px) - 2px);
+  border: 1px solid transparent;
+  border-radius: 7px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .op-seg-btn:hover {
@@ -61,23 +74,322 @@
 .op-seg-btn[aria-pressed="true"] {
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
+  font-weight: 500;
   box-shadow: var(--dsw-shadow-lv1);
 }
 
 .op-action-btn {
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
+  font-weight: 500;
   line-height: 18px;
   padding: 6px 13px;
-  border-radius: var(--dsw-radius-sm, 8px);
+  border-radius: 9px;
   border: 1px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
 .op-action-btn:hover {
   border-color: var(--dsw-alias-brand-primary);
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) .op-segmented {
+  background: rgba(0, 0, 0, 0.24);
+  border-color: var(--op-line-1, rgba(220, 230, 255, 0.09));
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) .op-segmented {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: var(--op-line-1, rgba(15, 23, 42, 0.08));
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) .op-seg-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--op-surface-2, #222530) 88%, transparent);
+  border-color: color-mix(in srgb, var(--op-accent, #669DF6) 38%, transparent);
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.14)), 0 1px 3px rgba(0, 0, 0, 0.24);
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) .op-seg-btn[aria-pressed="true"] {
+  background: #FFFFFF;
+  border-color: color-mix(in srgb, var(--op-accent, #2563EB) 34%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 1px 3px rgba(15, 23, 42, 0.10);
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) .op-action-btn {
+  background: var(--op-hover, rgba(255, 255, 255, 0.055));
+  border-color: var(--op-line-2, rgba(220, 230, 255, 0.14));
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.12));
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) .op-action-btn:hover {
+  border-color: color-mix(in srgb, var(--op-accent, #669DF6) 44%, transparent);
+  background: var(--op-accent-soft, rgba(102, 157, 246, 0.16));
+}
+
+/* --------------------------------------------------------------------------
+ * 2. DSH Native Settings Modal (`[data-shortcut-modal="settings"]`)
+ *    Unified Smoked Frosted Glass Shell, Left Nav Blade & Frosted Cards
+ * -------------------------------------------------------------------------- */
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] {
+  position: relative;
+  border-radius: 16px !important;
+  border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.14)) !important;
+  background-color: color-mix(in srgb, var(--op-popover, #14161D) 90%, #0B0D12) !important;
+  background-image:
+    radial-gradient(110% 76px at 50% 0, color-mix(in srgb, var(--op-accent, #669DF6) 13%, transparent), transparent 72%),
+    linear-gradient(180deg, color-mix(in srgb, var(--op-accent, #669DF6) 5%, transparent), transparent 34%) !important;
+  box-shadow:
+    inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.14)),
+    0 28px 72px -12px rgba(0, 0, 0, 0.72),
+    0 4px 16px -4px rgba(0, 0, 0, 0.42) !important;
+  --dsw-alias-settings-card-fill: color-mix(in srgb, var(--op-surface-1, #191B23) 68%, transparent);
+  --dsw-alias-settings-card-stroke: var(--op-line-1, rgba(220, 230, 255, 0.09));
+  --dsw-alias-card-fill: color-mix(in srgb, var(--op-surface-1, #191B23) 68%, transparent);
+  --dsw-alias-bg-layer-3: rgba(0, 0, 0, 0.24);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]):not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] {
+  backdrop-filter: blur(26px) saturate(138%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(138%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-glass="0"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] {
+  background-color: var(--op-popover, #14161D) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-shortcut-modal="settings"] {
+  background-color: color-mix(in srgb, var(--op-popover, #FFFFFF) 93%, #F6F8FC) !important;
+  border-color: var(--op-line-2, rgba(15, 23, 42, 0.12)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 24px 64px -14px rgba(15, 23, 42, 0.22),
+    0 4px 14px -4px rgba(15, 23, 42, 0.08) !important;
+  --dsw-alias-settings-card-fill: color-mix(in srgb, var(--op-surface-1, #FFFFFF) 82%, transparent);
+  --dsw-alias-settings-card-stroke: var(--op-line-1, rgba(15, 23, 42, 0.08));
+  --dsw-alias-card-fill: color-mix(in srgb, var(--op-surface-1, #FFFFFF) 82%, transparent);
+  --dsw-alias-bg-layer-3: rgba(255, 255, 255, 0.84);
+}
+
+/* Specular top canopy hairline matching Prism Studio `.dock::before` */
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14%;
+  right: 14%;
+  height: 1px;
+  pointer-events: none;
+  z-index: 4;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--op-accent, #669DF6) 42%, transparent),
+    var(--op-specular, rgba(255, 255, 255, 0.22)),
+    color-mix(in srgb, var(--op-accent, #669DF6) 42%, transparent),
+    transparent
+  );
+}
+
+/* Left Rail (`_navTitle` + `nav._nav`) seamless recessed column */
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] > [class*="_navTitle"],
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] > nav[class*="_nav"] {
+  background-color: color-mix(in srgb, var(--op-surface-0, #0C0D12) 72%, transparent);
+  border-right: 1px solid var(--op-line-1, rgba(220, 230, 255, 0.08));
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-shortcut-modal="settings"] > [class*="_navTitle"],
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-shortcut-modal="settings"] > nav[class*="_nav"] {
+  background-color: color-mix(in srgb, var(--op-surface-0, #F3F6FB) 76%, transparent);
+  border-right-color: var(--op-line-1, rgba(15, 23, 42, 0.08));
+}
+
+/* Navigation items & active Prism blade */
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] [class*="_navCell"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] [class*="_navCell"] {
+  position: relative;
+  border-radius: 10px !important;
+  border: 1px solid transparent !important;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, color 140ms ease;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] [class*="_navCell"][aria-current="true"] {
+  background: var(--op-accent-soft, rgba(102, 157, 246, 0.16)) !important;
+  border-color: color-mix(in srgb, var(--op-accent, #669DF6) 36%, transparent) !important;
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.14)) !important;
+  font-weight: 500;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] [class*="_navCell"][aria-current="true"]::before,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] [class*="_navCell"][aria-current="true"]::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 22%;
+  bottom: 22%;
+  width: 2.5px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  background: var(--op-accent, #669DF6);
+  box-shadow: 0 0 8px var(--op-accent, #669DF6);
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] [class*="_navCell"][aria-current="true"] [class*="_navIcon"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] [class*="_navCell"][aria-current="true"] [class*="_navIcon"] {
+  color: var(--op-accent, #669DF6);
+}
+
+/* Right header & close button */
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] > [class*="_header"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] > [class*="_header"] {
+  border-bottom: 1px solid var(--op-line-1, rgba(220, 230, 255, 0.08));
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] [class*="_close"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] [class*="_close"] {
+  border-radius: 9px !important;
+  border: 1px solid transparent;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] [class*="_close"]:hover,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] [class*="_close"]:hover {
+  background: var(--op-accent-soft, rgba(102, 157, 246, 0.14)) !important;
+  border-color: color-mix(in srgb, var(--op-accent, #669DF6) 34%, transparent);
+}
+
+/* Frosted Settings Cards, Inputs & Primary Save Buttons */
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] [class*="_options"] [class*="_card"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] [class*="_options"] [class*="_card"] {
+  border-radius: 13px !important;
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.12));
+  transition: border-color 160ms ease, background-color 200ms ease;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] input[class*="_input"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] input[class*="_input"] {
+  border-radius: 10px !important;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] input[class*="_input"]:focus-visible,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] input[class*="_input"]:focus-visible {
+  border-color: var(--op-accent, #669DF6) !important;
+  box-shadow: 0 0 0 2px var(--op-accent-soft, rgba(102, 157, 246, 0.20));
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] button[class*="_save"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] button[class*="_save"] {
+  border-radius: 9px !important;
+  transition: opacity 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+}
+
+/* --------------------------------------------------------------------------
+ * 3. Wallpaper Optical Resonance on DSH Native Settings Modal (All Palettes!)
+ *    Works identically under `obsidian`, `warm`, `borealis`, AND `host`!
+ * -------------------------------------------------------------------------- */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] {
+  position: relative;
+  border-radius: 16px !important;
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.78) !important;
+  background-image:
+    radial-gradient(110% 76px at 50% 0, rgba(var(--op-wp-prism-0-rgb, 168, 200, 255), 0.16), transparent 72%),
+    linear-gradient(180deg, rgba(var(--op-wp-prism-1-rgb, 196, 174, 255), 0.07), transparent 36%) !important;
+  border: 1px solid rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.24) !important;
+  box-shadow:
+    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.18)),
+    0 28px 72px -12px rgba(0, 0, 0, 0.68),
+    0 4px 16px -4px rgba(0, 0, 0, 0.36) !important;
+  --dsw-alias-settings-card-fill: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.42);
+  --dsw-alias-settings-card-stroke: rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.15);
+  --dsw-alias-card-fill: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.42);
+  --dsw-alias-bg-layer-1: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.46);
+  --dsw-alias-bg-layer-3: rgba(var(--op-wp-glass-rgb, 16, 14, 26), 0.48);
+  --dsw-alias-border-l2: rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.12);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-shortcut-modal="settings"] {
+  backdrop-filter: blur(28px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(140%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="0"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.96) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] > [class*="_navTitle"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] > nav[class*="_nav"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 20, 16, 32), 0.42) !important;
+  border-right: 1px solid rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.12) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] [class*="_navCell"][aria-current="true"] {
+  background: rgba(var(--op-wp-brand-rgb, 102, 157, 246), 0.18) !important;
+  border-color: rgba(var(--op-wp-prism-0-rgb, 168, 200, 255), 0.34) !important;
+  box-shadow: inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] [class*="_navCell"][aria-current="true"]::before {
+  background: rgb(var(--op-wp-brand-rgb, 102, 157, 246));
+  box-shadow: 0 0 8px rgb(var(--op-wp-brand-rgb, 102, 157, 246));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] [class*="_navCell"][aria-current="true"] [class*="_navIcon"] {
+  color: rgb(var(--op-wp-brand-rgb, 102, 157, 246));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-shortcut-modal="settings"] [class*="_options"] [class*="_card"] {
+  box-shadow: inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.14));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-shortcut-modal="settings"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.86) !important;
+  border-color: rgba(15, 23, 42, 0.13) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 24px 64px -14px rgba(15, 23, 42, 0.22),
+    0 4px 14px -4px rgba(15, 23, 42, 0.08) !important;
+  --dsw-alias-settings-card-fill: rgba(255, 255, 255, 0.70);
+  --dsw-alias-settings-card-stroke: rgba(15, 23, 42, 0.09);
+  --dsw-alias-card-fill: rgba(255, 255, 255, 0.70);
+  --dsw-alias-bg-layer-1: rgba(255, 255, 255, 0.78);
+  --dsw-alias-bg-layer-3: rgba(255, 255, 255, 0.82);
+  --dsw-alias-border-l2: rgba(15, 23, 42, 0.08);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-shortcut-modal="settings"] > [class*="_navTitle"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-shortcut-modal="settings"] > nav[class*="_nav"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 244, 247, 252), 0.58) !important;
+  border-right-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-shortcut-modal="settings"] [class*="_navCell"][aria-current="true"] {
+  background: rgba(var(--op-wp-brand-rgb, 37, 99, 235), 0.12) !important;
+  border-color: rgba(var(--op-wp-brand-rgb, 37, 99, 235), 0.30) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+/* Narrow horizontal settings strip layout */
+@media (max-width: 767px) {
+  html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] > [class*="_navTitle"],
+  html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] > nav[class*="_nav"] {
+    border-right: none !important;
+  }
+
+  html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-shortcut-modal="settings"] [class*="_navCell"][aria-current="true"]::before {
+    left: 22%;
+    right: 22%;
+    top: auto;
+    bottom: 1px;
+    width: auto;
+    height: 2px;
+  }
 }

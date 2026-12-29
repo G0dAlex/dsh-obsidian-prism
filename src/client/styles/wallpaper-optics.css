@@ -534,7 +534,7 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
     inset 0 0 0 1px rgba(var(--op-wp-prism-0-rgb), 0.28) !important;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [role="dialog"]:not(#dsh-prism-studio-host):not(.op-omni-modal):not(.op-side-stage) {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [role="dialog"]:not(#dsh-prism-studio-host):not(.op-omni-modal):not(.op-side-stage):not([data-shortcut-modal="settings"]) {
   background-color: rgba(var(--op-wp-glass-rgb), 0.82) !important;
   background-image:
     radial-gradient(115% 68px at 50% 0, rgba(var(--op-wp-prism-0-rgb), 0.12), transparent 74%),
@@ -698,25 +698,25 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: 144px;
+  height: 136px;
   z-index: -1;
   pointer-events: none;
   background-image: linear-gradient(
     180deg,
-    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.72) 0px,
-    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.66) 38px,
-    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.48) 76px,
-    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.24) 110px,
-    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.07) 130px,
-    transparent 144px
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.70) 0px,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.62) 38px,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.44) 76px,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.18) 106px,
+    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.04) 124px,
+    transparent 136px
   ) !important;
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [class*="_frame"][style*="grid-template-columns"]::after {
   backdrop-filter: blur(12px) saturate(118%) !important;
   -webkit-backdrop-filter: blur(12px) saturate(118%) !important;
-  -webkit-mask-image: linear-gradient(180deg, #000 0px, #000 38px, rgba(0, 0, 0, 0.72) 76px, rgba(0, 0, 0, 0.30) 112px, transparent 144px);
-  mask-image: linear-gradient(180deg, #000 0px, #000 38px, rgba(0, 0, 0, 0.72) 76px, rgba(0, 0, 0, 0.30) 112px, transparent 144px);
+  -webkit-mask-image: linear-gradient(180deg, #000 0px, #000 38px, rgba(0, 0, 0, 0.70) 76px, rgba(0, 0, 0, 0.24) 108px, transparent 136px);
+  mask-image: linear-gradient(180deg, #000 0px, #000 38px, rgba(0, 0, 0, 0.70) 76px, rgba(0, 0, 0, 0.24) 108px, transparent 136px);
 }
 
 /* Soft borderless conversation header melting seamlessly into the feathered top canopy */
@@ -725,57 +725,6 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
   background-color: transparent !important;
   background-image: none !important;
   border-bottom-color: transparent !important;
-}
-
-/* Wallpaper-tinted progressive blur + feathered text fade at top & bottom of active chat transcript */
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::before {
-  background-image: linear-gradient(
-    to bottom,
-    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.72) 0px,
-    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.42) 16px,
-    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.14) 34px,
-    transparent 54px
-  ) !important;
-}
-
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::before {
-  backdrop-filter: blur(14px) saturate(116%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(116%) !important;
-}
-
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::before {
-  background-image: linear-gradient(
-    to bottom,
-    rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.80) 0px,
-    rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.48) 16px,
-    rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.16) 34px,
-    transparent 54px
-  ) !important;
-}
-
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::after {
-  background-image: linear-gradient(
-    to top,
-    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.62) 0px,
-    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.30) 14px,
-    rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.08) 28px,
-    transparent 42px
-  ) !important;
-}
-
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::after {
-  backdrop-filter: blur(12px) saturate(114%) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(114%) !important;
-}
-
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::after {
-  background-image: linear-gradient(
-    to top,
-    rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.72) 0px,
-    rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.38) 14px,
-    rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.10) 28px,
-    transparent 42px
-  ) !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -836,8 +785,8 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] table,
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-chat-turn] table,
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] .markdown-body table {
-  background: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.22) !important;
-  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  background: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.36) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
   border-collapse: separate !important;
   border-spacing: 0 !important;
   border-radius: 10px !important;
@@ -855,7 +804,7 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] table thead,
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-chat-turn] table thead,
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] .markdown-body table thead {
-  background: rgba(255, 255, 255, 0.055) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-conversation-content] table th,

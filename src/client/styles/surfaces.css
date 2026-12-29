@@ -153,7 +153,7 @@ html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-pri
 }
 
 /* Unified Modal Dialogs (`[role="dialog"]`) & Tooltips (`[role="tooltip"]`) */
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [role="dialog"]:not(#dsh-prism-studio-host):not(.op-omni-modal):not(.op-side-stage) {
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [role="dialog"]:not(#dsh-prism-studio-host):not(.op-omni-modal):not(.op-side-stage):not([data-shortcut-modal="settings"]) {
   border-radius: var(--op-radius-lg, 16px);
   border: 1px solid var(--op-line-2, rgba(218, 228, 255, 0.14));
   background-color: color-mix(in srgb, var(--op-surface-1, #141418) 92%, transparent);
@@ -165,7 +165,7 @@ html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-pri
     0 24px 60px -16px rgba(0, 0, 0, 0.72);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]):not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [role="dialog"]:not(#dsh-prism-studio-host):not(.op-omni-modal):not(.op-side-stage) {
+html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]):not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [role="dialog"]:not(#dsh-prism-studio-host):not(.op-omni-modal):not(.op-side-stage):not([data-shortcut-modal="settings"]) {
   backdrop-filter: blur(20px) saturate(135%);
   -webkit-backdrop-filter: blur(20px) saturate(135%);
 }
@@ -213,7 +213,7 @@ html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-pri
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--op-popover, #FFFFFF) 92%, transparent)) !important;
 }
 
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [role="dialog"]:not(#dsh-prism-studio-host):not(.op-omni-modal):not(.op-side-stage) {
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [role="dialog"]:not(#dsh-prism-studio-host):not(.op-omni-modal):not(.op-side-stage):not([data-shortcut-modal="settings"]) {
   background-color: color-mix(in srgb, var(--op-surface-1, #FFFFFF) 94%, transparent);
   border-color: rgba(15, 23, 42, 0.12);
   box-shadow:
@@ -615,99 +615,76 @@ html[data-dsh-prism="on"][data-dsh-prism-admire="1"] body > :not(#dsh-prism-wall
   background: rgba(20, 22, 28, 0.9);
 }
 
-/* 9. Progressive Scroll-Edge Blur & Feathered Text Fade (Antigravity-style)
- * Sticky pseudo-elements on ChatView's `.frame` (`@deepseek-ai/dsh-client-ui-chat`)
- * progressively blur and dissolve scrolling chat text at the top header lip and
- * above the floating composer — without touching `[data-conversation-scroll]` with
- * `mask-image` (no Chromium Backdrop Root) and without affecting `轨迹`/`上下文`/`编队` tabs. */
+/* 9. Antigravity-Style Scroll-Edge Text Dissolve (Pure Alpha Mask, Zero Wallpaper Smudge)
+ * Applies a viewport-sized alpha mask to ChatView's inner `_root` (which wraps ONLY
+ * the transcript — never TurnNavigator, ChatAside, toBottomSlot, or `[data-composer-seat]`,
+ * so `[data-composer-card]` keeps full frosted `backdrop-filter` and the wallpaper stays
+ * 100% crisp with zero dark/blurred overlay strips).
+ *
+ * Exact scroll-pinning identity:
+ *   M = H_viewport - H_composer (published live on `[data-conversation-scroll]`)
+ *   When overflowing: height(_root) - M = H_chat + H_comp - H_view = maxScroll
+ *   So animating `mask-position-y` from `0%` to `100%` along `scroll(nearest block)`
+ *   tracks `scrollTop` to the exact subpixel across any transcript length. */
+@keyframes op-chat-edge-mask-pin {
+  from {
+    -webkit-mask-position: 0 0%;
+    mask-position: 0 0%;
+  }
+  to {
+    -webkit-mask-position: 0 100%;
+    mask-position: 0 100%;
+  }
+}
+
 html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll] {
-  scroll-padding-top: 46px !important;
+  scroll-padding-top: 40px !important;
+  scroll-padding-bottom: 36px !important;
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll][style*="--dsh-conversation-viewport-height"] [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"] {
+  --op-chat-fade-vh: var(--dsh-conversation-viewport-height);
+  --op-chat-fade-ch: var(--dsh-composer-height, 152px);
 }
 
 html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] [class*="_scroll"] {
-  padding-top: 38px !important;
-  padding-bottom: 42px !important;
+  --op-chat-fade-vh: initial;
+  --op-chat-fade-ch: initial;
+  padding-top: 36px !important;
+  padding-bottom: 36px !important;
 }
 
-html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::before {
-  content: "";
-  position: sticky;
-  top: 0;
-  z-index: 7;
-  display: block;
-  flex: 0 0 auto;
-  width: 100%;
-  height: 54px;
-  margin-bottom: -54px;
-  pointer-events: none;
-  background-image: linear-gradient(
-    to bottom,
-    var(--op-surface-0, var(--dsw-alias-bg-base, #0B0B0E)) 0px,
-    color-mix(in srgb, var(--op-surface-0, var(--dsw-alias-bg-base, #0B0B0E)) 78%, transparent) 16px,
-    color-mix(in srgb, var(--op-surface-0, var(--dsw-alias-bg-base, #0B0B0E)) 30%, transparent) 34px,
-    transparent 54px
-  );
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    #000 0px,
-    rgba(0, 0, 0, 0.90) 14px,
-    rgba(0, 0, 0, 0.48) 28px,
-    rgba(0, 0, 0, 0.14) 42px,
-    transparent 54px
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    #000 0px,
-    rgba(0, 0, 0, 0.90) 14px,
-    rgba(0, 0, 0, 0.48) 28px,
-    rgba(0, 0, 0, 0.14) 42px,
-    transparent 54px
-  );
-}
-
-html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::before {
-  backdrop-filter: blur(12px) saturate(114%);
-  -webkit-backdrop-filter: blur(12px) saturate(114%);
-}
-
-html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::after {
-  content: "";
-  position: sticky;
-  bottom: calc(var(--dsh-composer-height, 152px) - 6px);
-  z-index: 6;
-  display: block;
-  flex: 0 0 auto;
-  width: min(100%, calc(var(--dsh-chat-content-width, 880px) + 64px));
-  margin-inline: auto;
-  height: 42px;
-  margin-top: -42px;
-  pointer-events: none;
-  background-image: linear-gradient(
-    to top,
-    var(--op-surface-0, var(--dsw-alias-bg-base, #0B0B0E)) 0px,
-    color-mix(in srgb, var(--op-surface-0, var(--dsw-alias-bg-base, #0B0B0E)) 72%, transparent) 14px,
-    color-mix(in srgb, var(--op-surface-0, var(--dsw-alias-bg-base, #0B0B0E)) 24%, transparent) 28px,
-    transparent 42px
-  );
-  -webkit-mask-image:
-    linear-gradient(to top, #000 0px, rgba(0, 0, 0, 0.86) 12px, rgba(0, 0, 0, 0.42) 24px, rgba(0, 0, 0, 0.12) 34px, transparent 42px),
-    linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(to top, #000 0px, rgba(0, 0, 0, 0.86) 12px, rgba(0, 0, 0, 0.42) 24px, rgba(0, 0, 0, 0.12) 34px, transparent 42px),
-    linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
-  mask-composite: intersect;
-}
-
-html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::after {
-  backdrop-filter: blur(10px) saturate(112%);
-  -webkit-backdrop-filter: blur(10px) saturate(112%);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html[data-dsh-prism="on"] [data-conversation-content][data-content-phase="active"] [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::before,
-  html[data-dsh-prism="on"] [data-conversation-content][data-content-phase="active"] [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"]::after {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+@supports (animation-timeline: scroll()) {
+  html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll][style*="--dsh-conversation-viewport-height"] [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"] > [class*="_root"] {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.28) 10px,
+      rgba(0, 0, 0, 0.74) 22px,
+      #000 34px,
+      #000 calc(100% - 32px),
+      rgba(0, 0, 0, 0.72) calc(100% - 20px),
+      rgba(0, 0, 0, 0.24) calc(100% - 9px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.28) 10px,
+      rgba(0, 0, 0, 0.74) 22px,
+      #000 34px,
+      #000 calc(100% - 32px),
+      rgba(0, 0, 0, 0.72) calc(100% - 20px),
+      rgba(0, 0, 0, 0.24) calc(100% - 9px),
+      transparent 100%
+    );
+    -webkit-mask-size: 100% max(96px, calc(var(--op-chat-fade-vh) - var(--op-chat-fade-ch)));
+    mask-size: 100% max(96px, calc(var(--op-chat-fade-vh) - var(--op-chat-fade-ch)));
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: 0 0%;
+    mask-position: 0 0%;
+    animation: op-chat-edge-mask-pin linear both;
+    animation-timeline: scroll(nearest block);
   }
 }

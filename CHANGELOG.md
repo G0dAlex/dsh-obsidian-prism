@@ -2,6 +2,19 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.13] - 2026-12-29 (设置页光学设计语言统一、对话边缘纯 Alpha 羽化渐隐重做与 PR #13 全部 10 项修复)
+
+- **设置页全局设计语言统一（`studio-panel.js`, `settings-ui.css`, `surfaces.css`, `wallpaper-optics.css`, `i18n.js`）**：
+  - **Prism Studio 面板**：Shadow DOM 样式全面接入宿主页继承的 `--op-*` / `--op-wp-*` 光学与壁纸变量，新增实时 `data-wp` / `data-glass` / `data-light` 联动；升级为烟熏磨砂玻璃外框与顶部高光发丝线、内凹式左侧导航轨与发光棱镜激活条、嵌入式搜索图标胶囊以及统一强调色开关与光学滑块，并将「工作台」标签页重构为 5 组清晰卡片（导航与总览、代码与审查、输入框与草稿、阅读与标注、遥测与性能）。
+  - **DSH 原生设置弹窗（`[data-shortcut-modal="settings"]`）**：与 Prism Studio 1:1 统一为烟熏磨砂玻璃外壳、无缝内凹左栏、左侧发光激活条与壁纸磨砂卡片变量（`--dsw-alias-settings-card-fill` / `--dsw-alias-card-fill`），同时在通用 `[role="dialog"]` 规则中排除设置弹窗以避免高权重样式互相覆盖。
+- **对话上下边缘纯 Alpha 羽化渐隐重做（`surfaces.css`, `wallpaper-optics.css`）**：
+  - 彻底移除原先覆盖在壁纸上的 `ChatView > _frame::before` 与 `::after` 暗色模糊条带，消除 `对话 / 轨迹 / 上下文` 下方双层暗带断层以及输入框上方长期遮糊壁纸人物的违和横条。
+  - 改用纯 CSS Scroll-Driven Animation（`animation-timeline: scroll(nearest block)`）在仅包裹对话正文的内层 `ChatView > _frame > _root` 上挂载精确尺寸（`H_viewport - H_composer`）的纯 Alpha 羽化蒙版：只有滚动文字自然淡入淡出、背后壁纸 100% 锐利无污染，同时保持输入框磨砂玻璃完整生效，并在 `_scroll` 重置自定义变量避免输入框增高触发正文全量重排；同步微调顶栏羽化幕（`136px`）与暗色壁纸表格对比度（`0.36` / 表头 `0.08`）。
+- **合并 PR #13（Closes #12，感谢 `@Lmio44` 审计与修复）**：
+  - **P0 修复与 CI 恢复**：将 `studio-panel.js` 中误绑为布尔开关的 `chromeMatch` 改为 `renderSegmented` 二段选择（`跟随侧边栏` / `跟随主画布`）并补齐双语文案；将 `test/v1212-audit-fixes.test.mjs`、`test/v1212-followup-fixes.test.mjs` 及 `test/settings-unification.test.mjs` 中的可选 `jsdom` 依赖均改为 `try/catch` 守卫，恢复零依赖 GitHub Actions CI 全绿。
+  - **P1 修复（5 项）**：同步 `data-dsh-prism-wp-fit` 并在 `contain` 模式下将 `.op-wp-stage` 复位为 `inset: 0; width: 100%; height: 100%` 避免四周裁切 12px；修复 `wallpaper.js` `hydrateFromStorage()` 过期 Promise 竞态死锁，以及外部壁纸接管 / `prefers-reduced-motion` 切换时自动解绑 `pointermove` 并复位视差舞台；修复 `context-annotations.js` 首次切换会话 `/btw` 与浮层残留并兼容 `ctx.get('sidebarRight')` / `sessions.active`；升级 `chat-file-chips.js` 路径缓存记录 `statVerified` 并自动校验、失效回退至全路径重查。
+  - **P2 修复（3 项）**：`sidebar-motion.js` 排除 `data-sidebar-right-open="0"` 与隐藏缓存对话窗格；`workbench-enhancer.js` 排除 `data-streaming="0"` / `data-chat-running="0"` 恢复长代码块折叠；`pixel-mascots.js` 星光酒馆打开期间实时跟随 `data-ds-dark-theme` 亮暗切换。
+
 ## [1.2.12] - 2026-12-29 (壁纸指针视差与独立开关、Issue #11 全量 26 项深度审计缺陷修复)
 
 - **壁纸指针视差与独立开关（`wallpaper.js`, `workbench.css`, `wallpaper-optics.css`, `config-schema.js`, `state.js`, `studio-panel.js`, `dock-tools.js`, `i18n.js`）**：
