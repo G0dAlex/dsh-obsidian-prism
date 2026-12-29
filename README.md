@@ -14,7 +14,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 <p>
   <a href="https://github.com/Lumid0uce/dsh-obsidian-prism/releases"><img src="https://img.shields.io/github/v/release/Lumid0uce/dsh-obsidian-prism?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-1.2.3-0f172a?style=flat-square" alt="Version 1.2.3" />
+  <img src="https://img.shields.io/badge/Version-1.2.10-0f172a?style=flat-square" alt="Version 1.2.10" />
   <img src="https://img.shields.io/badge/DSH-0.2.x%20%7C%200.3.x%20%7C%200.4.0--rc.1%2B-1e293b?style=flat-square" alt="DSH Compatibility" />
   <img src="https://img.shields.io/badge/Dependencies-0%20Runtime-10b981?style=flat-square" alt="Zero Runtime Dependencies" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
@@ -75,6 +75,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
   - **右侧瑞士仪表盘**：一键 **`✦ 压缩`（`/compact`）**、3 段上下文构成条（`系统 / 消息 / 工具` + 85% 容量线与个人提醒线）、**速度 / 真实 TTFT 延迟 / 可切换单次·平均缓存命中率** 三列卡片，底部支持 **`[ 本会话 | 全部 ]`** 跨会话聚合与 JSON / CSV 导出。
 - **统一烟熏玻璃模型选择器 & 9 套品牌推理滑块**：
   - 原生适配 DSH `0.3.x / 0.4.0` `[data-model-menu]`，未选模型或模型缺失时自动退回原生选择器；支持多词模糊搜索、供应商胶囊滚轮横滑、品牌 SVG 图标与 **`effortMemoryMap` 跨重启按模型记忆推理档位**。
+  - 可在列表与**周期模型网格**之间切换，选择器会记住上次使用的布局。
   - 9 套纯 GPU 120fps 品牌滑块：**Gemini**、**Claude**、**DeepSeek**、**Xiaomi / MiMo**、**Qwen**、**OpenAI / GPT**、**Kimi**、**GLM 智谱**、**其他模型**；自动识别并礼貌退让 `dsh-codex-effort-slider`。
 
 ---
@@ -82,19 +83,19 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 ## 04 · 壁纸工坊 v2、划词批注分享与零泄漏多插件底座
 
 - **壁纸工坊 v2（5 区 Mica 取色 & `Alt+Shift+W` 鉴赏）**：支持静态图（`JPG / PNG / WebP / GIF / AVIF`）与视频（`MP4 / WebM`），内置 12 项 IndexedDB 本地缩略图库（大小写不敏感去重）及匿名 HTTP `Range` 宿主路由；`30×17` 离屏 5 区 Mica 自动取色并随 DSH 明暗模式实时重采样，失焦自动 `0fps` 暂停，检测到 `dsh-plugin-wallpaper-engine` 自动退让。
+- **壁纸自适应配色**：在 Prism Dock → **壁纸工坊** 预览从壁纸提取的四种颜色。点击首页铭牌上的色点，即可让侧栏、输入框和概览卡共用所选强调色。可在自动匹配、画册编辑、专注护字和沉浸展示四种模式间切换。
+- **会话底部流光**：随发送、生成和等待审批等状态变化。`v1.2.10` 修复了新建或切换会话后流光消失、启用桌宠后工作区按钮与输入框间距过大的问题。
 - **划词批注篮、右键菜单与 2× HiDPI 分享卡片**：对话正文划词收集带编号（`①②③…`）修订批注一键填入输入框（自动避让右侧栏与桌宠）；右键菜单支持复制选区/代码块/全文、快速引用与纯 Canvas 2D **2× HiDPI PNG 分享卡片**（黑曜石 / 暖岩 / 瓷白三套主题；`Shift + 右键` 保留系统原版菜单）。
 - **Omni 原生预览 & 零泄漏运行底座**：本地文本/图片/音视频/PDF 原生预览（超 200 MiB 自动交回宿主，严格拦截敏感路径/URL/目录穿越）；全站观察器与定时器按需启停、低电量自动省电，通过独立 VM **重复挂载 → 热切换 → 卸载零泄漏压测门禁**。
-
-> **设计克制与明确裁剪项**：元素周期表模型选择器（Periodic Model Picker）、底部彩虹地平线极光条与远程 DLC 自动下载均已按 DSH 定位主动裁剪；严守 **零外部运行时依赖、零 `:has()`、零原始 HTML 注入**，关闭即 100% 无损还原。
 
 ---
 
 <details>
 <summary><strong>技术细节：Cordis Web Bundle 架构、DSH 0.4.0 契约、安全与测试门禁（点击展开）</strong></summary>
 
-- **标准 DSH Cordis Web Bundle 架构**：通过零依赖确定性构建脚本 `scripts/build.mjs` 将 `src/` 模块与 9 份样式表编译为 `index.js`（宿主端）与 `client.js`（浏览器端 `window.__ModuleLoader__.load(...)`），零顶层全局词法声明，原生兼容 DSH `0.3.x / 0.4.0` `MainScriptRealm` 经典脚本域与 `dsh-unlag` 热重载。
+- **标准 DSH Cordis Web Bundle 架构**：通过零依赖确定性构建脚本 `scripts/build.mjs` 将 `src/` 模块与样式表编译为 `index.js`（宿主端）与 `client.js`（浏览器端 `window.__ModuleLoader__.load(...)`），零顶层全局词法声明，原生兼容 DSH `0.3.x / 0.4.0` `MainScriptRealm` 经典脚本域与 `dsh-unlag` 热重载。
 - **DSH `0.4.0-rc.1` 逐项契约验证**：详见 [**宿主兼容矩阵 (`docs/host-compat/matrix.md`)**](./docs/host-compat/matrix.md)——覆盖 `engines.dsh` prerelease semver 门禁、`webServer.register({ kind: 'prefix', auth: 'anonymous' })`、`webserver/index-inject` 防首屏暗闪、`[data-model-menu]`、`[data-session-panel]` 2px 滚动条槽保护、`[data-chat-flow-kind="user"]`、`--dsw-font-family` / `--ds-font-family-code` 字体同步、`sidebarRight.openTab('browser')` 与 `theme.setTheme('light'|'dark')`。
-- **防泄漏与纵深安全**：宿主壁纸媒体路由采用严格白名单扩展名 + `lstatSync` 拒软链 + 目录前缀越界拦截 + 流关闭自动回收；全站 0 处 `innerHTML` 赋值、0 处未定义 `--op-*` CSS 变量、0 处 `:has()` 选择器、圆角显式声明 `corner-shape: round !important;` 防超椭圆变形；214 项零依赖测试含完整 VM 重复挂载卸载零泄漏压测。
+- **防泄漏与纵深安全**：宿主壁纸媒体路由采用严格白名单扩展名 + `lstatSync` 拒软链 + 目录前缀越界拦截 + 流关闭自动回收；全站 0 处 `innerHTML` 赋值、0 处未定义 `--op-*` CSS 变量、0 处 `:has()` 选择器、圆角显式声明 `corner-shape: round !important;` 防超椭圆变形；零依赖回归测试覆盖 VM 重复挂载与卸载。
 
 </details>
 
@@ -104,10 +105,10 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 ### 方式一：从 GitHub 发行版直接安装（推荐）
 
-在 DSH Desktop 插件管理中粘贴最新 `.tgz` 链接，或在终端执行：
+以下命令固定安装 [v1.2.10](https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.10)。也可以将命令中的 `.tgz` 地址粘贴到 DSH Desktop 插件管理中。方式二跟随 `main` 开发分支，可能与发行版不同。
 
 ```bash
-dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.2.3/dsh-obsidian-prism-1.2.3.tgz
+dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.2.10/dsh-obsidian-prism-1.2.10.tgz
 ```
 
 ### 方式二：从 GitHub 仓库或本地源码安装（适合开发调试）
@@ -133,6 +134,8 @@ dsh plugin --profile desktop add "$(pwd)"
 
 - **`Ctrl + Alt + O`**：打开 / 收起 **Prism Dock v3 控制中心**（也可直接点右上角 **`△`** 图标）
 - **`Ctrl + Alt + Shift + X`**：一键无损开关黑曜棱镜（与昔涟 `Ctrl + Alt + X` 错开；支持 URL 参数 `?prism=off` 应急关闭）
+- **`Alt + Shift + L`**：在编辑器外打开会话大纲，用 `Alt + ↑ / ↓` 在已加载的轮次间跳转
+- **`Alt + Shift + E`**：在输入框中应用本地提示词预设，可撤回，不会自动发送
 - **`Alt + Shift + W`**：进入 / 退出 **壁纸纯净鉴赏模式**（`Esc` 或点击任意处退出）
 - **`Shift + 左键点击底部统计栏`**：直通 DSH 原生会话统计/上下文弹窗
 - **`Shift + 右键点击对话区`**：打开系统原版右键菜单
@@ -155,8 +158,9 @@ dsh plugin --profile desktop add "$(pwd)"
 #### 常用命令
 ```bash
 npm run build      # 编译 src/ 与 CSS 生成零依赖 index.js 与 client.js
-npm test           # 运行全部 214 项零依赖单元测试与零泄漏压测
-npm run verify     # 一键构建 + 全量测试验收
+npm test           # 运行 243 项零依赖测试
+npm run verify     # 依次运行 npm run build 和 npm test
+npm run test:dom   # 可选的 DOM 回归；先用 npm install 安装开发依赖（含 jsdom）
 npm pack           # 打包可分发的 .tgz 插件安装包
 ```
 
@@ -178,7 +182,7 @@ dsh-obsidian-prism/
 │       ├── settings-rows.js / hot-reload.js     # DSH 原生设置项与热重载桥
 │       ├── styles/                              # tokens(Classic+Borealis) / surfaces / motion / workbench / model-picker / overview-card / telemetry / context-annotations / settings-ui
 │       └── features/                            # header-bar / overview-card / model-picker(+effortMemoryMap) / slider-themes / vial-core / session-telemetry / theme-gallery(Classic+Borealis) / wallpaper / prism-rim / smooth-caret / matrix-ripple / motion-engine / workbench-enhancer / context-annotations / omni-preview / non-git-diff / side-stage / codex-flow / conflict-guard / session-guards / ux-enhancements
-└── test/                                        # 214 项零依赖契约、安全、兼容与零泄漏回归测试
+└── test/                                        # 契约、安全、兼容性、资源清理与 DOM 回归测试
 ```
 
 </details>
@@ -201,14 +205,17 @@ dsh-obsidian-prism/
 ```
 
 #### Citation (`BibTeX`)
+
+机器可读的引用信息见 [`CITATION.cff`](./CITATION.cff)。
+
 ```bibtex
 @software{dsh_obsidian_prism_2026,
   author       = {Lumid0uce and RMvdesi (Upstream)},
   title        = {{Prism Optical for DSH: Community GPL-3.0 Port of Obsidian Prism for DeepSeek Harness}},
   year         = {2026},
-  version      = {1.2.3},
+  version      = {1.2.10},
   license      = {GPL-3.0-only},
-  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism}
+  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.10}
 }
 ```
 

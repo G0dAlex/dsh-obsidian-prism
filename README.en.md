@@ -14,7 +14,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 
 <p>
   <a href="https://github.com/Lumid0uce/dsh-obsidian-prism/releases"><img src="https://img.shields.io/github/v/release/Lumid0uce/dsh-obsidian-prism?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-1.2.3-0f172a?style=flat-square" alt="Version 1.2.3" />
+  <img src="https://img.shields.io/badge/Version-1.2.10-0f172a?style=flat-square" alt="Version 1.2.10" />
   <img src="https://img.shields.io/badge/DSH-0.2.x%20%7C%200.3.x%20%7C%200.4.0--rc.1%2B-1e293b?style=flat-square" alt="DSH Compatibility" />
   <img src="https://img.shields.io/badge/Dependencies-0%20Runtime-10b981?style=flat-square" alt="Zero Runtime Dependencies" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
@@ -75,6 +75,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
   - **Compact Swiss Dashboard**: One-click **`✦ Compact` (`/compact`)**, 3-segment context breakdown (`System / Messages / Tools` + 85% capacity & personal markers), **Speed / Live TTFT Latency / Avg-or-Latest Cache Hit** strip, plus **`[ Session | All ]`** cross-session analytics and JSON / CSV export.
 - **Unified Model Selector & 9 Brand Effort Sliders**:
   - Native DSH `0.3.x / 0.4.0` `[data-model-menu]` support (yielding initial/missing selections to native DSH), multi-token search, horizontal wheel-scroll provider pills, brand SVG icons, and **`effortMemoryMap` cross-restart per-model reasoning effort persistence**.
+  - Switch between the list and the **periodic model grid**. The picker remembers your last layout.
   - 9 GPU-composited brand sliders (**Gemini**, **Claude**, **DeepSeek**, **Xiaomi / MiMo**, **Qwen**, **OpenAI / GPT**, **Kimi**, **GLM / Zhipu**, **Other Models**) with automatic yield to `dsh-codex-effort-slider`.
 
 ---
@@ -82,19 +83,19 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 ## 04 · Wallpaper Studio v2, Annotation Share Cards & Zero-Leak Foundation
 
 - **Wallpaper Studio v2 (5-Zone Mica & `Alt+Shift+W` Admire Mode)**: Static (`JPG / PNG / WebP / GIF / AVIF`) & video (`MP4 / WebM`) wallpapers with a 12-item IndexedDB thumbnail library and anonymous HTTP `Range` host route; `30×17` 5-Zone Mica tinting with live Light/Dark resampling, `0fps` blur pause, and `dsh-plugin-wallpaper-engine` auto-yield.
+- **Adaptive wallpaper colors**: Preview four colors sampled from your wallpaper in Prism Dock → **Wallpaper**. Pick a swatch on the home screen plaque to apply one accent to the sidebar, composer, and overview card. Choose Auto, Editorial, Focus, or Immersive mode.
+- **Conversation Ambient Aura**: The glow below the composer changes as you send a message, receive a response, or wait for approval. `v1.2.10` restores the glow in new chats and after switching sessions, and fixes excess space between the workspace selector and composer when mascots are enabled.
 - **Annotation Basket, Context Menu & 2× HiDPI Share Card**: Highlight text to collect numbered (`①②③`) notes into the floating basket (auto-avoiding right sidebars & desktop pets); right-click turns/code blocks (`Shift+Right-Click` keeps stock menu) to copy, quote, or export pure Canvas 2D **2× HiDPI PNG Share Cards** (Obsidian / Alabaster / Porcelain).
 - **Omni Preview & Zero-Leak Runtime**: Omni v2 native local file preview (yields `> 200 MiB`, blocks URLs/traversal/secrets); on-demand DOM observers/timers, low-battery saver, and an isolated-VM **repeated mount → toggle → dispose zero-leak stress gate**.
-
-> **Scope & Hard Gates**: The Periodic Model Picker, legacy bottom rainbow horizon aura, and remote DLC downloaders are excluded by design. **Zero external runtime dependencies, zero `:has()`, zero raw HTML injection**, and 100% lossless teardown under `html[data-dsh-prism="on"]`.
 
 ---
 
 <details>
 <summary><strong>Technical details: Cordis Web Bundle, DSH 0.4.0 contracts, security & tests (click to expand)</strong></summary>
 
-- **Standard DSH Cordis Web Bundle**: Deterministic zero-dep `scripts/build.mjs` compiles `src/` + 9 stylesheets into `index.js` (host) and `client.js` (`window.__ModuleLoader__.load(...)`) with zero top-level globals for DSH `0.3.x / 0.4.0` `MainScriptRealm` & `dsh-unlag` hot-reload safety.
+- **Standard DSH Cordis Web Bundle**: Deterministic zero-dep `scripts/build.mjs` compiles `src/` + stylesheets into `index.js` (host) and `client.js` (`window.__ModuleLoader__.load(...)`) with zero top-level globals for DSH `0.3.x / 0.4.0` `MainScriptRealm` & `dsh-unlag` hot-reload safety.
 - **Audited DSH `0.4.0-rc.1` Parity**: See [**Host Compatibility Matrix (`docs/host-compat/matrix.md`)**](./docs/host-compat/matrix.md) covering `engines.dsh` prerelease semver checks, `webServer.register`, `webserver/index-inject`, `[data-model-menu]`, `[data-session-panel]` 2px gutter preservation, `[data-chat-flow-kind="user"]`, `--dsw-font-family` / `--ds-font-family-code` sync, `sidebarRight.openTab('browser')`, and `theme.setTheme('light'|'dark')`.
-- **Security & Zero-Leak Gates**: Strict allowlist + `lstatSync` no-symlink + traversal-checked wallpaper streaming with stream cleanup on close; zero `innerHTML`, zero undefined `--op-*` variables, zero `:has()`, explicit `corner-shape: round !important;` circular guards, and 214 zero-dependency tests including repeated mount/dispose leak verification.
+- **Security & Zero-Leak Gates**: Strict allowlist + `lstatSync` no-symlink + traversal-checked wallpaper streaming with stream cleanup on close; zero `innerHTML`, zero undefined `--op-*` variables, zero `:has()`, explicit `corner-shape: round !important;` circular guards, and zero-dependency tests covering repeated mount and teardown.
 
 </details>
 
@@ -104,8 +105,10 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 
 ### Option A: Install from GitHub Release Tarball (Recommended)
 
+The command below installs [v1.2.10](https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.10). You can also paste the `.tgz` URL into the DSH Desktop plugin manager. Option B tracks `main`, which may differ from this release.
+
 ```bash
-dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.2.3/dsh-obsidian-prism-1.2.3.tgz
+dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.2.10/dsh-obsidian-prism-1.2.10.tgz
 ```
 
 ### Option B: Install from GitHub `main` or Local Checkout
@@ -131,6 +134,8 @@ Press `Ctrl+R` in DSH to hot-reload client changes; use **Prism Dock → System 
 
 - **`Ctrl + Alt + O`**: Toggle **Prism Dock v3 Control Center** (or click top-right **`△`**)
 - **`Ctrl + Alt + Shift + X`**: Lossless master toggle (non-colliding with Cyrene's `Ctrl + Alt + X`; `?prism=off` URL escape hatch also supported)
+- **`Alt + Shift + L`**: Open the conversation outline outside the editor. Use `Alt + ↑ / ↓` to jump between loaded turns.
+- **`Alt + Shift + E`**: Apply a local prompt preset to the draft. You can undo the change; nothing is sent automatically.
 - **`Alt + Shift + W`**: Toggle **Wallpaper Admire Mode** (`Esc` or click to exit)
 - **`Shift + Click` on bottom telemetry dock**: Open DSH's native stats/context popover
 - **`Shift + Right-Click` in conversation**: Open stock browser/host context menu
@@ -151,8 +156,9 @@ Press `Ctrl+R` in DSH to hot-reload client changes; use **Prism Dock → System 
 
 ```bash
 npm run build      # Compile zero-dep index.js and client.js from src/
-npm test           # Run all 214 zero-dependency unit & zero-leak tests
-npm run verify     # Full build + test gate
+npm test           # Run 243 tests without installing dependencies
+npm run verify     # Run npm run build followed by npm test
+npm run test:dom   # Optional DOM tests; run npm install first for jsdom
 npm pack           # Create distributable .tgz plugin tarball
 ```
 
@@ -166,7 +172,7 @@ dsh-obsidian-prism/
 ├── docs/                                        # ROADMAP.md, host-compat/matrix.md
 ├── scripts/build.mjs                            # Deterministic zero-dep bundler
 ├── src/                                         # host/, shared/, client/ (styles/ & features/)
-└── test/                                        # 214 zero-dep contract, security & zero-leak tests
+└── test/                                        # Contract, security, compatibility, cleanup and DOM tests
 ```
 
 </details>
@@ -189,14 +195,17 @@ Any fork, modification, or redistribution must:
 ```
 
 #### Citation (`BibTeX`)
+
+For machine-readable citation metadata, see [`CITATION.cff`](./CITATION.cff).
+
 ```bibtex
 @software{dsh_obsidian_prism_2026,
   author       = {Lumid0uce and RMvdesi (Upstream)},
   title        = {{Prism Optical for DSH: Community GPL-3.0 Port of Obsidian Prism for DeepSeek Harness}},
   year         = {2026},
-  version      = {1.2.3},
+  version      = {1.2.10},
   license      = {GPL-3.0-only},
-  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism}
+  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.10}
 }
 ```
 

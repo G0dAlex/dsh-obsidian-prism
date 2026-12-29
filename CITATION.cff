@@ -2,15 +2,20 @@ cff-version: 1.2.0
 message: "If you build upon, fork, or reference DSH Obsidian Prism in derivative software or publications, please cite this repository and preserve attribution per GPL-3.0 and NOTICE."
 type: software
 title: "DSH Obsidian Prism"
-abstract: "Community GPL-3.0 port of Obsidian Prism for DeepSeek Harness (DSH): optical Classic & Borealis 4x2 ceramic themes, WebGL2 physical context vial, 9-brand reasoning effort slider with effortMemoryMap, Antigravity-aligned overview card & top-right header bar, and smart third-party theme coexistence."
+abstract: >-
+  Community port of Obsidian Prism for DeepSeek Harness (DSH). It adds
+  Classic and Borealis themes, adaptive wallpaper palettes, a WebGL2
+  context meter, a model picker with per-model reasoning settings,
+  and a session overview with file previews.
 authors:
   - alias: "Lumid0uce"
     website: "https://github.com/Lumid0uce"
-version: 1.2.4
-date-released: "2026-12-28"
+version: 1.2.10
+commit: "1411ac47d7847fa9ccea247c07eaf31d4dc83dba"
+date-released: "2026-12-29"
 license: GPL-3.0-only
 repository-code: "https://github.com/Lumid0uce/dsh-obsidian-prism"
-url: "https://github.com/Lumid0uce/dsh-obsidian-prism"
+url: "https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.10"
 keywords:
   - deepseek-harness
   - dsh
