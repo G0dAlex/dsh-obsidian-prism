@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
 
     const MODULE_ID = "dsh-obsidian-prism"
     const VERSION = "1.2.8"
-    const BUILD_HASH = "c71045ba410b"
+    const BUILD_HASH = "08f40e3fda8d"
 
     let React = null
     try {
@@ -274,11 +274,11 @@ const MESSAGES = Object.freeze({
     optMascotQuad: '四宠',
     optMascotQuadMinis: '全员+小蟹',
     lblMascotCustom: '自由编队（点选出战成员）',
-    descMascotCustom: '可任意组合 Clawd 橙蟹、Cat 紫猫、Dragon 冰龙、Whale 深鲸与 3 只迷你小蟹',
-    masRoleClawd: 'Clawd 橙蟹',
-    masRoleCat: 'Cat 紫猫',
-    masRoleDragon: 'Dragon 冰龙',
-    masRoleWhale: 'Whale 深鲸',
+    descMascotCustom: '自由组合四大模型阵营伙伴：Claude 橙蟹、Gemini 紫猫、GPT 冰龙、DeepSeek 小鲸与 3 只迷你小蟹（切换模型时对应伙伴会自动上前接棒值班）',
+    masRoleClawd: 'Claude 橙蟹',
+    masRoleCat: 'Gemini 紫猫',
+    masRoleDragon: 'GPT 冰龙',
+    masRoleWhale: 'DeepSeek 小鲸',
     masRoleMinis: '+3 迷你小蟹',
     lblMascotHabitat: '栖息地时段摆件',
     descMascotHabitat: '夜晚亮起暖光/棱镜微光（台灯/提灯/蜡烛/篝火/水晶/星瓶），白天自动切换咖啡/书堆/仙人掌/黑胶',
@@ -882,10 +882,10 @@ const MESSAGES = Object.freeze({
     optMascotQuad: 'Quad',
     optMascotQuadMinis: 'All+Minis',
     lblMascotCustom: 'Custom Squad Builder',
-    descMascotCustom: 'Mix & match Clawd Crab, Purple Cat, Ice Dragon, DeepSeek Whale, and 3 Mini Crabs',
-    masRoleClawd: 'Clawd Crab',
-    masRoleCat: 'Purple Cat',
-    masRoleDragon: 'Ice Dragon',
+    descMascotCustom: 'Mix & match the 4 AI model camp mascots: Claude Clawd, Gemini Cat, GPT Dragon, DeepSeek Whale, and 3 Mini Crabs (active model camp auto-leads)',
+    masRoleClawd: 'Claude Clawd',
+    masRoleCat: 'Gemini Cat',
+    masRoleDragon: 'GPT Dragon',
     masRoleWhale: 'DeepSeek Whale',
     masRoleMinis: '+3 Mini Crabs',
     lblMascotHabitat: 'Habitat Prop',
