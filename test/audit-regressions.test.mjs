@@ -2122,7 +2122,7 @@ test('Issue #7 regressions (all 8 items): draft poll, vial non-reentrant wake & 
   // 2. Context vial: onWake does not synchronously recurse into wake(); idle vial settles cleanly
   const telSrc = fs.readFileSync(path.join(ROOT, 'src/client/features/session-telemetry.js'), 'utf8')
   assert.match(telSrc, /onWake:\s*\(\)\s*=>\s*scheduleVialFrame\(true\)/)
-  assert.match(telSrc, /streaming:\s*Boolean\(cfgNow\.motionLevel !== 'off' && latestMetrics\.running\)/)
+  assert.match(telSrc, /streaming:\s*Boolean\(!isReducedMotion\(\) && latestMetrics\.running\)/)
 
   let wakeCount = 0
   const mockCtx2d = new Proxy({}, {

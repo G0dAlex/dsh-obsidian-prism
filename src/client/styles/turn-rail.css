@@ -393,9 +393,13 @@ body:not([data-ds-dark-theme]) .op-nav-outline-search {
 
 [data-op-nav-sonar="1"] {
   border-radius: 10px;
-  animation: op-nav-sonar-ring 950ms cubic-bezier(0.22, 1, 0.36, 1);
+  outline: 2px solid var(--op-accent, #669DF6);
+  outline-offset: 2px;
 }
 
-html[data-dsh-prism-motion="off"] [data-op-nav-sonar="1"] {
-  animation: none !important;
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-dsh-prism-motion="off"]) [data-op-nav-sonar="1"] {
+    outline: none;
+    animation: op-nav-sonar-ring 950ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
 }

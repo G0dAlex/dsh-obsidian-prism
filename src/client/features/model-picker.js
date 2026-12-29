@@ -25,6 +25,7 @@
  */
 import { createTranslator } from '../../shared/i18n.js'
 import { bindPrismSearchKeys } from './search-keys.js'
+import { prismMotionQuery, prismMotionReduced } from './motion-engine.js'
 import {
   resolveSliderTheme,
   usesCanvasFxTheme,
@@ -656,6 +657,8 @@ export function createSessionModelPickerBridge({
   let searchQuery = ''
   const effortsCacheByModel = new Map()
   const PENDING_DEADLINE_MS = 3000
+  const motionMedia = prismMotionQuery(win)
+  const isReducedMotion = () => prismMotionReduced(store.get(), motionMedia)
 
   const isEnabled = () => {
     const cfg = store.get()
@@ -1730,7 +1733,7 @@ export function createSessionModelPickerBridge({
 
     const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now())
 
-    const stopLoop = () => {
+    const cancelSliderFrame = () => {
       if (dragRaf && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(dragRaf)
         dragRaf = 0
@@ -1738,10 +1741,14 @@ export function createSessionModelPickerBridge({
       if (view.riseTimer) {
         clearTimeout(view.riseTimer)
         view.riseTimer = 0
+        effValue.classList?.remove?.('is-rising')
       }
       view.animState.lastTs = 0
       view.fxLastPaintAt = 0
       view.starLastPaintAt = 0
+    }
+    const stopLoop = () => {
+      cancelSliderFrame()
       view.snapping = false
       effSection.removeAttribute('data-dragging')
       track.removeAttribute('data-dragging')
@@ -1766,7 +1773,7 @@ export function createSessionModelPickerBridge({
     view.syncTrackMetrics = () => {
       if (!view.sliderVisible || dragState) return
       if (refreshTrackSize()) {
-        renderSliderFrame(view.animState.x, indexFromPct(view.animState.x))
+        renderSliderFrame(view.animState.x, indexFromPct(view.animState.target))
         if (usesCanvasFxTheme(view.sliderTheme) && view.fxIntensity > 0) {
           paintCanvasFrame(view.animState.x, nowMs(), 0.004)
         }
@@ -1882,7 +1889,7 @@ export function createSessionModelPickerBridge({
       if (fxCanvas.style.height !== `${tH}px`) fxCanvas.style.height = `${tH}px`
 
       const sweepMs = sweepDurationForTheme(view.sliderTheme)
-      const pr = Math.min(1, Math.max(0, (now - view.fxAnimStart) / sweepMs))
+      const pr = isReducedMotion() ? 1 : Math.min(1, Math.max(0, (now - view.fxAnimStart) / sweepMs))
       view.fxFlowTime += dtSec * Math.max(0.18, view.fxSpeed)
 
       const dark = Boolean(doc.body && doc.body.hasAttribute && doc.body.hasAttribute('data-ds-dark-theme'))
@@ -1974,7 +1981,7 @@ export function createSessionModelPickerBridge({
           effValue.textContent = nextTxt
         }
         effValue.style.color = vis.textColor || ''
-        if (!dragState && prevTxt && prevTxt !== nextTxt && effValue.classList && typeof effValue.classList.add === 'function' && store.get().motionLevel !== 'off') {
+        if (!dragState && prevTxt && prevTxt !== nextTxt && effValue.classList && typeof effValue.classList.add === 'function' && !isReducedMotion()) {
           effValue.classList.remove('is-rising')
           if (view.riseTimer) clearTimeout(view.riseTimer)
           effValue.classList.add('is-rising')
@@ -2062,7 +2069,9 @@ export function createSessionModelPickerBridge({
             aState.x = aState.target
             aState.v = 0
           }
-          const liveIdx = settled ? indexFromPct(aState.target) : indexFromPct(aState.x)
+          // Only direct pointer gestures preview intermediate levels. The selected
+          // level and its accessible value must never follow the spring's position.
+          const liveIdx = indexFromPct(dragState ? aState.x : aState.target)
           renderSliderFrame(aState.x, liveIdx, now)
         }
       }
@@ -2070,8 +2079,7 @@ export function createSessionModelPickerBridge({
       // Decoupled procedural Canvas2D texture cadence:
       // GPU opposing-translate3d already clips at locked 120fps, so Canvas2D never needs 120fps redraws!
       const isCanvasTheme = usesCanvasFxTheme(view.sliderTheme)
-      const motionOff = store.get().motionLevel === 'off'
-      const needCanvas = isCanvasTheme && view.fxIntensity > 0 && !motionOff
+      const needCanvas = isCanvasTheme && view.fxIntensity > 0 && !isReducedMotion()
       if (needCanvas) {
         const canvasCadenceMs = dragState ? 42 : 33
         if (view.fxLastPaintAt === 0 || (now - view.fxLastPaintAt) >= canvasCadenceMs) {
@@ -2088,7 +2096,7 @@ export function createSessionModelPickerBridge({
         if (view.pendingCommit) flushPendingCommit()
       }
 
-      const keepRunning = Boolean(dragState) || !settled || needCanvas
+      const keepRunning = Boolean(dragState) || !settled || (needCanvas && view.fxCtx)
       if (keepRunning && typeof requestAnimationFrame === 'function') {
         dragRaf = requestAnimationFrame(stepLoop)
       } else {
@@ -2097,7 +2105,7 @@ export function createSessionModelPickerBridge({
     }
 
     const ensureLoop = () => {
-      if (disposed || activeMenu !== menu || !view.sliderVisible || doc.hidden) return
+      if (disposed || activeMenu !== menu || !view.sliderVisible || doc.hidden || isReducedMotion()) return
       if (!dragRaf && typeof requestAnimationFrame === 'function') {
         view.animState.lastTs = 0
         dragRaf = requestAnimationFrame(stepLoop)
@@ -2108,17 +2116,27 @@ export function createSessionModelPickerBridge({
       const clamped = Math.max(0, Math.min(1, targetPct))
       const aState = view.animState
       aState.target = clamped
-      if (immediate || typeof requestAnimationFrame !== 'function') {
+      if (immediate || isReducedMotion() || typeof requestAnimationFrame !== 'function') {
         aState.x = clamped
         aState.v = 0
         renderSliderFrame(clamped, indexFromPct(clamped))
         if (usesCanvasFxTheme(view.sliderTheme) && view.fxIntensity > 0) {
-          paintCanvasFrame(clamped, nowMs(), 0.016)
-          if (store.get().motionLevel !== 'off') ensureLoop()
+          paintCanvasFrame(clamped, nowMs(), isReducedMotion() ? 0 : 0.016)
+          if (view.fxCtx) ensureLoop()
         }
         return
       }
+      // Commit text, tick state and ARIA synchronously, before the first frame.
+      if (!dragState) renderSliderFrame(aState.x, indexFromPct(clamped))
       ensureLoop()
+    }
+
+    view.syncMotion = () => {
+      if (!view.sliderVisible) return
+      cancelSliderFrame()
+      view.snapping = false
+      animateTo(view.animState.target, true)
+      flushPendingCommit()
     }
 
     const syncActiveRowBadge = (idx) => {
@@ -2143,7 +2161,7 @@ export function createSessionModelPickerBridge({
       const level = efforts[clampedIdx]
       if (!level) return
       const snappedPct = clampedIdx / (efforts.length - 1)
-      const needsGlide = deferUntilSettled
+      const needsGlide = deferUntilSettled && !isReducedMotion()
         && typeof requestAnimationFrame === 'function'
         && Math.abs(view.animState.x - snappedPct) > 0.004
 
@@ -2186,8 +2204,7 @@ export function createSessionModelPickerBridge({
       }
       const p = Math.max(0, Math.min(1, (dragState.clientX - dragState.left - 14) / dragState.usable))
       dragState.lastIdx = indexFromPct(p)
-      view.animState.target = p
-      if (!dragRaf) ensureLoop()
+      animateTo(p)
     }
 
     const detachDragListeners = () => {
@@ -2292,7 +2309,7 @@ export function createSessionModelPickerBridge({
     })
     track.addEventListener('keydown', (ev) => {
       if (view.efforts.length < 2) return
-      const curIdx = Number(track.getAttribute('aria-valuenow')) || 0
+      const curIdx = indexFromPct(view.animState.target)
       if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') {
         ev.preventDefault()
         ev.stopPropagation()
@@ -2682,7 +2699,7 @@ export function createSessionModelPickerBridge({
             ev.preventDefault()
             ev.stopPropagation()
             if (typeof btn.scrollIntoView === 'function') {
-              try { btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }) } catch { /* ignore */ }
+              try { btn.scrollIntoView({ behavior: isReducedMotion() ? 'instant' : 'smooth', block: 'nearest', inline: 'nearest' }) } catch { /* ignore */ }
             }
             if (activeProviderFilter === id) return
             activeProviderFilter = id
@@ -3006,7 +3023,18 @@ export function createSessionModelPickerBridge({
     scheduleScan()
   }
 
-  const unsubStore = store.subscribe(() => syncObserverMode())
+  let reduced = isReducedMotion()
+  const onMotionChange = () => {
+    const next = isReducedMotion()
+    if (disposed || next === reduced) return
+    reduced = next
+    panelView?.syncMotion()
+  }
+  motionMedia?.addEventListener?.('change', onMotionChange)
+  const unsubStore = store.subscribe(() => {
+    onMotionChange()
+    syncObserverMode()
+  })
   const unsubDir = dirAccess.subscribe(() => { if (isPickerEnabled()) scheduleScan() })
 
   syncObserverMode()
@@ -3023,6 +3051,7 @@ export function createSessionModelPickerBridge({
         cancelAnimationFrame(dragRaf)
         dragRaf = 0
       }
+      motionMedia?.removeEventListener?.('change', onMotionChange)
       try { unsubStore() } catch { /* ignore */ }
       try { unsubDir() } catch { /* ignore */ }
       stopObserving()

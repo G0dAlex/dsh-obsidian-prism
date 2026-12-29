@@ -95,20 +95,23 @@ function supportsCssLinear() {
   }
 }
 
-export function createSpringChoreography(store) {
-  const activeAnims = new WeakMap()
+export function prismMotionQuery(win = globalThis.window) {
+  try { return win?.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null }
+  catch { return null }
+}
 
-  const reducedMotion = () => {
-    try {
-      return Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-    } catch {
-      return false
-    }
-  }
+export function prismMotionReduced(cfg, media = prismMotionQuery()) {
+  return cfg?.motionLevel === 'off' || Boolean(media?.matches)
+}
+
+export function createSpringChoreography(store) {
+  const activeAnims = new Map()
+  const motionMedia = prismMotionQuery()
+  let disposed = false
 
   const activeTier = () => {
     const cfg = store.get()
-    if (!cfg.enabled || !cfg.springMotion || cfg.motionLevel === 'off' || reducedMotion()) return 'off'
+    if (disposed || !cfg.enabled || !cfg.springMotion || prismMotionReduced(cfg, motionMedia)) return 'off'
     return cfg.motionLevel
   }
 
@@ -125,23 +128,44 @@ export function createSpringChoreography(store) {
     try {
       const anim = el.animate(keyframes, { duration, easing, fill: opts.fill || 'none' })
       activeAnims.set(el, anim)
+      const forget = () => {
+        if (activeAnims.get(el) === anim) activeAnims.delete(el)
+      }
+      anim.onfinish = anim.oncancel = forget
       return anim
     } catch {
       return null
     }
   }
 
-  if (typeof document === 'undefined') {
-    return { spring, springLinear, dispose() {} }
+  let pressedEl = null
+  const cancelActive = () => {
+    pressedEl = null
+    for (const anim of activeAnims.values()) {
+      try { anim.cancel() } catch { /* already detached */ }
+    }
+    activeAnims.clear()
   }
 
-  let pressedEl = null
+  if (typeof document === 'undefined') {
+    return { spring, springLinear, dispose() { disposed = true; cancelActive() } }
+  }
 
   const findControl = (target) => {
     if (!target || typeof target.closest !== 'function') return null
     const ctl = target.closest('button, [role="button"], [role="tab"]')
     if (!ctl || ctl.disabled || ctl.getAttribute('aria-disabled') === 'true') return null
-    if (ctl.hasAttribute('data-dsh-motion-pop')) return null
+    // Only animate Prism surfaces and known native DSH controls. A foreign slot
+    // can be nested inside the composer, so check ownership before the allowlist.
+    if (ctl.closest('[data-dsh-motion-pop]')) return null
+    const owner = ctl.closest('[data-plugin], [data-plugin-id]')
+    const plugin = owner?.getAttribute('data-plugin') || owner?.getAttribute('data-plugin-id')
+    if (plugin && plugin !== 'dsh-obsidian-prism' && !plugin.startsWith('@deepseek-ai/dsh-client-')) return null
+    const own = ctl.closest('[id^="dsh-prism-"], [data-op-nav-owned], .op-ag-header-btn, .op-ov-header-toggle')
+    if (!own) {
+      if (ctl.closest('[role="dialog"], dialog, [popover], [role="listbox"]')) return null
+      if (!ctl.closest('[data-composer-card], [data-sidebar-list-area], [data-sidebar-toggle], [data-sidebar-right-expand], [data-conversation-header-corner]')) return null
+    }
     // Avoid scaling CSS-anchored popover triggers or menu items, where transient transform/scale
     // layers can jitter portaled anchor positioning in DSH 0.3.0+.
     const hasPopup = ctl.getAttribute('aria-haspopup')
@@ -166,6 +190,11 @@ export function createSpringChoreography(store) {
     spring(ctl, [{ scale: '0.965' }, { scale: '1' }], { preset: 'snappy' })
   }
 
+  const onMotionChange = () => {
+    if (activeTier() === 'off') cancelActive()
+  }
+  const unsub = store.subscribe?.(onMotionChange)
+  motionMedia?.addEventListener?.('change', onMotionChange)
   document.addEventListener('pointerdown', onPointerDown, { passive: true })
   document.addEventListener('pointerup', releasePressed, { passive: true })
   document.addEventListener('pointercancel', releasePressed, { passive: true })
@@ -174,7 +203,10 @@ export function createSpringChoreography(store) {
     spring,
     springLinear,
     dispose() {
-      pressedEl = null
+      disposed = true
+      cancelActive()
+      unsub?.()
+      motionMedia?.removeEventListener?.('change', onMotionChange)
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('pointerup', releasePressed)
       document.removeEventListener('pointercancel', releasePressed)

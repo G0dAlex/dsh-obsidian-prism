@@ -14,6 +14,7 @@
  *   - Pure DOM creation (zero raw HTML injection) and lossless teardown on dispose.
  */
 import { createTranslator } from '../../shared/i18n.js'
+import { prismMotionReduced } from './motion-engine.js'
 import { prismSessionId, prismOwnsNode, explicitPrismPath, createArtifactPicker } from './reading-nav.js'
 import { nativeArtifactActions, nativeTabPath, nativeSessionScope } from './native-artifacts.js'
 
@@ -796,7 +797,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       sec.animTimer = 0
     }
     sec.btn.setAttribute('aria-expanded', expanded ? 'true' : 'false')
-    const canAnim = animate && store.get().motionLevel !== 'off'
+    const canAnim = animate && !prismMotionReduced(store.get())
     if (expanded) {
       sec.list.hidden = false
       if (canAnim) {

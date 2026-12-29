@@ -26,6 +26,7 @@
 import { createTranslator } from '../../shared/i18n.js'
 import { estimateDshContextTokens } from './context-estimator.js'
 import { mountPhysicalWaterVial } from './vial-core.js'
+import { prismMotionQuery, prismMotionReduced } from './motion-engine.js'
 import { findPrismComposer, prismComposerHasCaret } from './composer-target.js'
 import { prismSessionId } from './reading-nav.js'
 
@@ -884,6 +885,8 @@ export function attachSessionTelemetryController(ctx, React, store) {
           lastTs = 0
         }
 
+        const motionMedia = prismMotionQuery()
+        const isReducedMotion = () => prismMotionReduced(store.get(), motionMedia)
         let vialInst = null
         let hasBootSplashed = false
         let gridEl = null
@@ -936,6 +939,10 @@ export function attachSessionTelemetryController(ctx, React, store) {
         const scheduleVialFrame = (markInteractive = false) => {
           if (markInteractive) lastInteractionAt = Date.now()
           if (disposed || !vialInst || !isVialVisible() || doc.hidden) return
+          if (isReducedMotion()) {
+            if (!vialInst.isSettled()) vialInst.step(0.016)
+            return
+          }
           if (!rafId && typeof requestAnimationFrame === 'function') {
             lastTs = 0
             rafId = requestAnimationFrame(renderVialFrame)
@@ -977,15 +984,6 @@ export function attachSessionTelemetryController(ctx, React, store) {
         let modeAnimCleanup = null
         let modeBtnAnimTimer = 0
         let modeBtnAnimEl = null
-
-        const isReducedMotion = () => {
-          if (store.get().motionLevel === 'off') return true
-          try {
-            return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-          } catch {
-            return false
-          }
-        }
 
         const clearModeBtnAnim = () => {
           if (modeBtnAnimTimer) {
@@ -1048,7 +1046,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
           well.appendChild(cvWrap)
 
           const isDarkNow = Boolean(doc.body && doc.body.hasAttribute('data-ds-dark-theme'))
-          const reduceM = store.get().motionLevel === 'off'
+          const reduceM = isReducedMotion()
           vialInst = mountPhysicalWaterVial(cv, {
             isDark: isDarkNow,
             streaming: Boolean(!reduceM && m.running),
@@ -1072,11 +1070,20 @@ export function attachSessionTelemetryController(ctx, React, store) {
                 fill: fNow,
                 maxTokens: latestMetrics.contextWindow || 512000,
                 hoveredSlice,
-                streaming: Boolean(cfgNow.motionLevel !== 'off' && latestMetrics.running),
+                streaming: Boolean(!isReducedMotion() && latestMetrics.running),
                 ratios: latestMetrics.breakdown.map((b) => b.ratio),
               }
             },
           })
+
+          if (vialInst.getRendererMode() === 'none') {
+            // Keep percentage updates even when the webview has no drawing backend.
+            disposeVial()
+            cv.style.display = 'none'
+            cvWrap.removeAttribute('title')
+            cvWrap.classList.add('is-static')
+            rail.style.setProperty('--op-pulse-level', pctText)
+          }
 
           const wellFt = doc.createElement('div')
           wellFt.className = 'op-pulse-well-ft'
@@ -1312,6 +1319,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
           if (currentTabRefs.ctxPct) {
             currentTabRefs.ctxPct.setAttribute('data-warn', warnLevel)
             currentTabRefs.ctxPct.textContent = pctText
+            if (railEl && !vialInst) railEl.style.setProperty('--op-pulse-level', pctText)
           }
           if (currentTabRefs.wellFt) {
             currentTabRefs.wellFt.textContent = m.tps !== null
@@ -1460,7 +1468,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
           head.className = 'op-pulse-head'
           head.addEventListener('pointerdown', (ev) => {
             if (ev.target && ev.target.closest && ev.target.closest('button')) return
-            if (vialMode !== 'vial') return
+            if (vialMode !== 'vial' || !vialInst || isReducedMotion()) return
             dragSlosh = true
             dragLastX = ev.clientX || 0
             head.setAttribute('data-dragging', '1')
@@ -2045,7 +2053,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
           }
 
           if (vialInst) {
-            if (!hasBootSplashed && store.get().motionLevel !== 'off') {
+            if (!hasBootSplashed && !isReducedMotion()) {
               hasBootSplashed = true
               vialInst.impulse(1.1)
               vialInst.spawnDroplet()
@@ -2087,7 +2095,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
         renderPopoverBody()
         try {
           window.__dshPrismSlosh = (imp = 1.6) => {
-            if (vialInst) {
+            if (vialInst && !isReducedMotion()) {
               vialInst.impulse(imp)
               wakeVial(true)
             }
@@ -2101,8 +2109,22 @@ export function attachSessionTelemetryController(ctx, React, store) {
         doc.addEventListener('pointerdown', onOutsideDown, true)
         doc.addEventListener('keydown', onKey, true)
 
+        // A preference change should not remount the popover or its WebGL context.
+        let reduced = isReducedMotion()
+        const syncMotion = () => {
+          const next = isReducedMotion()
+          if (disposed || next === reduced) return
+          reduced = next
+          stopRaf()
+          onWindowUp()
+          vialInst?.setReducedMotion(reduced)
+          if (!reduced) wakeVial()
+        }
+        motionMedia?.addEventListener?.('change', syncMotion)
+
         // Preserve the canvas, hover targets and open tab when only the reminder changes.
         const stopLimits = store.subscribe(next => {
+          syncMotion()
           if (!disposed && currentTabRefs && activeTab === 'current') {
             paintContextLimits(currentTabRefs.trk, currentTabRefs.limits, next)
           }
@@ -2120,8 +2142,10 @@ export function attachSessionTelemetryController(ctx, React, store) {
               // A late timing or cache update should not wake a sleeping vial.
               if (vialInst && (activity || levelChanged)) {
                 vialInst.setLevel(Math.max(0.06, Math.min(0.95, next.usedFraction)))
-                if (activity && next.running) vialInst.impulse(0.35)
-                wakeVial(true)
+                if (!isReducedMotion()) {
+                  if (activity && next.running) vialInst.impulse(0.35)
+                  wakeVial(true)
+                }
               }
               // Update labels, bars, and KPI tiles in-place — NEVER destroy/recreate WebGL2 canvas!
               if (!updateCurrentTabInPlace(next)) {
@@ -2137,6 +2161,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
           clearModeBtnAnim()
           disposeVial()
           stopLimits()
+          motionMedia?.removeEventListener?.('change', syncMotion)
           clearInterval(refreshTimer)
           if (compactResetTimer) clearTimeout(compactResetTimer)
           window.removeEventListener('pointermove', onWindowMove, true)

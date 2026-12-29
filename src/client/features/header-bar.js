@@ -291,8 +291,8 @@ export function createHeaderBarController(store, ctx, deps = {}) {
           )
         } catch { /* ignore */ }
       }).catch(() => {})
-      if (vt.finished && typeof vt.finished.finally === 'function') {
-        vt.finished.finally(done)
+      if (vt.finished && typeof vt.finished.then === 'function') {
+        vt.finished.then(done, done)
         vtGuardTimer = setTimeout(done, 900)
       } else {
         vtGuardTimer = setTimeout(done, 420)
