@@ -69,6 +69,8 @@ function buildClient() {
     'src/client/features/wallpaper-procedural.js',
     'src/client/features/wallpaper.js',
     'src/client/features/home-plaque.js',
+    'src/client/features/mascot-winter-decor.js',
+    'src/client/features/mascot-hop-transition.js',
     'src/client/features/dual-mascot-rig.js',
     'src/client/features/mascot-bond-i18n.js',
     'src/client/features/mascot-bond-core.js',

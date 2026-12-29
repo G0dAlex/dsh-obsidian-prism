@@ -3343,8 +3343,8 @@ export function initDualMascotRig(root = typeof globalThis !== "undefined" ? glo
           if (hr && hr.width > 0 && hr.height > 0 && (x < hr.left - 24 || x > hr.right + 24 || y < hr.top - 48 || y > hr.bottom + 24)) return false;
         } catch {}
       }
-      const scope = hostEl.closest?.('[data-testid="conversation-view"],[data-tiling-pane],[data-side-panel-body]') || doc;
-      const btns = scope?.querySelectorAll?.('.agy-scroll-bottom');
+      const scope = hostEl.closest?.('[data-conversation-content],[data-testid="conversation-view"],[data-tiling-pane],[data-side-panel-body]') || doc;
+      const btns = scope?.querySelectorAll?.('.agy-scroll-bottom, [class*="_toBottom"]:not([class*="_toBottomSlot"])');
       if (!btns?.length) return false;
       for (const b of btns) {
         if (!b || b.hidden || b.getAttribute?.('aria-hidden') === 'true') continue;

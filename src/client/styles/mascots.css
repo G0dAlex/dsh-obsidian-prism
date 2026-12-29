@@ -15,9 +15,23 @@
   overflow: visible !important;
 }
 
-/* Give the DSH sticky composer seat subtle roof headroom when mascots are perched */
+/* Give the DSH sticky composer seat & Hero composer stack roof headroom when mascots are perched */
 html[data-dsh-prism="on"][data-ag-cs-has-crab="1"] [data-conversation-content]:not([data-content-phase="hero"]) [data-composer-seat] {
-  padding-top: 38px;
+  padding-top: 56px;
+}
+
+html[data-dsh-prism="on"][data-ag-cs-has-crab="1"] [class*="_composerHero"] [data-ag-cs-crab-anchor="composer"],
+html[data-dsh-prism="on"][data-ag-cs-has-crab="1"] [class*="_composerHero"] [data-ag-cs-crab-anchor="queued"] {
+  margin-top: 64px;
+}
+
+html[data-dsh-prism="on"][data-ag-cs-has-crab="1"] [class*="_heroWorkspaceRow"] {
+  position: relative !important;
+  z-index: 26 !important;
+}
+
+html[data-dsh-prism="on"][data-ag-cs-has-crab="1"] [class*="_toBottomSlot"] {
+  z-index: 10;
 }
 
 #dsh-prism-mascot-stage.ag-cs-crab {

@@ -6,16 +6,24 @@
  *   - `dual-mascot-rig.js` (4 main pixel species: Clawd Crab, Purple Cat, Ice Dragon, DeepSeek Whale;
  *     3 mini crabs: Cowboy, Shades, Wizard; 11 time-of-day illuminated habitat props;
  *     full drag/throw/bounce/stack/poke/feed/duet/slash-theater/typing/rim-light physics rig)
+ *   - `mascot-winter-decor.js` (Clawd pixel Santa hat, shell/claw snow dust & warm red-gold scarf)
+ *   - `mascot-hop-transition.js` (cross-pane dive-out -> pop-in & vertical roof hop-up / gravity-land)
  *   - `mascot-bond-core.js` + `mascot-bond-i18n.js` (Lv.1–Lv.5 intimacy + 18-entry interaction Codex)
- *   - `mascot-codex-theme.js` + `mascot-codex-ui.js` (Swiss Optical v3 Bond Codex modal)
+ *   - `mascot-codex-theme.js` + `mascot-codex-ui.js` (Swiss Optical v3 Bond Codex modal & Dock summary card)
  *
  * DSH 0.4.0 integration:
- *   - Anchors directly onto `[data-composer-card]` roof (active chat & Hero screen) with zero box clipping.
- *   - Auto-yields cleanly when external `PC2005-cloud/dsh-pet` (`petApi7340`) is detected.
- *   - Mirrors DSH theme, palette, accent, motion, blur, and open-menu peek states to upstream rig attrs.
- *   - Bridges live DSH streaming, error, turn completion, model camp, typing, slash commands, and prism rim light.
+ *   - Session-owned `[data-composer-card]` anchoring (respects `prismSessionId`, `prismOwnsNode`,
+ *     `data-composer-session` / `data-conversation-session`, and excludes `[data-conversation-variant="embedded"]`).
+ *   - Preserves live `<canvas>` stage across in-place composer card replacements while animating cross-card hops
+ *     and queued/attachment roof vertical transitions (`roof-land`).
+ *   - Bridges all 13 upstream `NOTIFY` events (`send`, `slash-cmd`, `streamDone`, `aura-complete`, `files-changed`,
+ *     `code-copied`, `ripple`, `vial-opened`, `vial-high`, `campSwitch`, `model-shift`, `orchestrator`, `effort-tier`,
+ *     plus `activity`, `roof-land`, `host-sleep`) so all 18 Codex entries (including secret `#chroma_cat`) unlock naturally.
  */
 import { createTranslator } from '../../shared/i18n.js'
+import { prismOwnsNode, prismSessionId } from './reading-nav.js'
+import { initMascotWinterDecor } from './mascot-winter-decor.js'
+import { initMascotHopTransition } from './mascot-hop-transition.js'
 import { initDualMascotRig } from './dual-mascot-rig.js'
 import { initMascotBondI18n } from './mascot-bond-i18n.js'
 import { initMascotBondCore } from './mascot-bond-core.js'
@@ -23,18 +31,33 @@ import { initMascotCodexTheme } from './mascot-codex-theme.js'
 import { initMascotCodexUi } from './mascot-codex-ui.js'
 
 const MASCOT_STAGE_ID = 'dsh-prism-mascot-stage'
+const PULSE_POPOVER_ID = 'dsh-prism-pulse-popover'
 const ANCHOR_ATTR = 'data-ag-cs-crab-anchor'
 const HAS_CRAB_ATTR = 'data-ag-cs-has-crab'
+const LONG_TASK_AURA_MS = 15000
 
 const MIRRORED_HTML_ATTRS = Object.freeze([
   'data-ag-cs-theme',
   'data-ag-cs-palette',
+  'data-ag-cs-light-preset',
   'data-ag-cs-accent',
   'data-ag-cs-motion',
   'data-ag-cs-win-blur',
   'data-ag-cs-model-menu',
   HAS_CRAB_ATTR,
 ])
+
+const SLASH_CMD_RE = /^\/(plan|goal|boost|teamwork|swarm|browser|compact|schedule|grill-me|grill|learn)(?:\s|$)/i
+
+/**
+ * Normalize a slash command draft prefix into an upstream `dual-mascot-rig` slash theater key.
+ */
+export function normalizeMascotSlashCmd(rawText) {
+  const m = SLASH_CMD_RE.exec(String(rawText || '').trim())
+  if (!m) return ''
+  const cmd = m[1].toLowerCase()
+  return cmd === 'grill' ? 'grill-me' : cmd
+}
 
 /**
  * Translate DSH config mascot mode into upstream `dual-mascot-rig` spec string.
@@ -106,41 +129,468 @@ export function detectDshPetService(ctx) {
   return false
 }
 
-function detectModelCamp(card, hostCtx) {
-  const classify = (raw) => {
-    const s = String(raw || '').toLowerCase()
-    if (!s) return ''
-    if (/claude|sonnet|opus|haiku|anthropic/.test(s)) return 'claude'
-    if (/gemini|gemma|neon|carbon|helium|hydrogen|google/.test(s)) return 'gemini'
-    if (/gpt|o1|o3|o4|codex|openai/.test(s)) return 'gpt'
-    if (/deepseek|r1|v3|v4/.test(s)) return 'deepseek'
-    return ''
+function readNodeRect(el) {
+  if (!el || typeof el.getBoundingClientRect !== 'function') return null
+  try {
+    const r = el.getBoundingClientRect()
+    const width = Number(r?.width) || 0
+    const height = Number(r?.height) || 0
+    if (!r || !Number.isFinite(r.left) || !Number.isFinite(r.top) || width <= 0 || height <= 0) return null
+    return {
+      left: r.left,
+      top: r.top,
+      width,
+      height,
+      right: Number.isFinite(r.right) ? r.right : r.left + width,
+      bottom: Number.isFinite(r.bottom) ? r.bottom : r.top + height,
+      cx: r.left + width * 0.5,
+      cy: r.top,
+    }
+  } catch {
+    return null
   }
+}
+
+function isNodeVisible(el) {
+  if (!el || el.isConnected === false || el.hidden) return false
+  if (el.getAttribute?.('aria-hidden') === 'true' || el.hasAttribute?.('inert')) return false
+  if (el.style?.display === 'none' || el.style?.visibility === 'hidden') return false
+  if (el.closest?.('[hidden], [inert], [aria-hidden="true"]')) return false
+  return true
+}
+
+/**
+ * Resolve whether Clawd winter decor (Santa hat, shell/claw snow dust & warm scarf) is active.
+ * `mascotWinter`: `'on'` | `'off'` | `'auto'` (default `'auto'`: Dec/Jan or host winter overlay).
+ */
+export function resolveMascotWinter(cfg = {}, doc = null, now = new Date()) {
+  const mode = String(cfg?.mascotWinter || 'auto').trim().toLowerCase()
+  if (mode === 'on') return true
+  if (mode === 'off') return false
+  try {
+    const d = doc || (typeof document !== 'undefined' ? document : null)
+    if (d && typeof d.querySelectorAll === 'function') {
+      const overlays = d.querySelectorAll('[data-testid="holiday-snow-overlay"], [data-dsh-winter="1"], [data-holiday-snow="1"]')
+      for (let i = 0; i < overlays.length; i += 1) {
+        if (isNodeVisible(overlays[i])) return true
+      }
+    }
+  } catch { /* ignore */ }
+  const dt = now instanceof Date ? now : new Date(now)
+  const month = Number.isFinite(dt.getTime()) ? dt.getMonth() : -1
+  return month === 11 || month === 0
+}
+
+function classifyCampFromText(raw) {
+  const s = String(raw || '').toLowerCase()
+  if (!s) return ''
+  if (/claude|sonnet|opus|haiku|anthropic/.test(s)) return 'claude'
+  if (/gemini|gemma|neon|carbon|helium|hydrogen|google/.test(s) && !/deepseek/.test(s)) return 'gemini'
+  if (/gpt|chatgpt|o1|o3|o4|codex|openai/.test(s)) return 'gpt'
+  if (/deepseek|ds-v\d|\br1\b|\bv3\b|\bv4\b|深度求索/.test(s)) return 'deepseek'
+  return ''
+}
+
+function classifyEffortTierFromText(raw) {
+  const s = String(raw || '').trim().toLowerCase()
+  if (!s) return ''
+  if (/\b(max|xhigh|extra|ultra|deepest)\b|最高|超高|极高|超深/.test(s)) return 'xhigh'
+  if (/\b(high|deep)\b|(?:^|[\s·/|-])高(?:$|[\s·/|-])/.test(s)) return 'high'
+  if (/\b(medium|med|mid|balanced|normal)\b|(?:^|[\s·/|-])中(?:$|[\s·/|-])/.test(s)) return 'medium'
+  if (/\b(low|minimal|lite|fast)\b|极低|(?:^|[\s·/|-])低(?:$|[\s·/|-])/.test(s)) return 'low'
+  if (/\b(off|none|disabled)\b|关闭/.test(s)) return 'off'
+  return ''
+}
+
+function cleanModelSignature(raw) {
+  return String(raw || '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*(?:·|-|\|)?\s*(?:Max|XHigh|High|Medium|Low|Minimal|Off|None|最高|超高|极高|高|中|低|关闭)\s*$/i, '')
+    .trim()
+    .toLowerCase()
+}
+
+function parseTeamEnabledText(text) {
+  const s = String(text || '').trim().toLowerCase()
+  if (!s) return null
+  if (s === '开启' || s === '已开启' || s === 'on' || s === 'enabled' || s === 'true') return true
+  if (s === '关闭' || s === '已关闭' || s === 'off' || s === 'disabled' || s === 'false') return false
+  if (s.includes('已开启') || /\benabled\b/.test(s)) return true
+  if (s.includes('已关闭') || /\bdisabled\b/.test(s)) return false
+  return null
+}
+
+/**
+ * Inspect active DSH session services (`modelDirectories`, `sessions`) and composer DOM
+ * for live model camp, model identity, reasoning effort tier, and Agent Team / Orchestrator status.
+ */
+export function detectSessionModelSignals(card, hostCtx = null, sessionId = null, doc = null) {
+  const d = doc || card?.ownerDocument || (typeof document !== 'undefined' ? document : null)
+  let camp = ''
+  let modelName = ''
+  let tier = ''
+  let orchestrator = false
+  let hasOrchSignal = false
+
+  // 1. Cordis modelDirectories snapshot (authoritative per-session model & effort selection)
+  try {
+    const modelDirs = typeof hostCtx?.get === 'function' ? hostCtx.get('modelDirectories') : hostCtx?.modelDirectories
+    const dir = modelDirs && typeof modelDirs.directoryFor === 'function'
+      ? modelDirs.directoryFor(sessionId || undefined)
+      : null
+    const snap = dir?.store?.getSnapshot?.() || null
+    const cur = snap?.current || snap?.selection || snap?.selected || null
+    if (cur && typeof cur === 'object') {
+      const provider = String(cur.provider ?? cur.providerId ?? cur.providerID ?? '').trim()
+      const model = String(cur.model ?? cur.modelId ?? cur.modelID ?? '').trim()
+      const effort = String(cur.reasoningEffort ?? cur.effort ?? cur.thinkingEffort ?? '').trim()
+      if (model || provider) {
+        modelName = model || provider
+        camp = classifyCampFromText(`${model} ${provider}`)
+        if (/orchestrator/i.test(model)) { orchestrator = true; hasOrchSignal = true }
+      }
+      if (effort) tier = classifyEffortTierFromText(effort) || effort.toLowerCase()
+    }
+  } catch { /* ignore */ }
+
+  // 2. Cordis sessions service active row fallback
   try {
     const sessSvc = typeof hostCtx?.get === 'function' ? hostCtx.get('sessions') : hostCtx?.sessions
     const snap = sessSvc?.list?.getSnapshot?.()
-    const activeId = sessSvc?.active?.getSnapshot?.() || sessSvc?.currentId || null
-    const activeSess = activeId && snap?.byId ? snap.byId[activeId] : null
-    const fromSess = classify(activeSess?.model || activeSess?.modelId || activeSess?.provider)
-    if (fromSess) return fromSess
-  } catch { /* ignore */ }
-  try {
-    if (card && typeof card.textContent === 'string') {
-      const fromCard = classify(card.textContent)
-      if (fromCard) return fromCard
+    const sid = sessionId || sessSvc?.active?.getSnapshot?.() || sessSvc?.currentId || null
+    const activeSess = sid && snap?.byId ? snap.byId[sid] : null
+    if (activeSess && typeof activeSess === 'object') {
+      const rawModel = activeSess.model || activeSess.modelId || activeSess.projectionValues?.contextTimeline?.model || ''
+      const rawProv = activeSess.provider || activeSess.providerId || activeSess.projectionValues?.contextTimeline?.provider || ''
+      if (!modelName && rawModel) modelName = String(rawModel).trim()
+      if (!camp) camp = classifyCampFromText(`${rawModel} ${rawProv}`)
+      if (!tier && activeSess.reasoningEffort) tier = classifyEffortTierFromText(activeSess.reasoningEffort)
+      for (const k of ['agentTeam', 'teamEnabled', 'orchestrator', 'isOrchestrator', 'swarm']) {
+        if (typeof activeSess[k] === 'boolean') {
+          orchestrator = activeSess[k]
+          hasOrchSignal = true
+          break
+        }
+      }
     }
   } catch { /* ignore */ }
-  return 'deepseek'
+
+  // 3. Composer card DOM attributes & model trigger button text fallback
+  try {
+    if (card) {
+      const attrModel = card.getAttribute?.('data-model') || card.getAttribute?.('data-model-id') || ''
+      const attrEffort = card.getAttribute?.('data-effort') || card.getAttribute?.('data-reasoning-effort') || ''
+      if (attrModel) {
+        if (!modelName) modelName = attrModel
+        if (!camp) camp = classifyCampFromText(attrModel)
+        if (/orchestrator/i.test(attrModel)) { orchestrator = true; hasOrchSignal = true }
+      }
+      if (attrEffort && !tier) tier = classifyEffortTierFromText(attrEffort)
+
+      const trigger = card.querySelector?.(
+        '[data-op-mp-trigger], [data-testid="model-selector-trigger"], [class*="_model"] button, button[aria-haspopup="menu"]'
+      )
+      const btnTxt = String(trigger?.textContent || '').replace(/\s+/g, ' ').trim()
+      if (btnTxt) {
+        if (!camp) camp = classifyCampFromText(btnTxt)
+        if (!modelName) modelName = cleanModelSignature(btnTxt)
+        if (!tier) tier = classifyEffortTierFromText(btnTxt)
+        if (/orchestrator/i.test(btnTxt)) { orchestrator = true; hasOrchSignal = true }
+      } else if (!camp && typeof card.textContent === 'string') {
+        camp = classifyCampFromText(card.textContent)
+        if (!modelName && camp) modelName = cleanModelSignature(card.textContent).slice(0, 48)
+        if (!tier) tier = classifyEffortTierFromText(card.textContent)
+      }
+
+      for (const attr of ['data-orchestrator', 'data-agent-team']) {
+        const v = card.getAttribute?.(attr) ?? card.closest?.(`[${attr}]`)?.getAttribute?.(attr)
+        if (v !== null && v !== undefined) {
+          orchestrator = v === '1' || v === 'true' || v === 'on'
+          hasOrchSignal = true
+        }
+      }
+    }
+  } catch { /* ignore */ }
+
+  // 4. DSH Agent Team menu item / effort bar DOM inspection
+  try {
+    if (!hasOrchSignal && d && typeof d.querySelector === 'function') {
+      const teamBtn = d.querySelector('button[data-model-menu-pane="agent-team"], [data-op-mp-team-toggle]')
+      if (teamBtn) {
+        const aria = teamBtn.getAttribute?.('aria-checked') ?? teamBtn.getAttribute?.('aria-pressed')
+        if (aria === 'true' || aria === 'false') {
+          orchestrator = aria === 'true'
+        } else {
+          const parsed = parseTeamEnabledText(teamBtn.textContent)
+          if (parsed !== null) orchestrator = parsed
+        }
+      } else if (d.querySelector('[data-testid="orchestrator-effort-bar"], [data-agent-team-active="1"]')) {
+        orchestrator = true
+      }
+    }
+  } catch { /* ignore */ }
+
+  const resolvedCamp = camp || 'deepseek'
+  const cleanSig = cleanModelSignature(modelName)
+  const modelSig = cleanSig ? `${resolvedCamp}:${cleanSig}` : resolvedCamp
+  const isHighTier = tier === 'high' || tier === 'xhigh'
+  return {
+    camp: resolvedCamp,
+    modelSig,
+    tier: tier || '',
+    isHighTier,
+    orchestrator: Boolean(orchestrator),
+  }
 }
 
-export function createPixelMascotsController(store, hostCtx = null) {
+/**
+ * Locate any visible queued message / steering / notice / todo roof card directly above `[data-composer-card]`
+ * within the same composer seat, plus top attachment shelf height inside the card.
+ */
+export function findQueuedRoofAnchor(card) {
+  if (!card || !card.isConnected) return { anchor: null, height: 0, attachHeight: 0 }
+  let attachHeight = 0
+  try {
+    const att = card.querySelector?.('[class*="_attachments"], [data-composer-attachments]')
+    if (att && isNodeVisible(att)) {
+      attachHeight = Math.round(Number(att.offsetHeight) || Number(readNodeRect(att)?.height) || 0)
+    }
+  } catch { /* ignore */ }
+
+  const isOwnPluginEl = (el) => {
+    if (!el || el.nodeType !== 1) return true
+    const id = String(el.id || '')
+    if (id === MASCOT_STAGE_ID || id === 'dsh-prism-conv-aura' || id === 'dsh-prism-context-guard') return true
+    if (el.hasAttribute?.('data-ag-owned') || el.hasAttribute?.('data-op-pe-owned')) return true
+    const cls = typeof el.className === 'string' ? el.className : ''
+    return /(?:^|\s)(?:ag-cs-|ag-v2-|op-conv-aura|op-pe-)/.test(cls)
+  }
+
+  const measureCandidate = (el) => {
+    if (!el || el === card || isOwnPluginEl(el) || !isNodeVisible(el)) return null
+    const explicit = Boolean(
+      el.matches?.('[data-testid="queued-messages-card"], [data-queued-messages], [data-composer-queue], [data-pending-steering]') ||
+      el.querySelector?.('[data-testid="queued-messages-card"], [data-queued-messages], [data-composer-queue], [data-pending-steering]')
+    )
+    const target = (explicit && el.querySelector?.('[data-testid="queued-messages-card"], [data-queued-messages], [data-composer-queue]')) || el
+    if (!isNodeVisible(target) || isOwnPluginEl(target)) return null
+    const h = Math.round(Number(target.offsetHeight) || Number(readNodeRect(target)?.height) || 0)
+    if (h > 1) return { anchor: target, height: h, attachHeight }
+    if (explicit) return { anchor: target, height: 48, attachHeight }
+    return null
+  }
+
+  // 1. Check preceding siblings inside `card.parentElement` (e.g. InputBar notice / queued banner)
+  const parent = card.parentElement
+  if (parent && parent !== card.ownerDocument?.body) {
+    const kids = Array.from(parent.children || [])
+    const cardIdx = kids.indexOf(card)
+    for (let i = cardIdx - 1; i >= 0; i -= 1) {
+      const hit = measureCandidate(kids[i])
+      if (hit) return hit
+    }
+  }
+
+  // 2. Check preceding siblings inside `[data-composer-seat]` / `composerBar` above `InputBar`
+  const seat = card.closest?.('[data-composer-seat]')
+  if (seat) {
+    let stop = card
+    while (stop.parentElement && stop.parentElement !== seat) {
+      const wrap = stop.parentElement
+      const kids = Array.from(wrap.children || [])
+      const idx = kids.indexOf(stop)
+      for (let i = idx - 1; i >= 0; i -= 1) {
+        const hit = measureCandidate(kids[i])
+        if (hit) return hit
+      }
+      stop = wrap
+    }
+    const seatKids = Array.from(seat.children || [])
+    const stopIdx = seatKids.indexOf(stop)
+    for (let i = stopIdx - 1; i >= 0; i -= 1) {
+      const hit = measureCandidate(seatKids[i])
+      if (hit) return hit
+    }
+  }
+
+  return { anchor: null, height: 0, attachHeight }
+}
+
+/**
+ * Measure roof widgets (such as `.op-pe-root[data-pe-dock="top"]`) to compute `leftReserveWidth`
+ * and `rightReserveWidth` so mascots never step on top-docked buttons.
+ */
+export function measureRoofReserveWidths(card, anchorTarget = null) {
+  const host = anchorTarget || card
+  if (!card || !host) return { leftReserveWidth: 0, rightReserveWidth: 0, shouldPeek: false }
+
+  const cr = readNodeRect(host) || readNodeRect(card)
+  const sw = Math.round(cr?.width || Number(host.offsetWidth) || Number(card.offsetWidth) || 0)
+  const widgets = []
+  try {
+    const peTopWrap = card.querySelector?.('.op-pe-root[data-pe-dock="top"] .op-pe-ear-wrap')
+    if (peTopWrap && isNodeVisible(peTopWrap)) widgets.push({ el: peTopWrap, side: 'left' })
+    const peAboveUndo = card.querySelector?.('.op-pe-root[data-pe-dock="right"][data-pe-undo-pos="above"] .op-pe-undo')
+    if (peAboveUndo && isNodeVisible(peAboveUndo)) widgets.push({ el: peAboveUndo, side: 'right' })
+    const customRoof = host.querySelectorAll?.('[data-ag-cs-top-toolbar] button, [data-ag-cs-top-toolbar] [role="button"], [data-composer-roof-widget]') || []
+    for (let i = 0; i < customRoof.length; i += 1) {
+      if (isNodeVisible(customRoof[i])) widgets.push({ el: customRoof[i], side: 'auto' })
+    }
+  } catch { /* ignore */ }
+
+  if (!widgets.length) return { leftReserveWidth: 0, rightReserveWidth: 0, shouldPeek: false }
+
+  if (cr && sw > 0) {
+    const spans = []
+    for (const w of widgets) {
+      const r = readNodeRect(w.el)
+      if (!r || r.width <= 1 || r.height <= 1) continue
+      const l = Math.max(0, r.left - cr.left)
+      const u = Math.min(sw, r.right - cr.left)
+      if (u > l + 1) spans.push([Math.max(0, l - 6), Math.min(sw, u + 8)])
+    }
+    if (spans.length > 0) {
+      spans.sort((a, b) => a[0] - b[0])
+      let b0 = 0
+      let b1 = 0
+      let bw = 0
+      let cur = 0
+      for (const [l, u] of spans) {
+        if (l - cur > bw) { b0 = cur; b1 = l; bw = l - cur }
+        if (u > cur) cur = u
+      }
+      if (sw - cur > bw) { b0 = cur; b1 = sw; bw = sw - cur }
+      if (bw < 104) return { leftReserveWidth: 0, rightReserveWidth: 0, shouldPeek: true }
+      return {
+        leftReserveWidth: Math.round(b0),
+        rightReserveWidth: Math.round(sw - b1),
+        shouldPeek: false,
+      }
+    }
+  }
+
+  // Headless / JSDOM fallback when layout rects are 0x0
+  let leftReserveWidth = 0
+  let rightReserveWidth = 0
+  for (const w of widgets) {
+    const ow = Math.round(Number(w.el.offsetWidth) || 0)
+    if (w.side === 'left') {
+      if (ow > 0) {
+        leftReserveWidth = Math.max(leftReserveWidth, 10 + ow + 8)
+      } else {
+        const hasUndo = Boolean(w.el.querySelector?.('.op-pe-undo:not([hidden])'))
+        leftReserveWidth = Math.max(leftReserveWidth, hasUndo ? 152 : 86)
+      }
+    } else if (w.side === 'right') {
+      rightReserveWidth = Math.max(rightReserveWidth, ow > 0 ? ow + 12 : 68)
+    }
+  }
+  return { leftReserveWidth, rightReserveWidth, shouldPeek: false }
+}
+
+function rectsOverlap(a, b, pad = 6) {
+  return (
+    b.right > a.left - pad &&
+    b.left < a.right + pad &&
+    b.bottom > a.top - pad &&
+    b.top < a.bottom + pad
+  )
+}
+
+function estimateStageRect(stageEl, anchorTarget) {
+  const sr = readNodeRect(stageEl)
+  if (sr) return sr
+  const ar = readNodeRect(anchorTarget)
+  if (!ar) return null
+  const top = ar.top - 75
+  return {
+    left: ar.left,
+    right: ar.right,
+    top,
+    bottom: ar.top + 9,
+    width: ar.width,
+    height: 84,
+    cx: ar.cx,
+    cy: top,
+  }
+}
+
+/**
+ * Evaluate whether floating menus/popovers (`[data-op-mp-enhanced="1"]`, `#dsh-prism-pulse-popover`,
+ * composer `[role="listbox"]`, etc.) are open and overlapping the mascot stage.
+ */
+export function shouldMascotPeekForOverlays(doc, win, stageEl, anchorTarget) {
+  const d = doc || (typeof document !== 'undefined' ? document : null)
+  if (!d) return { peek: false, vialOpen: false, modelMenuOpen: false }
+
+  const stageRect = estimateStageRect(stageEl, anchorTarget)
+  const popEl = typeof d.getElementById === 'function' ? d.getElementById(PULSE_POPOVER_ID) : null
+  const vialOpen = Boolean(popEl && isNodeVisible(popEl))
+
+  const overlapsStage = (el, defaultWhenUnmeasured = true) => {
+    if (!el || !isNodeVisible(el)) return false
+    const pr = readNodeRect(el)
+    if (stageRect && pr) return rectsOverlap(stageRect, pr, 8)
+    return defaultWhenUnmeasured
+  }
+
+  let peek = false
+  let modelMenuOpen = false
+
+  if (vialOpen && overlapsStage(popEl, true)) {
+    peek = true
+  }
+
+  const globalFlagOpen = Boolean(win && win.__dshPrismModelMenuOpen)
+  const menuCandidates = typeof d.querySelectorAll === 'function'
+    ? d.querySelectorAll('[data-op-mp-enhanced="1"], [data-model-menu], [role="menu"][data-state="open"]')
+    : []
+  let sawVisibleMenu = false
+  for (let i = 0; i < menuCandidates.length; i += 1) {
+    const m = menuCandidates[i]
+    if (!isNodeVisible(m) || m.getAttribute?.('data-state') === 'closed') continue
+    sawVisibleMenu = true
+    if (overlapsStage(m, true)) {
+      modelMenuOpen = true
+      peek = true
+    }
+  }
+  if (!sawVisibleMenu && globalFlagOpen) {
+    modelMenuOpen = true
+    peek = true
+  }
+
+  const listboxes = typeof d.querySelectorAll === 'function'
+    ? d.querySelectorAll('[data-composer-overlay] [role="listbox"], [role="listbox"], [data-testid="slash-command-menu"], .op-pe-menu:not([hidden])')
+    : []
+  for (let i = 0; i < listboxes.length; i += 1) {
+    const lb = listboxes[i]
+    if (!isNodeVisible(lb)) continue
+    // Ignore unrelated listboxes inside dialogs or sidebars when unmeasured
+    const inForeignScope = Boolean(lb.closest?.('[role="dialog"], aside, [data-sidebar-right-panel], #dsh-prism-studio-host'))
+    if (inForeignScope && !stageRect) continue
+    if (overlapsStage(lb, !inForeignScope)) {
+      peek = true
+      break
+    }
+  }
+
+  if (d.documentElement?.getAttribute?.('data-ag-pp-open') === '1') {
+    peek = true
+  }
+
+  return { peek, vialOpen, modelMenuOpen }
+}
+
+export function createPixelMascotsController(store, hostCtx = null, options = {}) {
   if (typeof document === 'undefined' || !document.body) {
     return {
       isDshPetPresent: () => false,
       setRimLight() {},
+      notify() {},
       triggerDemo() {},
       poke() {},
-      feed() {},
+      feed() { return false },
       setHabitatPreview() { return 'auto' },
       openCodex() { return false },
       getBondSummary: () => ({ lv: 1, done: 0, total: 18 }),
@@ -149,10 +599,14 @@ export function createPixelMascotsController(store, hostCtx = null) {
     }
   }
 
+  const nowFn = typeof options.now === 'function' ? options.now : () => Date.now()
   let stageEl = null
   let anchorEl = null
+  let focusedCard = null
   let rigApi = null
   let rigMod = null
+  let hopMod = null
+  let winterMod = null
   let bondMod = null
   let codexUiMod = null
   let codexDialog = null
@@ -162,12 +616,32 @@ export function createPixelMascotsController(store, hostCtx = null) {
   }
   let pollTimer = 0
   let domObs = null
+  let syncMicroQueued = false
   let destroyed = false
   let blurred = false
   let wasRunning = false
-  let lastErrorFlag = false
+  let runStartedAt = 0
+  let wasVialOpen = false
+  let wasVialHigh = false
+  let vialHighSessionKey = ''
+  let lastCamp = null
+  let lastModelSig = ''
+  let lastModelCtx = ''
+  let lastOrchestrator = null
+  let lastEffortTier = null
+  let lastHostSleep = false
   let lastSlashCmd = ''
   let lastSlashAt = 0
+  let lastCopyAt = 0
+  let lastActivityAt = 0
+  let lastRoofKind = ''
+  let lastQueuedRoofH = 0
+  let lastAttachRoofH = null
+  let lastCardRef = null
+  let lastCardLogicalKey = ''
+  let lastAnchorRect = null
+  let trackedFilesSessionKey = ''
+  const seenChangedFileNodes = new WeakSet()
   let ownsAgPrismBridge = false
 
   const syncAgPrismBridge = (active) => {
@@ -191,6 +665,12 @@ export function createPixelMascotsController(store, hostCtx = null) {
 
   const ensureUpstreamModules = () => {
     const g = typeof globalThis !== 'undefined' ? globalThis : window
+    if (!winterMod) {
+      try { winterMod = initMascotWinterDecor(g) } catch { winterMod = null }
+    }
+    if (!hopMod) {
+      try { hopMod = initMascotHopTransition(g) } catch { hopMod = null }
+    }
     if (!rigMod) {
       try { rigMod = initDualMascotRig(g) } catch { rigMod = null }
     }
@@ -217,11 +697,102 @@ export function createPixelMascotsController(store, hostCtx = null) {
   const isEnabled = () => {
     const cfg = store.get()
     if (!cfg || !cfg.enabled || cfg.mascot === 'off' || batterySaverActive()) return false
-    if (isDshPetPresent()) return false
+    if (cfg.conflictMode === 'host-first' && isDshPetPresent()) return false
     return toUpstreamMascotSpec(cfg.mascot) !== 'off'
   }
 
-  const syncMirroredRootAttrs = (active) => {
+  const isRippleActive = () => {
+    const cfg = store.get()
+    if (!cfg || !cfg.enabled || batterySaverActive() || reducedMotion()) return false
+    if (cfg.motionLevel === 'off' || !cfg.rippleMode || cfg.rippleMode === 'off') return false
+    if (cfg.ambientIntensity === 0 || cfg.ambientIntensity === '0') return false
+    if (document.documentElement?.getAttribute('data-dsh-prism-wallpaper') === 'on') return false
+    return true
+  }
+
+  const resolveActiveSessionId = () => {
+    const navSid = prismSessionId(hostCtx)
+    if (navSid !== null && navSid !== undefined && String(navSid).trim() !== '') {
+      return String(navSid).trim()
+    }
+    try {
+      const sessSvc = typeof hostCtx?.get === 'function' ? hostCtx.get('sessions') : hostCtx?.sessions
+      const activeId = sessSvc?.active?.getSnapshot?.() ?? sessSvc?.currentId ?? null
+      if (activeId !== null && activeId !== undefined && String(activeId).trim() !== '') {
+        return String(activeId).trim()
+      }
+    } catch { /* ignore */ }
+    return null
+  }
+
+  const readCardSessionTag = (node) => {
+    if (!node) return ''
+    try {
+      const direct = node.getAttribute?.('data-composer-session') || node.getAttribute?.('data-conversation-session')
+      if (direct) return String(direct).trim()
+      const owner = node.closest?.('[data-composer-session], [data-conversation-session], [data-session-id], [data-op-session-id]')
+      if (!owner) return ''
+      return String(
+        owner.getAttribute?.('data-composer-session') ||
+        owner.getAttribute?.('data-conversation-session') ||
+        owner.getAttribute?.('data-session-id') ||
+        owner.getAttribute?.('data-op-session-id') ||
+        ''
+      ).trim()
+    } catch {
+      return ''
+    }
+  }
+
+  const cardLogicalKeyOf = (card, sid) => {
+    if (!card) return ''
+    if (card.closest?.('[data-phase="hero"], [data-content-phase="hero"]')) return 'hero'
+    const tag = readCardSessionTag(card)
+    if (tag) return `session:${tag}`
+    return sid ? `session:${sid}` : 'default'
+  }
+
+  const listEligibleComposerCards = (sid) => {
+    const out = []
+    try {
+      const cards = document.querySelectorAll('[data-composer-card]')
+      for (let i = 0; i < cards.length; i += 1) {
+        const c = cards[i]
+        if (!c || !c.isConnected || c.hidden || c.style?.display === 'none') continue
+        if (c.closest?.('[hidden], [inert], [aria-hidden="true"], [role="dialog"], [data-conversation-variant="embedded"]')) continue
+        if (hopMod?.isSidePanelElement?.(c)) continue
+        if (sid) {
+          if (!prismOwnsNode(c, sid)) continue
+          const tagged = readCardSessionTag(c)
+          if (tagged && tagged !== sid) continue
+        }
+        out.push(c)
+      }
+    } catch { /* ignore */ }
+    return out
+  }
+
+  const findComposerCard = (sid = resolveActiveSessionId()) => {
+    const eligible = listEligibleComposerCards(sid)
+    if (!eligible.length) {
+      focusedCard = null
+      return null
+    }
+    let pool = eligible
+    if (sid) {
+      const exact = eligible.filter((c) => readCardSessionTag(c) === sid)
+      if (exact.length > 0) pool = exact
+    }
+    if (focusedCard && pool.includes(focusedCard)) return focusedCard
+    const activeCard = document.activeElement?.closest?.('[data-composer-card]') || null
+    if (activeCard && pool.includes(activeCard)) {
+      focusedCard = activeCard
+      return activeCard
+    }
+    return pool[0] || null
+  }
+
+  const syncMirroredRootAttrs = (active, modelMenuOpen = false) => {
     const html = document.documentElement
     if (!html) return
     if (!active) {
@@ -241,55 +812,104 @@ export function createPixelMascotsController(store, hostCtx = null) {
     }
     setAttr('data-ag-cs-theme', isDark ? 'dark' : 'light')
     setAttr('data-ag-cs-palette', cfg.palette || 'obsidian')
+    setAttr('data-ag-cs-light-preset', cfg.lightPreset || 'crystal')
     setAttr('data-ag-cs-accent', cfg.accentTone || 'follow')
     setAttr('data-ag-cs-motion', cfg.motionLevel || 'standard')
     setAttr('data-ag-cs-win-blur', blurred || document.hidden ? '1' : null)
-    const menuOpen = Boolean(
-      (typeof window !== 'undefined' && window.__dshPrismModelMenuOpen) ||
-      document.querySelector('[data-op-mp-enhanced="1"], [role="listbox"], [role="menu"][data-state="open"]')
-    )
-    setAttr('data-ag-cs-model-menu', menuOpen ? '1' : null)
+    setAttr('data-ag-cs-model-menu', modelMenuOpen ? '1' : null)
     setAttr(HAS_CRAB_ATTR, '1')
   }
 
-  const findComposerCard = () => {
-    try {
-      const cards = document.querySelectorAll('[data-composer-card]')
-      for (let i = 0; i < cards.length; i += 1) {
-        const c = cards[i]
-        if (!c || !c.isConnected) continue
-        if (c.closest?.('[hidden], [inert], [aria-hidden="true"]')) continue
-        return c
-      }
-    } catch { /* ignore */ }
-    return null
+  const resolveConversationScope = (card) => {
+    return card?.closest?.('[data-conversation-content]:not([data-conversation-variant="embedded"])') || document
   }
 
-  const probeLiveSession = () => {
+  const probeLiveSession = (card, sid) => {
     let running = false
     let hasError = false
+    let contextRatio = 0
+    const cfg = store.get()
+    const scope = resolveConversationScope(card)
+
     try {
       const sessSvc = typeof hostCtx?.get === 'function' ? hostCtx.get('sessions') : hostCtx?.sessions
       const snap = sessSvc?.list?.getSnapshot?.()
-      const activeId = sessSvc?.active?.getSnapshot?.() || sessSvc?.currentId || null
-      if (snap?.byId && activeId && snap.byId[activeId]?.running) running = true
+      const activeId = sid || sessSvc?.active?.getSnapshot?.() || sessSvc?.currentId || null
+      const activeRow = snap?.byId && activeId ? snap.byId[activeId] : null
+      if (activeRow?.running) running = true
+
+      let cp = activeRow?.projectionValues?.contextPressure || activeRow?.projections?.contextPressure || null
+      try {
+        const binding = activeId && sessSvc && typeof sessSvc.binding === 'function' ? sessSvc.binding(activeId) : null
+        const liveCp = binding?.session?.projections?.faceOf?.('contextPressure')?.getSnapshot?.()
+        if (liveCp && typeof liveCp === 'object') cp = liveCp
+      } catch { /* ignore */ }
+      if (cp && typeof cp === 'object') {
+        const used = Number(cp.projectedTokens ?? cp.pressureTokens)
+        const winTokens = Number(cp.contextWindow) || (Number(cfg?.vialCeilingK) || 200) * 1000
+        if (Number.isFinite(used) && used > 0 && winTokens > 0) {
+          contextRatio = Math.max(0, Math.min(1, used / winTokens))
+        }
+      }
     } catch { /* ignore */ }
+
     if (!running) {
       try {
-        running = Boolean(document.querySelector(
+        running = Boolean(scope.querySelector?.(
           '[data-chat-running], [data-streaming="true"], [data-streaming="1"], [data-running="true"], [data-dsh-prism-codex-state="running"], button[aria-label*="Stop"], button[aria-label*="停止"], button[aria-label*="取消生成"]'
         ))
       } catch { /* ignore */ }
     }
+
     try {
-      const errNodes = document.querySelectorAll('[data-chat-flow-kind="turn-error"], [data-dsh-prism-codex-state="error"], [role="alert"][data-error="true"]')
+      const errNodes = scope.querySelectorAll?.('[data-chat-flow-kind="turn-error"], [data-dsh-prism-codex-state="error"], [role="alert"][data-error="true"]') || []
       if (errNodes.length > 0) {
         const lastErr = errNodes[errNodes.length - 1]
-        const allSteps = document.querySelectorAll('[data-dsh-prism-codex-flow="1"]')
+        const allSteps = scope.querySelectorAll?.('[data-dsh-prism-codex-flow="1"]') || []
         hasError = allSteps.length === 0 || allSteps[allSteps.length - 1] === lastErr
       }
     } catch { /* ignore */ }
-    return { running, hasError }
+
+    if (contextRatio <= 0) {
+      try {
+        const guardBanner = document.getElementById('dsh-prism-context-guard')
+        if (guardBanner && isNodeVisible(guardBanner)) {
+          contextRatio = Math.max(0.85, (Number(cfg?.contextGuardThreshold) || 85) / 100)
+        } else if (card) {
+          const dock = card.parentElement?.querySelector?.('[data-composer-dock]') || null
+          const txt = String(dock?.textContent || '').replace(/(?:缓存(?:命中)?\s*|cache(?:\s*hit)?[^0-9]{0,8})\d+(?:\.\d+)?\s*%/gi, '')
+          const m = /(\d+(?:\.\d+)?)\s*%/.exec(txt)
+          if (m) contextRatio = Math.max(0, Math.min(1, parseFloat(m[1]) / 100))
+        }
+      } catch { /* ignore */ }
+    }
+
+    return { running, hasError, contextRatio }
+  }
+
+  const scanChangedFilesForSession = (card, sid, sessionKey, isInitialMount) => {
+    const scope = resolveConversationScope(card)
+    if (!scope || typeof scope.querySelectorAll !== 'function') return false
+    const sessionSwitched = trackedFilesSessionKey !== sessionKey
+    trackedFilesSessionKey = sessionKey
+    let sawNew = false
+    try {
+      const nodes = scope.querySelectorAll('[data-changed-files]')
+      for (let i = 0; i < nodes.length; i += 1) {
+        const n = nodes[i]
+        if (!n || n.closest?.('[data-conversation-variant="embedded"]')) continue
+        if (sid) {
+          if (!prismOwnsNode(n, sid)) continue
+          const tag = readCardSessionTag(n)
+          if (tag && tag !== sid) continue
+        }
+        if (!seenChangedFileNodes.has(n)) {
+          seenChangedFileNodes.add(n)
+          if (!isInitialMount && !sessionSwitched) sawNew = true
+        }
+      }
+    } catch { /* ignore */ }
+    return sawNew
   }
 
   const clearPoll = () => {
@@ -299,6 +919,9 @@ export function createPixelMascotsController(store, hostCtx = null) {
   const unmountStage = () => {
     clearPoll()
     if (domObs) { try { domObs.disconnect() } catch { /* ignore */ } domObs = null }
+    if (stageEl) {
+      try { hopMod?.cancelForStage?.(stageEl) } catch { /* ignore */ }
+    }
     if (rigApi) {
       try { rigApi.dispose() } catch { /* ignore */ }
       rigApi = null
@@ -311,46 +934,98 @@ export function createPixelMascotsController(store, hostCtx = null) {
       anchorEl = null
     }
     stageEl = null
+    focusedCard = null
     wasRunning = false
-    lastErrorFlag = false
-    syncMirroredRootAttrs(false)
+    runStartedAt = 0
+    wasVialOpen = false
+    wasVialHigh = false
+    vialHighSessionKey = ''
+    lastCamp = null
+    lastModelSig = ''
+    lastModelCtx = ''
+    lastOrchestrator = null
+    lastEffortTier = null
+    lastHostSleep = false
+    lastRoofKind = ''
+    lastQueuedRoofH = 0
+    lastAttachRoofH = null
+    lastCardRef = null
+    lastCardLogicalKey = ''
+    lastAnchorRect = null
+    trackedFilesSessionKey = ''
+    syncMirroredRootAttrs(false, false)
   }
 
   const canMountRealCanvas = () => {
     try {
       const probe = document.createElement('canvas')
-      return Boolean(probe && typeof probe.getContext === 'function' && probe.getContext('2d'))
+      if (!probe || typeof probe.getContext !== 'function') return false
+      if (/jsdom/i.test(window?.navigator?.userAgent || '') && Function.prototype.toString.call(probe.getContext).includes('esValue[implSymbol]')) return false
+      return Boolean(probe.getContext('2d'))
     } catch {
       return false
     }
   }
 
-  const buildRigState = (card) => {
+  const sameComposerSeat = (a, b) => {
+    if (!a || !b) return false
+    if (a === b) return true
+    const seatA = a.closest?.('[data-composer-seat]')
+    const seatB = b.closest?.('[data-composer-seat]')
+    if (seatA && seatB) return seatA === seatB
+    const pA = a.parentElement
+    const pB = b.parentElement
+    return Boolean(pA && pB && pA !== document.body && pA === pB)
+  }
+
+  const buildRigState = (card, anchorTarget, sid) => {
     const cfg = store.get()
     const spec = toUpstreamMascotSpec(cfg.mascot)
-    const { running, hasError } = probeLiveSession()
-    const camp = detectModelCamp(card, hostCtx)
-    const menuOpen = Boolean(
-      (typeof window !== 'undefined' && window.__dshPrismModelMenuOpen) ||
-      document.querySelector('[data-op-mp-enhanced="1"], [role="listbox"]')
-    )
-    const hasEnhancerTopPill = Boolean(card?.querySelector?.('.op-pe-trigger[data-dock="top"]'))
+    const { running, hasError, contextRatio } = probeLiveSession(card, sid)
+    const modelSignals = detectSessionModelSignals(card, hostCtx, sid, document)
+    const reserve = measureRoofReserveWidths(card, anchorTarget)
+    const overlayState = shouldMascotPeekForOverlays(document, window, stageEl, anchorTarget)
+    const shouldPeek = Boolean(overlayState.peek || reserve.shouldPeek)
+    const isReduced = reducedMotion() || cfg.motionLevel === 'off'
+    const winterNow = resolveMascotWinter(cfg, document)
+    const streamTier = modelSignals.isHighTier || modelSignals.orchestrator ? 3 : 2
     return {
-      camp,
-      mascot: spec,
-      streaming: running,
-      streamTier: 2,
-      hasError,
-      yieldMode: menuOpen ? 'peek' : 'none',
-      leapOffsetY: 0,
-      popoverRightWidth: 0,
-      leftReserveWidth: 0,
-      rightReserveWidth: hasEnhancerTopPill ? 52 : 0,
-      miniPileEnabled: /minis$|\+m$/.test(spec),
-      orchestrator: false,
-      reducedMotion: reducedMotion() || cfg.motionLevel === 'off',
-      winter: false,
+      rigState: {
+        camp: modelSignals.camp,
+        mascot: spec,
+        streaming: running,
+        streamTier,
+        hasError,
+        yieldMode: shouldPeek ? 'peek' : 'none',
+        leapOffsetY: 0,
+        popoverRightWidth: 0,
+        leftReserveWidth: reserve.leftReserveWidth,
+        rightReserveWidth: reserve.rightReserveWidth,
+        miniPileEnabled: /minis$|\+m$/.test(spec),
+        orchestrator: modelSignals.orchestrator,
+        reducedMotion: isReduced,
+        winter: winterNow,
+      },
+      modelSignals,
+      overlayState,
+      contextRatio,
     }
+  }
+
+  const isOwnMascotMutation = (rec) => {
+    const checkNode = (n) => {
+      if (!n) return true
+      const el = n.nodeType === 1 ? n : n.parentElement
+      if (!el) return false
+      if (el.id === MASCOT_STAGE_ID || el.id === 'ag-prism-mascot-hop-style' || el.id === 'ag-prism-habitat-light-css') return true
+      return Boolean(el.closest?.(`#${MASCOT_STAGE_ID}, [data-ag-mascot-codex-modal="1"]`))
+    }
+    if (rec.type === 'attributes') return checkNode(rec.target)
+    if (checkNode(rec.target)) return true
+    const added = Array.from(rec.addedNodes || [])
+    const removed = Array.from(rec.removedNodes || [])
+    const all = [...added, ...removed]
+    return all.length > 0 && all.every(checkNode)
   }
 
   const syncStage = () => {
@@ -359,13 +1034,21 @@ export function createPixelMascotsController(store, hostCtx = null) {
       unmountStage()
       return
     }
-    syncMirroredRootAttrs(true)
-    const card = findComposerCard()
-    const targetHost = card || document.body
-    const isFallback = !card
+    ensureUpstreamModules()
+    const cfg = store.get()
+    const sid = resolveActiveSessionId()
+    const card = findComposerCard(sid)
+    const roofInfo = card ? findQueuedRoofAnchor(card) : { anchor: null, height: 0, attachHeight: 0 }
+    const queuedCrabAnchor = roofInfo.anchor
+    const roofH = roofInfo.height
+    const attachH = roofInfo.attachHeight
+    const targetHost = queuedCrabAnchor || card || document.body
+    const nextAnchorKind = queuedCrabAnchor ? 'queued' : (card ? 'composer' : 'fallback')
+    const nextCardLogicalKey = cardLogicalKeyOf(card, sid)
+    const isInitialMount = !stageEl
 
     // The rig owns canvases and listeners on this exact node. Move it together
-    // with its children when DSH replaces the composer card.
+    // with its children when DSH replaces or switches the composer card.
     if (!stageEl) {
       const existing = document.getElementById(MASCOT_STAGE_ID)
       if (existing && existing.parentNode) existing.parentNode.removeChild(existing)
@@ -373,56 +1056,244 @@ export function createPixelMascotsController(store, hostCtx = null) {
       stageEl.id = MASCOT_STAGE_ID
       stageEl.className = 'ag-cs-crab ag-cs-dual-stage'
       stageEl.setAttribute('data-mascot-stage', 'true')
-      stageEl.setAttribute('aria-label', createTranslator(store.get().language).t('mascotStage'))
+      stageEl.setAttribute('aria-label', createTranslator(cfg.language).t('mascotStage'))
     }
 
-    if (stageEl.parentNode !== targetHost) {
-      if (anchorEl && anchorEl !== card) {
+    const prevParent = stageEl.parentElement || stageEl.parentNode || null
+    const prevAnchorKind = (prevParent && prevParent.getAttribute?.(ANCHOR_ATTR)) || lastRoofKind
+    const isReduced = reducedMotion() || cfg.motionLevel === 'off'
+    const hopBase = {
+      stageEl,
+      motionLevel: cfg.motionLevel || 'standard',
+      reducedMotion: isReduced,
+      doc: document,
+      win: window,
+    }
+
+    const commitAnchor = () => {
+      if (!stageEl || !targetHost || targetHost.isConnected === false) return false
+      const curParent = stageEl.parentElement || stageEl.parentNode || null
+      if (anchorEl && anchorEl !== targetHost) {
         try { anchorEl.removeAttribute(ANCHOR_ATTR) } catch { /* ignore */ }
       }
-      anchorEl = card || null
+      anchorEl = card ? targetHost : null
       if (card) {
-        card.setAttribute(ANCHOR_ATTR, 'composer')
+        targetHost.setAttribute(ANCHOR_ATTR, nextAnchorKind)
         stageEl.removeAttribute('data-op-mascot-fallback')
       } else {
         stageEl.setAttribute('data-op-mascot-fallback', '1')
       }
-      targetHost.appendChild(stageEl)
+      if (curParent !== targetHost) {
+        targetHost.appendChild(stageEl)
+        return true
+      }
+      return false
     }
 
-    const nextState = buildRigState(card)
-    stageEl.setAttribute('data-ag-mascot-peek', nextState.yieldMode === 'peek' ? '1' : '0')
+    const runVert = (fromAnchor, toAnchor, dir, deltaPx) => {
+      hopMod?.runVerticalRoofTransition?.({
+        ...hopBase,
+        fromAnchor,
+        toAnchor,
+        direction: dir,
+        deltaPx,
+        onComplete: () => {
+          if (!destroyed && dir === 'gravity-land') {
+            try { rigApi?.notify?.('roof-land', {}) } catch { /* ignore */ }
+          }
+        },
+      })
+    }
 
-    if (!rigApi && ensureUpstreamModules() && canMountRealCanvas()) {
+    let reattached = false
+    if (!prevParent) {
+      reattached = commitAnchor()
+    } else if (prevParent !== targetHost) {
+      const isVertRoof = Boolean(
+        card &&
+        ((prevAnchorKind === 'composer' && nextAnchorKind === 'queued' && sameComposerSeat(prevParent, targetHost)) ||
+         (prevAnchorKind === 'queued' && nextAnchorKind === 'composer' && (sameComposerSeat(prevParent, targetHost) || prevParent.isConnected === false || prevParent.hidden)))
+      )
+      if (isVertRoof && typeof hopMod?.runVerticalRoofTransition === 'function') {
+        reattached = commitAnchor()
+        runVert(prevParent, targetHost, nextAnchorKind === 'queued' ? 'hop-up' : 'gravity-land', roofH > 0 ? roofH : (lastQueuedRoofH || 48))
+      } else if (card && prevAnchorKind !== 'fallback' && prevParent.isConnected !== false && typeof hopMod?.runMascotHopTransition === 'function') {
+        const hopRes = hopMod.runMascotHopTransition({
+          ...hopBase,
+          fromAnchor: prevParent,
+          toAnchor: targetHost,
+          anchorKind: nextAnchorKind,
+          onCommitAnchor: () => {
+            if (destroyed || !stageEl || targetHost.isConnected === false) return false
+            commitAnchor()
+            try { rigApi?.syncPowerState?.() } catch { /* ignore */ }
+            return true
+          },
+        })
+        if (!hopRes?.animated) reattached = commitAnchor()
+      } else {
+        const detachedCrossRoute = Boolean(
+          card &&
+          prevAnchorKind !== 'fallback' &&
+          prevParent.isConnected === false &&
+          lastCardLogicalKey &&
+          nextCardLogicalKey &&
+          lastCardLogicalKey !== nextCardLogicalKey &&
+          lastAnchorRect
+        )
+        const cachedFromRect = lastAnchorRect
+        reattached = commitAnchor()
+        if (detachedCrossRoute && typeof hopMod?.runPopInTransition === 'function') {
+          hopMod.runPopInTransition({
+            ...hopBase,
+            fromRect: cachedFromRect,
+            toAnchor: targetHost,
+          })
+        }
+      }
+    } else {
+      const ts = hopMod?.getTransitionState?.()
+      if (ts?.active && ts.phase !== 'hop-up' && ts.phase !== 'gravity-land' && typeof hopMod?.runMascotHopTransition === 'function') {
+        hopMod.runMascotHopTransition({ ...hopBase, fromAnchor: prevParent, toAnchor: targetHost })
+      }
+      reattached = commitAnchor()
+      if (nextAnchorKind === 'queued' && roofH > 0 && lastQueuedRoofH > 0 && Math.abs(roofH - lastQueuedRoofH) >= 12) {
+        runVert(targetHost, targetHost, roofH > lastQueuedRoofH ? 'hop-up' : 'gravity-land', Math.abs(roofH - lastQueuedRoofH))
+      } else if (
+        nextAnchorKind === 'composer' &&
+        card &&
+        lastCardRef === card &&
+        lastAttachRoofH !== null &&
+        Math.abs(attachH - lastAttachRoofH) >= 12
+      ) {
+        runVert(targetHost, targetHost, attachH > lastAttachRoofH ? 'hop-up' : 'gravity-land', Math.abs(attachH - lastAttachRoofH))
+      }
+    }
+
+    if (nextAnchorKind === 'queued' && roofH > 0) lastQueuedRoofH = roofH
+    if (card) {
+      lastAttachRoofH = attachH
+      lastCardRef = card
+      lastCardLogicalKey = nextCardLogicalKey
+      const measuredRect = readNodeRect(targetHost)
+      if (measuredRect) lastAnchorRect = measuredRect
+    }
+    lastRoofKind = nextAnchorKind
+
+    const { rigState: nextState, modelSignals, overlayState, contextRatio } = buildRigState(card, targetHost, sid)
+    syncMirroredRootAttrs(true, overlayState.modelMenuOpen)
+
+    if (nextState.yieldMode === 'peek') stageEl.setAttribute('data-ag-mascot-peek', '1')
+    else stageEl.removeAttribute('data-ag-mascot-peek')
+
+    const sawNewChangedFiles = scanChangedFilesForSession(card, sid, nextCardLogicalKey, isInitialMount)
+
+    if (!rigApi && canMountRealCanvas()) {
       try {
         rigApi = rigMod.mountDualMascotStage(stageEl, nextState)
-        const hab = store.get().mascotHabitat || 'auto'
+        const hab = cfg.mascotHabitat || 'auto'
         if (hab && hab !== 'auto') rigApi?.setHabitatPreview?.(hab)
       } catch {
         rigApi = null
       }
     } else if (rigApi) {
       try {
+        const prevCamp = lastCamp
         rigApi.setState(nextState)
-        if (wasRunning && !nextState.streaming) {
+        if (reattached) rigApi.syncPowerState?.()
+
+        // 1. Streaming lifecycle (`streamDone` + `aura-complete` for >= 15s long tasks)
+        if (!wasRunning && nextState.streaming) {
+          runStartedAt = nowFn()
+        } else if (wasRunning && !nextState.streaming) {
+          const runElapsed = runStartedAt > 0 ? nowFn() - runStartedAt : 0
+          runStartedAt = 0
           rigApi.notify('streamDone', { error: nextState.hasError })
+          if (!nextState.hasError && runElapsed >= LONG_TASK_AURA_MS) {
+            rigApi.notify('aura-complete', {})
+          }
         }
-        if (nextState.hasError && !lastErrorFlag) {
-          rigApi.notify('error', {})
+
+        // 2. New `[data-changed-files]` card in active session
+        if (sawNewChangedFiles) {
+          rigApi.notify('files-changed', {})
+        }
+
+        // 3. Context Vial popover opened (`#dsh-prism-pulse-popover`)
+        if (overlayState.vialOpen && !wasVialOpen) {
+          rigApi.notify('vial-opened', {})
+        }
+
+        // 4. High context pressure warning (`>= 85%` or configured guard threshold, 10m cooldown inside rig)
+        const warnRatio = Math.min(0.85, Math.max(0.6, (Number(cfg.contextGuardThreshold) || 85) / 100))
+        if (vialHighSessionKey !== nextCardLogicalKey) {
+          vialHighSessionKey = nextCardLogicalKey
+          wasVialHigh = false
+        }
+        const isVialHigh = contextRatio >= warnRatio
+        if (isVialHigh && !wasVialHigh) {
+          rigApi.notify('vial-high', { ratio: contextRatio })
+        }
+        wasVialHigh = isVialHigh
+
+        // 5. Same-session model camp switch, model shift, orchestrator toggle & high/xhigh effort tier
+        const sameModelCtx = Boolean(lastModelCtx && lastModelCtx === nextCardLogicalKey)
+        if (sameModelCtx) {
+          if (prevCamp && nextState.camp !== prevCamp) {
+            rigApi.notify('campSwitch', { camp: nextState.camp, prevCamp })
+            rigApi.notify('model-shift', { camp: nextState.camp, model: modelSignals.modelSig })
+          } else if (lastModelSig && modelSignals.modelSig !== lastModelSig) {
+            rigApi.notify('model-shift', { camp: nextState.camp, model: modelSignals.modelSig })
+          }
+          if (lastOrchestrator !== null && lastOrchestrator !== nextState.orchestrator) {
+            rigApi.notify('orchestrator', { on: nextState.orchestrator })
+          }
+          if (lastEffortTier !== null && lastEffortTier !== modelSignals.tier && modelSignals.isHighTier) {
+            rigApi.notify('effort-tier', { tier: modelSignals.tier })
+          }
+        }
+
+        // 6. Host chat sleep mode sync
+        const chatSleep = document.documentElement?.getAttribute?.('data-ag-prism-mode') === 'chat'
+        if (chatSleep !== lastHostSleep) {
+          lastHostSleep = chatSleep
+          rigApi.notify('host-sleep', { sleep: chatSleep })
         }
       } catch { /* ignore */ }
     }
 
+    if (nextState.streaming && !wasRunning && runStartedAt === 0) {
+      runStartedAt = nowFn()
+    } else if (!nextState.streaming) {
+      runStartedAt = 0
+    }
     wasRunning = nextState.streaming
-    lastErrorFlag = nextState.hasError
+    wasVialOpen = overlayState.vialOpen
+    lastCamp = nextState.camp
+    lastModelSig = modelSignals.modelSig
+    lastModelCtx = nextCardLogicalKey
+    lastOrchestrator = nextState.orchestrator
+    lastEffortTier = modelSignals.tier
 
     if (!domObs && typeof MutationObserver === 'function' && document.body) {
       try {
-        domObs = new MutationObserver(() => {
+        domObs = new MutationObserver((records) => {
           if (destroyed || !isEnabled()) return
+          if (Array.isArray(records) && records.length > 0 && records.every(isOwnMascotMutation)) return
           const curCard = findComposerCard()
-          if (curCard && curCard !== anchorEl) syncStage()
-          else if (!stageEl || !stageEl.isConnected) syncStage()
+          const curRoof = curCard ? findQueuedRoofAnchor(curCard).anchor : null
+          const expectedHost = curRoof || curCard || document.body
+          if (!stageEl || !stageEl.isConnected || stageEl.parentNode !== expectedHost) {
+            syncStage()
+            return
+          }
+          if (!syncMicroQueued) {
+            syncMicroQueued = true
+            Promise.resolve().then(() => {
+              syncMicroQueued = false
+              if (!destroyed && isEnabled()) syncStage()
+            })
+          }
         })
         domObs.observe(document.body, { childList: true, subtree: true })
       } catch { domObs = null }
@@ -443,21 +1314,186 @@ export function createPixelMascotsController(store, hostCtx = null) {
     pollTimer = setTimeout(renderAndPlan, 1200)
   }
 
+  const readComposerEditorText = (card) => {
+    if (!card) return ''
+    const ed = card.querySelector?.('[data-composer-input], textarea, [contenteditable="true"], input')
+    if (!ed) return ''
+    if (typeof ed.value === 'string') return ed.value
+    return String(ed.innerText ?? ed.textContent ?? '')
+  }
+
+  const dispatchComposerSubmit = (card, explicitText = null) => {
+    if (destroyed || !isEnabled() || !rigApi) return
+    const rawTxt = String(explicitText !== null ? explicitText : readComposerEditorText(card)).trim()
+    const slashCmd = normalizeMascotSlashCmd(rawTxt)
+    if (slashCmd) {
+      const now = nowFn()
+      if (slashCmd !== lastSlashCmd || now - lastSlashAt >= 800) {
+        lastSlashCmd = slashCmd
+        lastSlashAt = now
+        try { rigApi.notify('slash-cmd', { cmd: slashCmd }) } catch { /* ignore */ }
+      }
+      return
+    }
+    try { rigApi.notify('send', {}) } catch { /* ignore */ }
+  }
+
+  const trackActiveComposerFromTarget = (target) => {
+    if (destroyed || !target?.closest || !isEnabled()) return
+    const card = target.closest('[data-composer-card]')
+    if (!card || card === focusedCard) return
+    const sid = resolveActiveSessionId()
+    const eligible = listEligibleComposerCards(sid)
+    if (!eligible.includes(card)) return
+    const decision = hopMod?.shouldTransferMascotFocus
+      ? hopMod.shouldTransferMascotFocus({ target, targetCard: card, currentCard: focusedCard || anchorEl, cards: eligible, doc: document })
+      : { allow: true }
+    if (decision?.allow) {
+      focusedCard = card
+      syncStage()
+    }
+  }
+
   const onInput = (ev) => {
     if (destroyed || !isEnabled() || !rigApi) return
     const t = ev?.target
-    if (!t || !t.closest?.('[data-composer-card]')) return
-    const text = typeof t.value === 'string' ? t.value : String(t.textContent || '')
+    const card = t?.closest?.('[data-composer-card]')
+    if (!card || card.closest?.('[data-conversation-variant="embedded"]')) return
+    const text = typeof t.value === 'string' ? t.value : String(t.innerText ?? t.textContent ?? '')
     try { rigApi.onUserType(text) } catch { /* ignore */ }
-    const slashMatch = text.trim().match(/^\/([a-z0-9_-]{2,20})\b/i)
-    if (slashMatch) {
-      const cmd = slashMatch[1].toLowerCase()
-      const now = Date.now()
-      if (cmd !== lastSlashCmd || now - lastSlashAt > 4000) {
-        lastSlashCmd = cmd
+    const slashCmd = normalizeMascotSlashCmd(text)
+    if (slashCmd) {
+      const now = nowFn()
+      if (slashCmd !== lastSlashCmd || now - lastSlashAt > 4000) {
+        lastSlashCmd = slashCmd
         lastSlashAt = now
-        try { rigApi.triggerDemo(`slash:${cmd}`) } catch { /* ignore */ }
+        try { rigApi.notify('slash-cmd', { cmd: slashCmd }) } catch { /* ignore */ }
       }
+    }
+  }
+
+  const onKeyDown = (ev) => {
+    if (destroyed || !isEnabled() || !rigApi || !ev) return
+    if (ev.key !== 'Enter' || ev.shiftKey || ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing || ev.keyCode === 229) return
+    const t = ev.target
+    const card = t?.closest?.('[data-composer-card]')
+    if (!card || card.closest?.('[data-conversation-variant="embedded"]')) return
+    const editable = t.closest?.('[data-composer-input], textarea, [contenteditable="true"], [role="textbox"]')
+    if (!editable) return
+    // Do not treat autocomplete selection Enter as message submission
+    const popup = card.querySelector?.('[data-composer-overlay] [role="listbox"]') || document.querySelector?.('[data-testid="slash-command-menu"]')
+    if (popup && isNodeVisible(popup)) return
+    const draft = typeof editable.value === 'string' ? editable.value : String(editable.innerText ?? editable.textContent ?? '')
+    const hasAttachment = Boolean(card.querySelector?.('[class*="_attachments"] img, [data-attachment]'))
+    if (!draft.trim() && !hasAttachment) return
+    trackActiveComposerFromTarget(editable)
+    dispatchComposerSubmit(card, draft)
+  }
+
+  const isSendButtonCandidate = (btn, card) => {
+    if (!btn || !card || !card.contains(btn)) return false
+    if (btn.disabled || btn.getAttribute?.('aria-disabled') === 'true') return false
+    if (btn.closest?.('[data-op-pe-owned="1"], [data-composer-overlay]')) return false
+    const label = `${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''} ${btn.getAttribute?.('data-testid') || ''} ${btn.textContent || ''}`.trim()
+    if (/stop|cancel|停止|取消|中断/i.test(label)) return false
+    if (btn.matches?.('[data-testid="send-button"], [data-testid="input-send-button"], button[type="submit"]')) return true
+    if (/\b(?:send|submit)\b|发送|提交/i.test(label)) return true
+    const cls = typeof btn.className === 'string' ? btn.className : ''
+    if (/_primary\b/.test(cls)) {
+      // DSH InputBar primary button renders `<rect>` when acting as Stop, and arrow `<path>` when acting as Send
+      if (btn.querySelector?.('svg rect') && !btn.querySelector?.('svg path')) return false
+      return true
+    }
+    return false
+  }
+
+  const isCodeCopyButtonCandidate = (btn) => {
+    if (!btn || btn.disabled || btn.getAttribute?.('aria-disabled') === 'true') return false
+    if (btn.closest?.('#dsh-prism-studio-host, [role="dialog"], [data-composer-card]')) return false
+    if (btn.getAttribute?.('data-op-ai') === 'copy-check') return true
+    if (btn.closest?.('pre, code, [data-code-block]')) return true
+    const label = `${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''} ${btn.textContent || ''}`
+    if (!/copy|复制/i.test(label)) return false
+    let cur = btn.parentElement
+    for (let depth = 0; cur && cur !== document.body && depth < 4; depth += 1, cur = cur.parentElement) {
+      if (cur.querySelector?.('pre, code')) return true
+    }
+    return false
+  }
+
+  const fireCodeCopied = () => {
+    if (destroyed || !isEnabled() || !rigApi) return
+    const now = nowFn()
+    if (now - lastCopyAt < 350) return
+    lastCopyAt = now
+    try { rigApi.notify('code-copied', {}) } catch { /* ignore */ }
+  }
+
+  const onDocClick = (ev) => {
+    if (destroyed || !isEnabled()) return
+    const t = ev?.target
+    if (!t || typeof t.closest !== 'function') return
+    const btn = t.closest('button, [role="button"]')
+    if (!btn) return
+
+    const card = btn.closest('[data-composer-card]')
+    if (card && !card.closest?.('[data-conversation-variant="embedded"]') && isSendButtonCandidate(btn, card)) {
+      trackActiveComposerFromTarget(btn)
+      dispatchComposerSubmit(card)
+      return
+    }
+
+    if (rigApi && isCodeCopyButtonCandidate(btn)) {
+      fireCodeCopied()
+    }
+  }
+
+  const onDocCopy = (ev) => {
+    if (destroyed || !isEnabled() || !rigApi) return
+    const toEl = (n) => (n && n.nodeType === 1 ? n : n?.parentElement || null)
+    const tgtEl = toEl(ev?.target)
+    if (tgtEl?.closest?.('pre, code')) {
+      fireCodeCopied()
+      return
+    }
+    try {
+      const sel = document.getSelection?.()
+      if (toEl(sel?.anchorNode)?.closest?.('pre, code') || toEl(sel?.focusNode)?.closest?.('pre, code')) {
+        fireCodeCopied()
+      }
+    } catch { /* ignore */ }
+  }
+
+  const onDocPointerDown = (ev) => {
+    if (destroyed || !isEnabled() || document.hidden || blurred) return
+    const t = ev?.target
+    if (t && typeof t.closest === 'function') {
+      trackActiveComposerFromTarget(t)
+    }
+    if (!rigApi) return
+    const now = nowFn()
+    if (now - lastActivityAt >= 1000) {
+      lastActivityAt = now
+      try { rigApi.notify('activity', {}) } catch { /* ignore */ }
+    }
+    if (isRippleActive() && stageEl && Number.isFinite(ev?.clientX)) {
+      const inOwnUi = Boolean(
+        stageEl.contains?.(t) ||
+        t?.closest?.('#dsh-prism-studio-host, [data-ag-mascot-codex-modal="1"]')
+      )
+      if (!inOwnUi) {
+        const sr = readNodeRect(stageEl)
+        const relX = Number(ev.clientX) - (sr ? sr.left : 0)
+        if (Number.isFinite(relX)) {
+          try { rigApi.notify('ripple', { x: relX }) } catch { /* ignore */ }
+        }
+      }
+    }
+  }
+
+  const onFocusIn = (ev) => {
+    if (!destroyed && isEnabled() && ev?.target?.closest) {
+      trackActiveComposerFromTarget(ev.target)
     }
   }
 
@@ -470,7 +1506,7 @@ export function createPixelMascotsController(store, hostCtx = null) {
   const onVis = () => {
     if (document.hidden) {
       clearPoll()
-      syncMirroredRootAttrs(isEnabled())
+      syncMirroredRootAttrs(isEnabled(), false)
       try { rigApi?.syncPowerState?.() } catch { /* ignore */ }
     } else {
       syncStage()
@@ -481,7 +1517,7 @@ export function createPixelMascotsController(store, hostCtx = null) {
   const onBlur = () => {
     blurred = true
     clearPoll()
-    syncMirroredRootAttrs(isEnabled())
+    syncMirroredRootAttrs(isEnabled(), false)
     try { rigApi?.syncPowerState?.() } catch { /* ignore */ }
   }
 
@@ -497,6 +1533,12 @@ export function createPixelMascotsController(store, hostCtx = null) {
   }
 
   document.addEventListener('input', onInput, true)
+  document.addEventListener('compositionend', onInput, true)
+  document.addEventListener('keydown', onKeyDown, true)
+  document.addEventListener('click', onDocClick, true)
+  document.addEventListener('copy', onDocCopy, true)
+  document.addEventListener('pointerdown', onDocPointerDown, { capture: true, passive: true })
+  document.addEventListener('focusin', onFocusIn, true)
   document.addEventListener('visibilitychange', onVis)
   window.addEventListener('blur', onBlur)
   window.addEventListener('focus', onFocus)
@@ -515,10 +1557,31 @@ export function createPixelMascotsController(store, hostCtx = null) {
     }
   })
 
+  let unsubSidebar = null
+  let unsubSessions = null
+  try {
+    const sidebar = typeof hostCtx?.get === 'function' ? hostCtx.get('sidebarRight') : hostCtx?.sidebarRight
+    if (typeof sidebar?.mounted?.subscribe === 'function') {
+      unsubSidebar = sidebar.mounted.subscribe(() => { if (!destroyed && isEnabled()) syncStage() })
+    }
+  } catch { /* optional desktop service */ }
+  try {
+    const sessSvc = typeof hostCtx?.get === 'function' ? hostCtx.get('sessions') : hostCtx?.sessions
+    if (typeof sessSvc?.list?.subscribe === 'function') {
+      unsubSessions = sessSvc.list.subscribe(() => { if (!destroyed && isEnabled()) syncStage() })
+    }
+  } catch { /* optional desktop service */ }
+
   syncStage()
 
   return {
     isDshPetPresent,
+    sync: syncStage,
+    notify(event, payload = {}) {
+      if (!destroyed && rigApi && typeof rigApi.notify === 'function') {
+        try { rigApi.notify(event, payload) } catch { /* ignore */ }
+      }
+    },
     setRimLight(info) {
       if (!destroyed && rigApi) {
         try { rigApi.setRimLight(info) } catch { /* ignore */ }
@@ -546,10 +1609,12 @@ export function createPixelMascotsController(store, hostCtx = null) {
       }
       return mode
     },
-    getBondSummary() {
+    getBondSummary(snapOverride = null) {
       ensureUpstreamModules()
-      let snap = null
-      try { snap = bondMod?.readSnapshot?.(window) || null } catch { snap = null }
+      let snap = snapOverride && typeof snapOverride === 'object' ? snapOverride : null
+      if (!snap) {
+        try { snap = bondMod?.readSnapshot?.(window) || null } catch { snap = null }
+      }
       if (!snap) {
         try {
           const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('ag-prism:mascot-bond-v1') : null
@@ -560,12 +1625,14 @@ export function createPixelMascotsController(store, hostCtx = null) {
       const pets = ['clawd', 'cat', 'dragon', 'whale']
       const thresholds = [0, 30, 90, 200, 360]
       let lv = 1
+      const petLevels = {}
       for (const k of pets) {
-        const xp = Number(snap?.pets?.[k]?.xp) || 0
+        const xp = Math.max(0, Math.floor(Number(snap?.pets?.[k]?.xp) || 0))
         let petLv = 1
         for (let i = 1; i < thresholds.length; i += 1) {
           if (xp >= thresholds[i]) petLv = i + 1
         }
+        petLevels[k] = { lv: petLv, xp }
         if (petLv > lv) lv = petLv
       }
       let done = 0
@@ -577,7 +1644,24 @@ export function createPixelMascotsController(store, hostCtx = null) {
           }
         }
       }
-      return { lv, done, total }
+      return { lv, done, total, pets: petLevels }
+    },
+    mountSummaryCard(opts = {}) {
+      if (destroyed) return null
+      ensureUpstreamModules()
+      if (!codexUiMod || typeof codexUiMod.mountDockSummaryCard !== 'function') return null
+      try {
+        return codexUiMod.mountDockSummaryCard({
+          doc: opts.doc || document,
+          win: opts.win || window,
+          styleRoot: opts.styleRoot || null,
+          container: opts.container || null,
+          tr: opts.tr,
+          onOpenCodex: opts.onOpenCodex,
+        })
+      } catch {
+        return null
+      }
     },
     openCodex(selectedPet) {
       if (destroyed || !store.get().enabled) return false
@@ -605,7 +1689,17 @@ export function createPixelMascotsController(store, hostCtx = null) {
       if (destroyed) return
       destroyed = true
       unsub()
+      try { unsubSidebar?.() } catch { /* ignore */ }
+      try { unsubSessions?.() } catch { /* ignore */ }
+      unsubSidebar = null
+      unsubSessions = null
       document.removeEventListener('input', onInput, true)
+      document.removeEventListener('compositionend', onInput, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('click', onDocClick, true)
+      document.removeEventListener('copy', onDocCopy, true)
+      document.removeEventListener('pointerdown', onDocPointerDown, true)
+      document.removeEventListener('focusin', onFocusIn, true)
       document.removeEventListener('visibilitychange', onVis)
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('focus', onFocus)
@@ -614,6 +1708,8 @@ export function createPixelMascotsController(store, hostCtx = null) {
       closeCodex()
       unmountStage()
       syncAgPrismBridge(false)
+      try { hopMod?.dispose?.(document) } catch { /* ignore */ }
+      try { codexUiMod?.dispose?.(document) } catch { /* ignore */ }
       try { rigMod?.dispose?.(document) } catch { /* ignore */ }
     },
   }

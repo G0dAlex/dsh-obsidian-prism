@@ -43,6 +43,7 @@ export const CONFIG_SCHEMA = Object.freeze({
   wallpaperConvOverlay: Object.freeze({ type: 'integer', min: 0, max: 100, default: 40 }),
   mascot: Object.freeze({ type: 'mascot', values: Object.freeze(['off', 'deepy', 'crab', 'minis', 'quad', 'quad-minis']), default: 'off' }),
   mascotHabitat: Object.freeze({ type: 'enum', values: Object.freeze(['auto', 'lamp', 'lantern', 'candle', 'campfire', 'crystal', 'starjar', 'cactus', 'hourglass', 'coffee', 'books', 'vinyl']), default: 'auto' }),
+  mascotWinter: Object.freeze({ type: 'enum', values: Object.freeze(['auto', 'on', 'off']), default: 'auto' }),
   vialEnabled: Object.freeze({ type: 'boolean', default: true }),
   capsuleSkin: Object.freeze({ type: 'boolean', default: true }),
   vialCeilingK: Object.freeze({ type: 'enum', values: Object.freeze(['128', '200', '512']), default: '200' }),

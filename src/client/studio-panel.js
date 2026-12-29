@@ -810,6 +810,176 @@ const SHADOW_CSS = `
 .placement-notice:empty {
   display: none;
 }
+/* Companions Tab: Squad Lineup Swatch Badge & Upstream Dock Summary Card Bridge */
+.dock {
+  --ink-primary: #F1F5F9;
+  --ink-secondary: #CBD5E1;
+  --ink-muted: #94A3B8;
+  --sw-trk: rgba(255, 255, 255, 0.055);
+  --sw-trk-bd: rgba(255, 255, 255, 0.11);
+  --sw-sep: rgba(255, 255, 255, 0.08);
+  --sw-surf-in: rgba(255, 255, 255, 0.035);
+  --swiss-cursor: #E2E8F0;
+  --swiss-qpill-hover: rgba(255, 255, 255, 0.075);
+  --swiss-baseline: rgba(255, 255, 255, 0.28);
+  --hairline-strong: rgba(255, 255, 255, 0.22);
+}
+.backdrop[data-light="1"] .dock {
+  --ink-primary: #0F172A;
+  --ink-secondary: #334155;
+  --ink-muted: #64748B;
+  --sw-trk: rgba(15, 23, 42, 0.055);
+  --sw-trk-bd: rgba(15, 23, 42, 0.11);
+  --sw-sep: rgba(15, 23, 42, 0.08);
+  --sw-surf-in: #FFFFFF;
+  --swiss-cursor: #2563EB;
+  --swiss-qpill-hover: #F1F5FF;
+  --swiss-baseline: rgba(37, 99, 235, 0.35);
+  --hairline-strong: rgba(15, 23, 42, 0.22);
+}
+.mascot-lineup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.028);
+}
+.backdrop[data-light="1"] .mascot-lineup {
+  border-color: rgba(15, 23, 42, 0.09);
+  background: #FFFFFF;
+}
+.mascot-lineup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mascot-lineup-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mascot-geo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.backdrop[data-light="1"] .mascot-geo {
+  background: #F1F5F9;
+  border-color: rgba(15, 23, 42, 0.08);
+}
+.mascot-geo-pip {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex: none;
+}
+.mascot-geo-pip[data-off="1"] {
+  width: 12px;
+  height: 4px;
+  border-radius: 999px;
+  corner-shape: round !important;
+}
+.mascot-geo-mini {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  background: #FB923C;
+  flex: none;
+}
+.mascot-bond-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: ui-monospace, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  background: var(--sw-trk);
+  border: 1px solid var(--sw-trk-bd);
+  color: var(--ink-secondary);
+}
+.mascot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mascot-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  font-size: 11.5px;
+  font-weight: 500;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: var(--sw-surf-in);
+  color: var(--ink-primary);
+}
+.mascot-codex-host {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--sw-sep);
+  background: rgba(255, 255, 255, 0.02);
+}
+.backdrop[data-light="1"] .mascot-codex-host {
+  background: #FFFFFF;
+}
+.mascot-codex-host .prism-row-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+.mascot-codex-host .ctrl-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+.mascot-codex-host .prism-codex-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.055);
+  color: inherit;
+  border-radius: 8px;
+  padding: 5px 11px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.backdrop[data-light="1"] .mascot-codex-host .prism-codex-btn {
+  border-color: rgba(15, 23, 42, 0.14);
+  background: #FFFFFF;
+}
+.mascot-codex-host .prism-codex-btn:hover {
+  border-color: rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.10);
+}
+.backdrop[data-light="1"] .mascot-codex-host .prism-codex-btn:hover {
+  border-color: #2563EB;
+  background: #F1F5FF;
+}
+.mascot-codex-host .prism-codex-live-dot,
+.mascot-codex-host .prism-codex-track,
+.mascot-codex-host .prism-codex-track-fill,
+.mascot-codex-host .prism-codex-pet-bar,
+.mascot-codex-host .prism-codex-pet-fill {
+  corner-shape: round !important;
+}
 @media (max-width: 620px) {
   .dock { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .rail { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid rgba(255,255,255,0.08); padding: 8px; }
@@ -877,6 +1047,7 @@ export function createStudioPanel(store, services = {}) {
   let returnFocus = null
   let cssDraft = null
   let stopPlacement = null
+  let stopCompanions = null
   let currentTab = activeTab
   let selectedWallpaperIds = new Set()
   const index = prismSettingIndex(DOCK_TABS)
@@ -1264,6 +1435,7 @@ export function createStudioPanel(store, services = {}) {
     pendingRenderAfterDrag = false
     captureCancel?.()
     stopPlacement?.()
+    stopCompanions?.()
     const prevBody = backdrop.querySelector('.body')
     if (prevBody) savedScrollByTab[currentTab] = prevBody.scrollTop || 0
     currentTab = activeTab
@@ -1781,7 +1953,7 @@ export function createStudioPanel(store, services = {}) {
         return `r:${parts.join(',')}${m ? '+m' : ''}`
       }
       const curRoster = parseLocalRoster(cfg.mascot)
-      const bondInfo = mascotSvc?.getBondSummary?.() || { lv: 1, done: 0, total: 18 }
+      let bondInfo = mascotSvc?.getBondSummary?.() || { lv: 1, done: 0, total: 18 }
       const customSlots = [
         ['c', t('masRoleClawd'), '#d97757'],
         ['k', t('masRoleCat'), '#947fd6'],
@@ -1811,7 +1983,121 @@ export function createStudioPanel(store, services = {}) {
         ['theater', t('actMascotTheater')],
         ['toss', t('actMascotToss')],
       ]
-      const mascotActive = cfg.mascot !== 'off' && !dshPetActive
+      const dshPetYielded = dshPetActive && cfg.conflictMode === 'host-first'
+      const mascotActive = cfg.mascot !== 'off' && !dshPetYielded
+
+      // Active Squad Geometric Pip Badge & Species Lineup Chips (mirrors upstream dock-tab-mascot.js)
+      const activeSpeciesSlots = customSlots.slice(0, 4).filter(([k]) => curRoster[k] > 0)
+      const geoPips = activeSpeciesSlots.length === 0 && !curRoster.minis
+        ? [dockEl('span', { className: 'mascot-geo-pip', 'data-off': '1', style: 'background:#64748b' })]
+        : [
+            ...activeSpeciesSlots.map(([, , hex]) => dockEl('span', { className: 'mascot-geo-pip', style: `background:${hex}` })),
+            ...(curRoster.minis ? [0, 1, 2].map(() => dockEl('span', { className: 'mascot-geo-mini' })) : []),
+          ]
+      const lineupChips = []
+      for (const [k, label, hex] of customSlots) {
+        const on = k === 'm' ? curRoster.minis : curRoster[k] > 0
+        if (!on) continue
+        lineupChips.push(dockEl('span', {
+          className: 'mascot-chip',
+          'data-mascot-role': k,
+          style: `border-color:${hex}`,
+          text: label,
+        }))
+      }
+      if (!lineupChips.length) {
+        lineupChips.push(dockEl('span', {
+          className: 'mascot-chip',
+          'data-mascot-role': 'off',
+          text: t('optMascotOff'),
+        }))
+      }
+      const bondPillEl = dockEl('span', {
+        className: 'mascot-bond-pill',
+        'data-testid': 'prism-mascot-status-pill',
+        text: `Lv.${bondInfo.lv} · ${bondInfo.done}/${bondInfo.total}`,
+      })
+      const lineupCard = dockEl('div', { className: 'mascot-lineup', 'data-testid': 'prism-mascot-lineup' }, [
+        dockEl('div', { className: 'mascot-lineup-head' }, [
+          dockEl('div', { className: 'mascot-lineup-left' }, [
+            dockEl('div', { className: 'mascot-geo', 'aria-hidden': 'true' }, geoPips),
+            dockEl('span', { className: 'lbl', text: t('lblMascotLineup') }),
+          ]),
+          bondPillEl,
+        ]),
+        dockEl('div', { className: 'mascot-chips' }, lineupChips),
+      ])
+
+      // Mount upstream `mountDockSummaryCard` inside Shadow DOM + subscribe live to `ag-prism:mascot-bond-updated`
+      const codexHost = dockEl('div', { className: 'mascot-codex-host', 'data-testid': 'prism-mascot-codex-card' })
+      const codexTr = (key, vars) => {
+        if (key === 'masCodexBtn') return t('btnOpenCodex')
+        if (key === 'masCodexDesc') return t('masCodexDesc')
+        if (key === 'masRoleCrab') return t('masRoleClawd')
+        if (key === 'masRoleCat') return t('masRoleCat')
+        if (key === 'masRoleDragon') return t('masRoleDragon')
+        if (key === 'masRoleWhale') return t('masRoleWhale')
+        if (key === 'masCodexSummary' && vars && typeof vars === 'object') {
+          return t('masCodexSummary')
+            .replaceAll('{lv}', String(vars.lv ?? 1))
+            .replaceAll('{done}', String(vars.done ?? 0))
+            .replaceAll('{total}', String(vars.total ?? 18))
+        }
+        return t(key)
+      }
+      const handleOpenCodex = (_ev, selectedPet) => {
+        const ok = mascotSvc?.openCodex?.(selectedPet)
+        if (!ok) setToast(t('lblMascotCodex'))
+      }
+      const toRosterSpecForSummary = (raw) => (raw === 'deepy' ? 'r:w1' : (raw || 'off'))
+      const cdxCardApi = mascotSvc?.mountSummaryCard?.({
+        doc: document,
+        win: window,
+        styleRoot: shadow,
+        container: codexHost,
+        tr: codexTr,
+        onOpenCodex: handleOpenCodex,
+      }) || null
+      let fallbackCodexLabel = null
+      if (cdxCardApi?.el) {
+        codexHost.appendChild(cdxCardApi.el)
+        cdxCardApi.syncRoster?.(toRosterSpecForSummary(cfg.mascot))
+        const synced = cdxCardApi.syncBond?.()
+        if (synced) bondInfo = synced
+      } else {
+        fallbackCodexLabel = dockEl('div', {
+          className: 'lbl',
+          'data-testid': 'prism-mascot-codex-summary',
+          text: `${t('lblMascotCodex')} · Lv.${bondInfo.lv} (${bondInfo.done}/${bondInfo.total})`,
+        })
+        codexHost.appendChild(dockEl('div', { className: 'row-inline' }, [
+          fallbackCodexLabel,
+          dockEl('button', {
+            type: 'button',
+            className: 'btn',
+            'data-testid': 'prism-mascot-codex-open',
+            text: t('btnOpenCodex'),
+            onClick: (ev) => handleOpenCodex(ev),
+          }),
+        ]))
+      }
+      bondPillEl.textContent = `Lv.${bondInfo.lv} · ${bondInfo.done}/${bondInfo.total}`
+      const onBondUpdated = (ev) => {
+        const snap = ev?.detail?.snapshot || null
+        const nextBond = cdxCardApi?.syncBond?.(snap) || mascotSvc?.getBondSummary?.(snap) || bondInfo
+        bondInfo = nextBond
+        bondPillEl.textContent = `Lv.${nextBond.lv} · ${nextBond.done}/${nextBond.total}`
+        if (fallbackCodexLabel) {
+          fallbackCodexLabel.textContent = `${t('lblMascotCodex')} · Lv.${nextBond.lv} (${nextBond.done}/${nextBond.total})`
+        }
+      }
+      window.addEventListener('ag-prism:mascot-bond-updated', onBondUpdated)
+      stopCompanions = () => {
+        window.removeEventListener('ag-prism:mascot-bond-updated', onBondUpdated)
+        try { cdxCardApi?.dispose?.() } catch { /* ignore */ }
+        stopCompanions = null
+      }
+
       sections.push(dockEl('section', { className: 'group' }, [
         dockEl('div', { className: 'group-title', text: t('secCompanions') }),
         renderToggle(t('lblVialEnabled'), t('descVialEnabled'), cfg.vialEnabled, (v) => store.update({ vialEnabled: v })),
@@ -1821,7 +2107,8 @@ export function createStudioPanel(store, services = {}) {
           ['200', '200K'],
           ['512', '512K'],
         ], (v) => store.update({ vialCeilingK: v })),
-        dockEl('div', { className: 'desc', text: dshPetActive ? t('dshPetDetected') : t('dshPetHint') }),
+        dockEl('div', { className: 'desc', text: dshPetActive ? (dshPetYielded ? t('dshPetYielded') : t('dshPetDetected')) : t('dshPetHint') }),
+        lineupCard,
         renderSegmented(t('lblMascot'), t('descMascot'), cfg.mascot, [
           ['off', t('optMascotOff')],
           ['crab', t('optMascotCrab')],
@@ -1837,7 +2124,9 @@ export function createStudioPanel(store, services = {}) {
             const on = k === 'm' ? curRoster.minis : curRoster[k] > 0
             return dockEl('button', {
               type: 'button',
+              'aria-pressed': on ? 'true' : 'false',
               'data-active': on ? '1' : '0',
+              'data-tavern-slot': k,
               text: label,
               style: on ? `box-shadow:inset 0 0 0 1px ${hex};` : '',
               onClick: () => {
@@ -1849,20 +2138,27 @@ export function createStudioPanel(store, services = {}) {
             })
           })),
         ]),
+        renderSegmented(t('lblMascotWinter'), t('descMascotWinter'), cfg.mascotWinter || 'auto', [
+          ['auto', t('optWinterAuto')],
+          ['on', t('optWinterOn')],
+          ['off', t('optWinterOff')],
+        ], (v) => store.update({ mascotWinter: v })),
         dockEl('div', { className: 'row' }, [
           dockEl('div', { className: 'lbl', text: t('lblMascotHabitat') }),
           dockEl('div', { className: 'desc', text: t('descMascotHabitat') }),
-          dockEl('div', { className: 'seg' }, habChoices.map(([id, label]) => (
-            dockEl('button', {
+          dockEl('div', { className: 'seg' }, habChoices.map(([id, label]) => {
+            const on = (cfg.mascotHabitat || 'auto') === id
+            return dockEl('button', {
               type: 'button',
-              'data-active': (cfg.mascotHabitat || 'auto') === id ? '1' : '0',
+              'aria-pressed': on ? 'true' : 'false',
+              'data-active': on ? '1' : '0',
               text: label,
               onClick: () => {
                 store.update({ mascotHabitat: id })
                 mascotSvc?.setHabitatPreview?.(id)
               },
             })
-          ))),
+          })),
         ]),
         mascotActive ? dockEl('div', { className: 'row' }, [
           dockEl('div', { className: 'lbl', text: t('lblMascotActions') }),
@@ -1875,18 +2171,7 @@ export function createStudioPanel(store, services = {}) {
             })
           ))),
         ]) : null,
-        dockEl('div', { className: 'row-inline' }, [
-          dockEl('div', { className: 'lbl', text: `${t('lblMascotCodex')} · Lv.${bondInfo.lv} (${bondInfo.done}/${bondInfo.total})` }),
-          dockEl('button', {
-            type: 'button',
-            className: 'btn',
-            text: t('btnOpenCodex'),
-            onClick: () => {
-              const ok = mascotSvc?.openCodex?.()
-              if (!ok) setToast(t('lblMascotCodex'))
-            },
-          }),
-        ]),
+        codexHost,
       ].filter(Boolean)))
     } else {
       const cgList = dockEl('div', { className: 'cg-list' }, cgReport.entries.length === 0
@@ -2147,6 +2432,7 @@ export function createStudioPanel(store, services = {}) {
     if (!isOpen || ev.defaultPrevented || ev.isComposing || ev.keyCode === 229 || ev.repeat || captureCancel) return
     const target = ev.composedPath?.()[0] || ev.target
     if (ev.key === 'Escape') {
+      if (document.querySelector('[data-ag-mascot-codex-modal="1"]')) return
       if (backdrop.dataset.side === '1' && !shadow.contains(target)) return
       ev.preventDefault()
       ev.stopPropagation()
@@ -2177,6 +2463,7 @@ export function createStudioPanel(store, services = {}) {
     syncThemeWatcher()
     captureCancel?.()
     stopPlacement?.()
+    stopCompanions?.()
     unsub()
     document.removeEventListener('keydown', onKeyDown)
     if (statusTimer) clearTimeout(statusTimer)

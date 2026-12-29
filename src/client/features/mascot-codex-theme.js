@@ -124,6 +124,7 @@ export function initMascotCodexTheme(root = typeof globalThis !== "undefined" ? 
 
   function drawPetPortrait(canvas, win, kind, lv = 1, scale = 2) {
     if (!canvas || typeof canvas.getContext !== 'function') return false;
+    if (/jsdom/i.test(win?.navigator?.userAgent || '') && Function.prototype.toString.call(canvas.getContext).includes('esValue[implSymbol]')) return false;
     let ctx = null;
     try { ctx = canvas.getContext('2d'); } catch { return false; }
     if (!ctx || typeof ctx.fillRect !== 'function') return false;
