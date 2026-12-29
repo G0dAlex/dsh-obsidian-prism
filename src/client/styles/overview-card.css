@@ -709,21 +709,12 @@ body:not([data-ds-dark-theme]) .op-ov-menu {
   color: var(--dsw-alias-label-primary, var(--op-ink-1, #F5F5F7));
 }
 
-#dsh-prism-overview-card svg.op-ov-ico,
+/* Keep the SVG's requested size (13px tasks, 14px rows). */
 .op-ov-row > svg.op-ov-ico,
 .op-ov-item > svg.op-ov-ico {
-  width: 14px;
-  height: 14px;
-  min-width: 14px;
-  max-width: 14px;
   flex: none;
   opacity: 0.64;
   transition: opacity 130ms ease;
-}
-
-.op-ov-row:hover > svg.op-ov-ico,
-.op-ov-item:hover > svg.op-ov-ico {
-  opacity: 0.96;
 }
 
 .op-ov-row-label {
@@ -920,6 +911,11 @@ html[data-dsh-prism-motion="off"] .op-ov-sec-list[data-op-ov-sec-anim] {
 .op-ov-item[data-row-running="1"] > svg.op-ov-ico {
   color: var(--op-accent, var(--dsw-alias-brand-primary, #669DF6));
   opacity: 0.94;
+}
+
+.op-ov-row:hover > svg.op-ov-ico,
+.op-ov-item:hover > svg.op-ov-ico {
+  opacity: 0.96;
 }
 
 .op-ov-item[data-row-status="failed"] .op-ov-item-dot {

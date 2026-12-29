@@ -10,6 +10,8 @@
  *   - Opt-in (`sidePanelVtabs: false` by default) with complete lossless teardown.
  */
 
+import { createTranslator } from '../../shared/i18n.js'
+
 const VTABS_ROOT = 'data-dsh-prism-vtabs'
 const VTABS_INDEX = 'data-dsh-prism-vtab-index'
 const VTABS_COMPACT = 'data-dsh-prism-vtabs-compact'
@@ -118,10 +120,20 @@ export function createSidePanelVtabsController(store, options = {}) {
     const effW = compactMode ? VTABS_MIN_W : railWidth
     list.setAttribute?.(VTABS_COMPACT, compactMode ? '1' : '0')
     list.style?.setProperty?.('--op-vtabs-width', `${effW}px`)
+    const { t } = createTranslator(store.get().language)
+    const sash = list.querySelector?.(`[${VTABS_OWNED}="1"].op-vtabs-sash`)
+    if (sash) {
+      sash.setAttribute('aria-label', t('vtabsResize'))
+      sash.setAttribute('title', t('vtabsResize'))
+      sash.setAttribute('aria-valuenow', String(effW))
+      sash.setAttribute('aria-valuetext', t('vtabsWidth').replace('{width}', String(effW)))
+    }
     const toggleBtn = list.querySelector?.(`[${VTABS_OWNED}="1"].op-vtabs-toggle`)
     if (toggleBtn) {
       toggleBtn.setAttribute('aria-pressed', compactMode ? 'true' : 'false')
-      toggleBtn.setAttribute('title', compactMode ? 'Expand vertical tabs' : 'Collapse to icon rail')
+      const action = t(compactMode ? 'vtabsExpand' : 'vtabsCollapse')
+      toggleBtn.setAttribute('aria-label', action)
+      toggleBtn.setAttribute('title', action)
       const glyph = compactMode ? '»' : '«'
       if (toggleBtn.textContent !== glyph) toggleBtn.textContent = glyph
     }
@@ -134,9 +146,6 @@ export function createSidePanelVtabsController(store, options = {}) {
       toggleBtn.type = 'button'
       toggleBtn.className = 'op-vtabs-toggle'
       toggleBtn.setAttribute(VTABS_OWNED, '1')
-      toggleBtn.setAttribute('aria-pressed', compactMode ? 'true' : 'false')
-      toggleBtn.setAttribute('title', compactMode ? 'Expand vertical tabs' : 'Collapse to icon rail')
-      toggleBtn.textContent = compactMode ? '»' : '«'
       toggleBtn.addEventListener('click', (ev) => {
         ev.preventDefault()
         ev.stopPropagation()
@@ -158,7 +167,8 @@ export function createSidePanelVtabsController(store, options = {}) {
       sash.setAttribute(VTABS_OWNED, '1')
       sash.setAttribute('role', 'separator')
       sash.setAttribute('aria-orientation', 'vertical')
-      sash.setAttribute('aria-label', 'Resize vertical tab rail')
+      sash.setAttribute('aria-valuemin', String(VTABS_MIN_W))
+      sash.setAttribute('aria-valuemax', String(VTABS_MAX_W))
       sash.setAttribute('tabindex', '0')
 
       const onPointerDown = (ev) => {
@@ -205,12 +215,14 @@ export function createSidePanelVtabsController(store, options = {}) {
 
       sash.addEventListener('pointerdown', onPointerDown)
       sash.addEventListener('keydown', (ev) => {
-        if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return
+        if (destroyed || !isActive() || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return
         ev.preventDefault()
-        compactMode = false
-        railWidth = vtabsClampWidth(railWidth + (ev.key === 'ArrowRight' ? 12 : -12))
+        const width = compactMode ? VTABS_MIN_W : railWidth
+        const next = vtabsClampWidth(width + (ev.key === 'ArrowRight' ? 12 : -12))
+        compactMode = next === VTABS_MIN_W
+        if (!compactMode) railWidth = next
         vtabsWrite(win?.localStorage, VTABS_WIDTH_KEY, railWidth)
-        vtabsWrite(win?.localStorage, VTABS_COMPACT_KEY, '0')
+        vtabsWrite(win?.localStorage, VTABS_COMPACT_KEY, compactMode ? '1' : '0')
         for (const l of ownedLists) syncListLayoutVars(l)
       })
       list.appendChild?.(sash)
@@ -261,8 +273,8 @@ export function createSidePanelVtabsController(store, options = {}) {
       const candidates = Array.from(list.children || []).filter(isTab)
       if (!candidates.length) continue
       if (list.getAttribute?.(VTABS_ROOT) !== '1') list.setAttribute(VTABS_ROOT, '1')
-      syncListLayoutVars(list)
       mountRailControls(list)
+      syncListLayoutVars(list)
       liveLists.add(list)
       ownedLists.add(list)
       candidates.forEach((tab, index) => {

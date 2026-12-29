@@ -389,6 +389,7 @@ export function createSessionGuardsController(store, ctx) {
     }
 
     currentGuardSid = sid
+    guardNode.querySelector?.('.op-cg-close')?.setAttribute('aria-label', t('dismissContextAlert'))
     if (guardLabel) {
       guardLabel.textContent = `${t('cgWarnPrefix')} ${pctInt}% · ${t('cgWarnHint')}`
     }

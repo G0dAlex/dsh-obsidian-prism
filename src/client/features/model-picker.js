@@ -180,32 +180,29 @@ function mixRgb(a, b, t) {
   return `rgb(${r},${g},${bl})`
 }
 
-function matchBrandInText(text, includeProviderAliases) {
-  if (!text) return null
-  if (/\b(claude|sonnet|opus|haiku)\b/.test(text)) return 'claude'
-  if (/\b(deepseek\S*|ds-v\d|r1\b|v3\b|v4)\b|深度求索/.test(text)) return 'deepseek'
-  if (/\b(xiaomi|mimo\S*)\b|小米/.test(text)) return 'xiaomi'
+// Match a named family before interpreting nicknames or bare version numbers.
+// In particular, "Gemini v3", "Qwen-V3" and "GLM-V4" are not DeepSeek.
+function matchBrandInText(text) {
+  if (/\bclaude\b/.test(text)) return 'claude'
+  if (/\bdeepseek\w*|\bds-v\d|深度求索/.test(text)) return 'deepseek'
+  if (/\b(xiaomi|mimo\w*)\b|小米/.test(text)) return 'xiaomi'
   if (/\b(qwen\d*|qwq|tongyi)\b|通义|千问/.test(text)) return 'qwen'
-  if (/\b(kimi\S*|moonshot)\b/.test(text)) return 'kimi'
-  if (/\b(glm\d*|zhipu|chatglm|zcode|z\.ai)\b|智谱/.test(text)) return 'zcode'
-  if (/\b(gpt\S*|chatgpt|codex|o1|o3|o4)\b/.test(text)) return 'openai'
-  if (/\b(gemini\S*|neon|carbon|hydrogen)\b/.test(text) && !/deepseek/.test(text)) return 'gemini'
-  if (includeProviderAliases) {
-    if (/\banthropic\b/.test(text)) return 'claude'
-    if (/\bgoogle\b/.test(text)) return 'gemini'
-    if (/\bopenai\b/.test(text)) return 'openai'
-    if (/\b(alibaba|dashscope|aliyun)\b/.test(text)) return 'qwen'
-  }
+  if (/\b(kimi\w*|moonshot)\b/.test(text)) return 'kimi'
+  if (/\b(glm\d*|zhipu|chatglm\d*|zcode|z\.ai)\b|智谱/.test(text)) return 'zcode'
+  if (/\b(gpt\w*|chatgpt|codex|o1|o3|o4)\b/.test(text)) return 'openai'
+  if (/\bgemini\w*\b/.test(text)) return 'gemini'
+  if (/\b(sonnet|opus|haiku|anthropic)\b/.test(text)) return 'claude'
+  if (/\bopenai\b/.test(text)) return 'openai'
+  if (/\b(alibaba|dashscope|aliyun)\b/.test(text)) return 'qwen'
+  if (/\b(google|neon|carbon|hydrogen|argon|helium|orchestrator|palm|bard)\b/.test(text)) return 'gemini'
   return null
 }
 
 export function detectModelBrand(modelName, providerId) {
-  const modelText = String(modelName || '').toLowerCase()
-  const fromModel = matchBrandInText(modelText, false)
-  if (fromModel) return fromModel
-  const providerText = String(providerId || '').toLowerCase()
-  const fromProvider = matchBrandInText(providerText, true)
-  return fromProvider || 'spark'
+  const model = String(modelName || '').trim().toLowerCase()
+  const provider = String(providerId || '').toLowerCase()
+  return matchBrandInText(model) || matchBrandInText(provider)
+    || (/^(?:r1|v3|v4)\b/.test(model) ? 'deepseek' : 'spark')
 }
 
 export function isOffEffortLevel(level) {

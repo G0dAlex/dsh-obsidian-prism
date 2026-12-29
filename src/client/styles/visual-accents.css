@@ -137,55 +137,46 @@ html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] body:not([data-ds-
   transition: transform 240ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
-button:hover > .op-ai-settings-gear .op-ai-part-gear,
-[role="button"]:hover > .op-ai-settings-gear .op-ai-part-gear {
+[data-op-ai-icon]:is(:hover, :focus-visible) .op-ai-settings-gear .op-ai-part-gear {
   transform: rotate(65deg);
 }
 
-button:hover > .op-ai-plus-spin .op-ai-part-plus,
-[role="button"]:hover > .op-ai-plus-spin .op-ai-part-plus {
+[data-op-ai-icon]:is(:hover, :focus-visible) .op-ai-plus-spin .op-ai-part-plus {
   transform: rotate(90deg);
 }
 
-button:hover > .op-ai-arrow-up-launch .op-ai-part-arrow,
-[role="button"]:hover > .op-ai-arrow-up-launch .op-ai-part-arrow {
+[data-op-ai-icon]:is(:hover, :focus-visible) .op-ai-arrow-up-launch .op-ai-part-arrow {
   transform: translateY(-2.2px);
 }
 
-button:active > .op-ai-arrow-up-launch .op-ai-part-arrow {
+[data-op-ai-icon]:active .op-ai-arrow-up-launch .op-ai-part-arrow {
   transform: translateY(-4px) scale(1.06);
 }
 
-button:hover > .op-ai-search .op-ai-part-lens,
-[role="button"]:hover > .op-ai-search .op-ai-part-lens {
+[data-op-ai-icon]:is(:hover, :focus-visible) .op-ai-search .op-ai-part-lens {
   transform-origin: 10.8px 10.8px;
   transform: scale(1.08) rotate(-11deg);
 }
 
-button:hover > .op-ai-panel-left .op-ai-part-rail,
-[role="button"]:hover > .op-ai-panel-left .op-ai-part-rail {
+[data-op-ai-icon]:is(:hover, :focus-visible) .op-ai-panel-left .op-ai-part-rail {
   transform: translateX(1.9px);
 }
 
-button:hover > .op-ai-sparkles-pen .op-ai-part-pen,
-[role="button"]:hover > .op-ai-sparkles-pen .op-ai-part-pen {
+[data-op-ai-icon]:is(:hover, :focus-visible) .op-ai-sparkles-pen .op-ai-part-pen {
   transform-origin: 11.5px 14px;
   transform: rotate(-9deg) translate(0.6px, -0.6px);
 }
 
-button:hover > .op-ai-sparkles-pen .op-ai-part-spark,
-[role="button"]:hover > .op-ai-sparkles-pen .op-ai-part-spark {
+[data-op-ai-icon]:is(:hover, :focus-visible) .op-ai-sparkles-pen .op-ai-part-spark {
   transform-origin: 19px 3.5px;
   transform: scale(1.28) rotate(22deg);
 }
 
-button:hover > .op-ai-copy-check .op-ai-part-copy-front,
-[role="button"]:hover > .op-ai-copy-check .op-ai-part-copy-front {
+[data-op-ai-icon]:is(:hover, :focus-visible) .op-ai-copy-check .op-ai-part-copy-front {
   transform: translate(-1.1px, 1.1px);
 }
 
-button:hover > .op-ai-copy-check .op-ai-part-copy-back,
-[role="button"]:hover > .op-ai-copy-check .op-ai-part-copy-back {
+[data-op-ai-icon]:is(:hover, :focus-visible) .op-ai-copy-check .op-ai-part-copy-back {
   transform: translate(1.1px, -1.1px);
 }
 

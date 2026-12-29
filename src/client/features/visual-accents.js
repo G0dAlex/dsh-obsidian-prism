@@ -19,7 +19,6 @@ const VA_ATTR_OWNED = 'data-op-va-icon'
 
 const AI_ATTR_INJECTED = 'data-op-ai-icon'
 const AI_ATTR_ORIG = 'data-op-ai-orig-svg'
-const AI_ATTR_ORIG_DISP = 'data-op-ai-orig-disp'
 
 // Exact upstream SF-style SVG paths from src/runtime/visual-accents.js
 const VA_SHIELD_PATH = 'M12 2.25 C12.35 2.25 12.68 2.34 13.02 2.48 L18.88 4.82 C19.48 5.06 19.85 5.62 19.85 6.26 V11.2 C19.85 16.05 16.72 19.85 12.56 21.56 C12.2 21.71 11.8 21.71 11.44 21.56 C7.28 19.85 4.15 16.05 4.15 11.2 V6.26 C4.15 5.62 4.52 5.06 5.12 4.82 L10.98 2.48 C11.32 2.34 11.65 2.25 12 2.25 Z'
@@ -30,11 +29,11 @@ const VA_AUTO_MINI = 'M18.6 1.95 C18.88 1.95 19.04 2.18 19.14 2.58 C19.42 3.82 2
 const VA_TURBO_BOLT = 'M13.38 2.68 L5.22 11.92 Q4.56 12.7 5.66 12.8 L11.18 13.25 L10.08 21.12 Q9.94 22.1 10.62 21.32 L18.78 12.08 Q19.44 11.3 18.34 11.2 L12.82 10.75 L13.92 2.88 Q14.06 1.9 13.38 2.68 Z'
 
 const VA_PERM_TEXT_RULES = [
-  ['turbo', /(?:完全权限|全部权限|full\s*access|full\s*permission|bypass|turbo|极速|極速|yolo|无限制)/i],
-  ['request_review', /(?:审批|询问|请求审查|需要确认|request\s*review|ask\s*before|review\s*required|plan\s*mode|规划模式)/i],
-  ['auto', /(?:自动编辑|自动执行|自动|auto\s*edit|autonomous|\bauto\b)/i],
-  ['default', /(?:只读|默认权限|标准权限|read[\s-]?only|\bdefault\b|受限)/i],
-  ['globe', /(?:全局设置|global\s*settings?)/i],
+  ['turbo', /^(?:完全权限|全部权限|full\s*access|full\s*permissions?|bypass(?: permissions)?|turbo|极速|極速|yolo|无限制)$/i],
+  ['request_review', /^(?:审批|询问|请求审查|需要确认|request\s*review|ask\s*before(?: edits?)?|review\s*required|plan\s*mode|规划模式)$/i],
+  ['auto', /^(?:自动编辑|自动执行|自动|auto\s*edit|autonomous|auto)$/i],
+  ['default', /^(?:只读(?:模式)?|默认权限|标准权限|read[\s-]?only(?: mode)?|default(?: permissions?)?|受限)$/i],
+  ['globe', /^(?:全局设置|global\s*settings?)$/i],
 ]
 
 let vaSvgUidSeq = 0
@@ -166,7 +165,6 @@ export function aiDetectHostIconTarget(btn) {
   if (typeof btn.closest === 'function' && btn.closest('#dsh-prism-studio-host, #dsh-prism-home-dashboard, #dsh-prism-overview-card, [data-op-mp-enhanced="1"], [role="dialog"]')) {
     return ''
   }
-  if (btn.hasAttribute(VA_ATTR_PRESET)) return ''
   const aria = String(btn.getAttribute('aria-label') || '').trim().toLowerCase()
   const title = String(btn.getAttribute('title') || '').trim().toLowerCase()
   const label = aria || title
@@ -190,131 +188,97 @@ export function createVisualAccentsController(store) {
 
   let disposed = false
   let mutObs = null
+  let labelObs = null
   let rafId = 0
 
-  const findHostSvg = (el) => {
-    const svgs = el.querySelectorAll ? el.querySelectorAll('svg') : []
-    for (let i = 0; i < svgs.length; i += 1) {
-      const s = svgs[i]
-      if (!s.hasAttribute(VA_ATTR_OWNED) && !s.hasAttribute('data-op-ai')) return s
+  // Keep node references rather than trusting attributes on recycled buttons.
+  // This also lets us restore detached SVGs after the host swaps a child in place.
+  const installed = new Map()
+  const restore = (el) => {
+    const rec = installed.get(el)
+    if (!rec) return
+    installed.delete(el)
+    const { original, icon, marker, target } = rec
+    icon.remove()
+    el.removeAttribute(target)
+    original.removeAttribute(marker)
+    if (rec.hidden === null && original.getAttribute('hidden') === '') original.removeAttribute('hidden')
+    // Keep unrelated inline changes made by the host while the icon was hidden.
+    if (original.getAttribute('style') === rec.maskedStyle) {
+      if (rec.style === null) original.removeAttribute('style')
+      else original.setAttribute('style', rec.style)
+    } else if (original.style.display === 'none' && original.style.getPropertyPriority('display') === 'important') {
+      if (rec.display) original.style.setProperty('display', rec.display, rec.priority)
+      else original.style.removeProperty('display')
     }
-    return null
   }
 
-  const restorePermOn = (el) => {
-    if (!el) return
-    const own = el.querySelectorAll ? el.querySelectorAll(`[${VA_ATTR_OWNED}="1"]`) : []
-    for (let i = 0; i < own.length; i += 1) own[i].remove()
-    const orig = el.querySelectorAll ? el.querySelectorAll(`[${VA_ATTR_ORIG_SVG}="1"]`) : []
-    for (let i = 0; i < orig.length; i += 1) orig[i].removeAttribute(VA_ATTR_ORIG_SVG)
-    el.removeAttribute(VA_ATTR_PRESET)
-  }
-
-  const restoreAllPerm = () => {
-    const nodes = document.querySelectorAll(`[${VA_ATTR_PRESET}]`)
-    for (let i = 0; i < nodes.length; i += 1) restorePermOn(nodes[i])
-  }
-
-  const restoreAnimOn = (btn) => {
-    if (!btn) return
-    const own = btn.querySelectorAll ? btn.querySelectorAll('.op-anim-icon') : []
-    for (let i = 0; i < own.length; i += 1) own[i].remove()
-    const orig = btn.querySelectorAll ? btn.querySelectorAll(`[${AI_ATTR_ORIG}="1"]`) : []
-    for (let i = 0; i < orig.length; i += 1) {
-      const o = orig[i]
-      o.removeAttribute('hidden')
-      o.hidden = false
-      const prev = o.getAttribute(AI_ATTR_ORIG_DISP)
-      if (prev) {
-        o.style.setProperty('display', prev)
-        o.removeAttribute(AI_ATTR_ORIG_DISP)
-      } else {
-        o.style.removeProperty('display')
-      }
-      o.removeAttribute(AI_ATTR_ORIG)
-    }
-    btn.removeAttribute(AI_ATTR_INJECTED)
-  }
-
-  const restoreAllAnim = () => {
-    const nodes = document.querySelectorAll(`[${AI_ATTR_INJECTED}]`)
-    for (let i = 0; i < nodes.length; i += 1) restoreAnimOn(nodes[i])
-  }
-
-  const syncDuotonePerm = (cfg) => {
-    const want = Boolean(cfg.enabled && cfg.permissionIconTone === 'duotone')
-    const root = document.documentElement
-    if (root) {
-      if (want) root.setAttribute('data-dsh-prism-perm-tone', 'duotone')
-      else root.removeAttribute('data-dsh-prism-perm-tone')
-    }
-    if (!want) {
-      restoreAllPerm()
+  const install = (el, kind, permission) => {
+    const original = el.querySelector('svg:not([data-op-va-icon]):not([data-op-ai])')
+    if (!original || original.closest('button, [role="button"], [role="menuitem"], [role="menuitemradio"]') !== el) {
+      restore(el)
       return
     }
+    const prev = installed.get(el)
+    const marker = permission ? VA_ATTR_ORIG_SVG : AI_ATTR_ORIG
+    const target = permission ? VA_ATTR_PRESET : AI_ATTR_INJECTED
+    if (prev && prev.original === original && prev.kind === kind && prev.target === target
+      && prev.icon.parentNode === original.parentNode && original.hasAttribute(marker)
+      && prev.width === original.getAttribute('width') && prev.height === original.getAttribute('height')) return
+    if (prev) restore(el)
 
-    // Target DSH composer permission trigger buttons & open permission menus
-    const candidates = document.querySelectorAll('[data-composer-card] button, [role="menu"] [role="menuitem"], [role="menu"] [role="menuitemradio"]')
-    for (let i = 0; i < candidates.length; i += 1) {
-      const el = candidates[i]
-      if (el.closest && el.closest('[data-op-mp-enhanced="1"], #dsh-prism-studio-host')) continue
-      const text = String(el.textContent || el.getAttribute('aria-label') || '').trim()
-      const preset = vaDetectPermPresetFromText(text)
-      const prevPreset = el.getAttribute(VA_ATTR_PRESET)
-      if (!preset) {
-        if (prevPreset) restorePermOn(el)
-        continue
-      }
-      if (prevPreset === preset && el.querySelector(`[${VA_ATTR_OWNED}="1"]`)) continue
-      if (prevPreset) restorePermOn(el)
-      const origSvg = findHostSvg(el)
-      if (!origSvg || !origSvg.parentNode) continue
-      const w = parseInt(origSvg.getAttribute('width') || '15', 10)
-      const sz = Number.isFinite(w) && w >= 12 && w <= 20 ? w : 15
-      origSvg.setAttribute(VA_ATTR_ORIG_SVG, '1')
-      const duotoneSvg = vaCreateDuotonePermSvg(document, preset, sz)
-      origSvg.parentNode.insertBefore(duotoneSvg, origSvg)
-      el.setAttribute(VA_ATTR_PRESET, preset)
+    // Use layout dimensions for CSS-sized icons. Preserve SVG units in hidden
+    // or headless controls that don't yet have a measurable layout box.
+    const box = original.getBoundingClientRect?.()
+    const width = original.getAttribute('width')
+    const height = original.getAttribute('height')
+    const size = box?.width || width || height || 15
+    const icon = permission ? vaCreateDuotonePermSvg(document, kind, size) : aiCreateAnimatedSvg(document, kind, size)
+    if (!icon) return
+    icon.setAttribute('height', String(box?.height || height || size))
+    const rec = {
+      original, icon, target, marker, kind, width, height,
+      hidden: original.getAttribute('hidden'), style: original.getAttribute('style'),
+      display: original.style.display, priority: original.style.getPropertyPriority('display'),
     }
+    original.setAttribute(marker, '1')
+    if (rec.hidden === null) original.setAttribute('hidden', '')
+    original.style.setProperty('display', 'none', 'important')
+    rec.maskedStyle = original.getAttribute('style')
+    original.parentNode.insertBefore(icon, original)
+    el.setAttribute(target, kind)
+    installed.set(el, rec)
   }
 
-  const syncAnimatedIcons = (cfg) => {
-    const want = Boolean(
-      cfg.enabled
-      && cfg.animatedIcons !== false
-      && cfg.motionLevel !== 'off'
-      && cfg.motionLevel !== 'subtle'
-    )
-    if (!want) {
-      restoreAllAnim()
-      return
+  const permissionLabel = (el) => vaDetectPermPresetFromText(el.getAttribute('aria-label'))
+    || vaDetectPermPresetFromText(el.textContent)
+  const excluded = '[data-op-mp-enhanced="1"], [data-op-mp-root="1"], [data-op-mp-trigger], [data-model-menu], [data-model-id], #dsh-prism-studio-host, [role="dialog"]'
+  const collectPermissions = (targets) => {
+    const menus = new Set()
+    const triggers = new Set()
+    for (const el of document.querySelectorAll('[data-composer-card] button')) {
+      if (el.closest(excluded) || el.closest('[role="menu"], [role="listbox"]')) continue
+      labelObs?.observe(el, { characterData: true, subtree: true })
+      const preset = permissionLabel(el)
+      if (!preset || el.querySelector('[data-model-id]')
+        || /model|effort|模型|推理/i.test(el.getAttribute('aria-label') || '')) continue
+      targets.set(el, preset)
+      if (el.id) triggers.add(el.id)
+      const controls = el.getAttribute('aria-controls')
+      if (controls) menus.add(controls)
     }
-
-    const buttons = document.querySelectorAll('button, [role="button"]')
-    for (let i = 0; i < buttons.length; i += 1) {
-      const btn = buttons[i]
-      const kind = aiDetectHostIconTarget(btn)
-      const prevKind = btn.getAttribute(AI_ATTR_INJECTED)
-      if (!kind) {
-        if (prevKind) restoreAnimOn(btn)
-        continue
-      }
-      if (prevKind === kind && btn.querySelector('.op-anim-icon')) continue
-      if (prevKind) restoreAnimOn(btn)
-      const origSvg = findHostSvg(btn)
-      if (!origSvg || !origSvg.parentNode) continue
-      const w = parseInt(origSvg.getAttribute('width') || '15', 10)
-      const sz = Number.isFinite(w) && w >= 12 && w <= 20 ? w : 15
-      const prevDisp = origSvg.style.getPropertyValue('display')
-      if (prevDisp) origSvg.setAttribute(AI_ATTR_ORIG_DISP, prevDisp)
-      origSvg.setAttribute(AI_ATTR_ORIG, '1')
-      origSvg.setAttribute('hidden', '')
-      origSvg.hidden = true
-      origSvg.style.setProperty('display', 'none', 'important')
-      const animSvg = aiCreateAnimatedSvg(document, kind, sz)
-      if (animSvg) {
-        origSvg.parentNode.insertBefore(animSvg, origSvg)
-        btn.setAttribute(AI_ATTR_INJECTED, kind)
+    // Portal menus count only when explicitly labelled or tied to a known
+    // composer permission button. "Auto" alone occurs in unrelated menus.
+    for (const menu of document.querySelectorAll('[role="menu"]')) {
+      if (menu.closest(excluded)) continue
+      if (!menus.has(menu.id) && !triggers.has(menu.getAttribute('aria-labelledby'))
+        && !menu.hasAttribute('data-permission-menu')
+        && !/^(?:permissions?|permission mode|权限|权限模式)$/i.test(menu.getAttribute('aria-label') || '')) continue
+      for (const item of menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')) {
+        if (item.closest('[role="menu"]') !== menu) continue
+        labelObs?.observe(item, { characterData: true, subtree: true })
+        const preset = permissionLabel(item)
+        if (preset) targets.set(item, preset)
       }
     }
   }
@@ -323,8 +287,28 @@ export function createVisualAccentsController(store) {
     rafId = 0
     if (disposed) return
     const cfg = store.get()
-    syncDuotonePerm(cfg)
-    syncAnimatedIcons(cfg)
+    const perm = cfg.enabled && cfg.permissionIconTone === 'duotone'
+    if (perm) document.documentElement?.setAttribute('data-dsh-prism-perm-tone', 'duotone')
+    else document.documentElement?.removeAttribute('data-dsh-prism-perm-tone')
+
+    const targets = new Map()
+    // Scope text observation to labels, never the streaming transcript.
+    labelObs?.disconnect()
+    if (perm) collectPermissions(targets)
+    const animate = cfg.enabled && cfg.animatedIcons !== false && cfg.motionLevel !== 'off' && cfg.motionLevel !== 'subtle'
+    const animated = new Map()
+    if (animate) {
+      for (const btn of document.querySelectorAll('button, [role="button"]')) {
+        if (targets.has(btn)) continue
+        const kind = aiDetectHostIconTarget(btn)
+        if (kind) animated.set(btn, kind)
+      }
+    }
+    for (const el of installed.keys()) {
+      if (!targets.has(el) && !animated.has(el)) restore(el)
+    }
+    for (const [el, preset] of targets) install(el, preset, true)
+    for (const [el, kind] of animated) install(el, kind, false)
   }
 
   const schedule = () => {
@@ -337,6 +321,8 @@ export function createVisualAccentsController(store) {
 
   const ensureObserver = (on) => {
     if (!on) {
+      labelObs?.disconnect()
+      labelObs = null
       if (mutObs) {
         try { mutObs.disconnect() } catch { /* ignore */ }
         mutObs = null
@@ -344,17 +330,31 @@ export function createVisualAccentsController(store) {
       return
     }
     if (mutObs || typeof MutationObserver !== 'function') return
-    const target = document.getElementById('root') || document.body
+    const controls = 'button, [role="button"], [role="menu"], [role="menuitem"], [role="menuitemradio"]'
+    labelObs = new MutationObserver(schedule)
     mutObs = new MutationObserver((records) => {
       if (disposed) return
-      const onlyOwn = records.every((r) => {
-        const t = r.target
-        if (!t || t.nodeType !== 1) return false
-        return t.hasAttribute(VA_ATTR_OWNED) || t.hasAttribute('data-op-ai')
-      })
-      if (!onlyOwn) schedule()
+      for (const r of records) {
+        if (r.type === 'attributes' && r.target.getAttribute(r.attributeName) === r.oldValue) continue
+        const el = r.target
+        if (r.type === 'childList') {
+          const external = [...r.addedNodes, ...r.removedNodes].some(
+            n => !n.matches?.('[data-op-va-icon], [data-op-ai]') && (el.closest?.(controls)
+              || n.matches?.(controls) || n.querySelector?.(controls)))
+          // The host may remove only our replacement while recycling a wrapper.
+          if (!external && ![...r.removedNodes].some(n => installed.get(el.closest?.(controls))?.icon === n)) continue
+        } else if (!el?.closest?.(controls) && !installed.has(el) && r.attributeName !== 'role') continue
+        schedule()
+        break
+      }
     })
-    try { mutObs.observe(target, { childList: true, subtree: true }) } catch { /* ignore */ }
+    try {
+      mutObs.observe(document.body, {
+        childList: true, subtree: true, attributes: true, attributeOldValue: true,
+        attributeFilter: ['aria-label', 'title', 'role', 'aria-labelledby', 'aria-controls',
+          'width', 'height', 'data-model-menu', 'data-op-mp-trigger', 'data-permission-menu'],
+      })
+    } catch { /* ignore */ }
   }
 
   const applyConfig = (cfg) => {
@@ -374,8 +374,7 @@ export function createVisualAccentsController(store) {
       if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)
       rafId = 0
       ensureObserver(false)
-      restoreAllPerm()
-      restoreAllAnim()
+      for (const el of installed.keys()) restore(el)
       document.documentElement?.removeAttribute('data-dsh-prism-perm-tone')
     },
   }

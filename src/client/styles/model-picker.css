@@ -570,6 +570,11 @@ body:not([data-ds-dark-theme]) .op-mp-row-effort[data-tier="low"] { color: #0284
 body:not([data-ds-dark-theme]) .op-mp-glyph[data-brand="openai"] { color: #334155; }
 body:not([data-ds-dark-theme]) .op-mp-glyph[data-brand="deepseek"],
 body:not([data-ds-dark-theme]) .op-mp-glyph[data-brand="gemini"] { color: #2563EB; }
+body:not([data-ds-dark-theme]) .op-mp-glyph[data-brand="claude"] { color: #B74D2D; }
+body:not([data-ds-dark-theme]) .op-mp-glyph[data-brand="zcode"] { color: #4F56C6; }
+body:not([data-ds-dark-theme]) .op-mp-glyph[data-brand="qwen"] { color: #7042BA; }
+body:not([data-ds-dark-theme]) .op-mp-glyph[data-brand="kimi"] { color: #036A9D; }
+body:not([data-ds-dark-theme]) .op-mp-glyph[data-brand="xiaomi"] { color: #B45309; }
 
 html[data-dsh-prism="on"][data-dsh-prism-accent="mono"] .op-mp-glyph {
   color: var(--op-ink-2, #CBD5E1) !important;

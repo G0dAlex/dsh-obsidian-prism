@@ -570,6 +570,12 @@ export function decorateChatMarkdownChips(root, options = {}) {
   const clickable = Boolean(options.clickable)
   let count = 0
 
+  // A recycled link may no longer match either the file: or GitHub selectors.
+  // Clear stale badges before checking wrappers that depend on these badges.
+  const staleLinks = new Set(root.querySelectorAll(
+    `[${CFC_FILE_ATTR}="link"], [${CFC_GH_ATTR}], a[${CFC_CLICK_ATTR}]`
+  ))
+
   // 1. Native DSH file links & workspace file mentions
   const fileBtns = root.querySelectorAll(
     'button[class*="_fileLink"], button[class*="_fileMention"], a[href^="file:"]'
@@ -581,6 +587,8 @@ export function decorateChatMarkdownChips(root, options = {}) {
     const refChipKind = el.getAttribute?.('data-ref-chip')
     if (refChipKind && refChipKind !== 'file') continue
     if (!el.closest?.(CFC_MARKDOWN_SEL)) continue
+    staleLinks.delete(el)
+    el.removeAttribute(CFC_GH_ATTR)
     const rawTarget = cfcLiveTarget(el)
     const info = resolveFileLanguageBadge(rawTarget) || resolveFileLanguageBadge(el.textContent || '')
     if (info) {
@@ -614,6 +622,7 @@ export function decorateChatMarkdownChips(root, options = {}) {
     const label = a.textContent || ''
     const gh = classifyGithubLink(href, label)
     if (!gh) continue
+    staleLinks.delete(a)
     cfcClearClickableAttrs(a)
     if (gh.kind === 'blob-file' && gh.fileBadge) {
       a.removeAttribute(CFC_GH_ATTR)
@@ -629,17 +638,19 @@ export function decorateChatMarkdownChips(root, options = {}) {
     count += 1
   }
 
+  for (const el of staleLinks) cfcRemoveChipAttrs(el)
+
   // 3. Plain inline `<code>` spans representing filenames (`client.js`, `src/client/main.js`, etc.)
   const codes = root.querySelectorAll('code')
   for (let i = 0; i < codes.length; i += 1) {
     const codeEl = codes[i]
-    if (!codeEl || codeEl.closest?.(CFC_EXCLUDED_ANCESTOR_SEL)) continue
+    if (!codeEl) continue
     // Never double-wrap `<code>` already inside a link, button, or heading
-    if (codeEl.closest?.('a, button, h1, h2, h3, h4, h5, h6')) {
+    if (codeEl.closest?.(CFC_EXCLUDED_ANCESTOR_SEL) || !codeEl.closest?.(CFC_MARKDOWN_SEL)
+      || codeEl.closest?.('a, button, h1, h2, h3, h4, h5, h6')) {
       if (codeEl.hasAttribute(CFC_FILE_ATTR) || codeEl.hasAttribute(CFC_WRAP_ATTR)) cfcRemoveChipAttrs(codeEl)
       continue
     }
-    if (!codeEl.closest?.(CFC_MARKDOWN_SEL)) continue
     // Strip outer `<code>` chrome when DSH wraps `<button class="*_fileMention">` inside `<code>`
     if (codeEl.querySelector?.('button[class*="_fileMention"], button[class*="_fileLink"], a[data-op-file-chip], a[data-op-gh-chip]')) {
       codeEl.removeAttribute(CFC_FILE_ATTR)
@@ -647,6 +658,10 @@ export function decorateChatMarkdownChips(root, options = {}) {
       codeEl.removeAttribute(CFC_TONE_ATTR)
       cfcClearClickableAttrs(codeEl)
       cfcSetAttr(codeEl, CFC_WRAP_ATTR, '1')
+      continue
+    }
+    if (codeEl.querySelector?.('a, button')) {
+      cfcRemoveChipAttrs(codeEl)
       continue
     }
     if (codeEl.hasAttribute(CFC_WRAP_ATTR)) codeEl.removeAttribute(CFC_WRAP_ATTR)
@@ -1525,11 +1540,12 @@ export function createChatFileChipsController(store, options = {}) {
     const chipEl = target.closest(
       `code[${CFC_FILE_ATTR}="code"][${CFC_CLICK_ATTR}="1"], code[${CFC_FILE_ATTR}="code"], a[${CFC_FILE_ATTR}="link"][${CFC_CLICK_ATTR}="1"]`
     )
-    if (!chipEl) return
-    if (!chipEl.hasAttribute(CFC_CLICK_ATTR)) {
-      const parsed = parseChipFileTarget(chipEl.getAttribute('data-file-path') || chipEl.textContent || '')
-      if (!parsed.path || !isSafeChipPath(parsed.path)) return
-    }
+    if (!chipEl || !chipEl.closest(CFC_MARKDOWN_SEL) || chipEl.closest(CFC_EXCLUDED_ANCESTOR_SEL)) return
+    // The host can change href and dispatch a click before the next observer scan.
+    const link = target.closest('a')
+    if (link && (link !== chipEl || !/^file:/i.test(link.getAttribute('href') || ''))) return
+    const parsed = parseChipFileTarget(cfcLiveTarget(chipEl))
+    if (!parsed.path || !isSafeChipPath(parsed.path)) return
     if ((ev.button !== undefined && ev.button !== 0) || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return
     if (typeof ev.detail === 'number' && ev.detail > 1) return
     if (typeof ev.detail !== 'number' || ev.detail !== 0) {
@@ -1553,7 +1569,7 @@ export function createChatFileChipsController(store, options = {}) {
     const target = resolveEventElement(ev)
     if (!target) return
     const chipEl = target.closest(`code[${CFC_FILE_ATTR}="code"][${CFC_CLICK_ATTR}="1"]`)
-    if (!chipEl) return
+    if (!chipEl || target.closest('a, button') || chipEl.closest(CFC_EXCLUDED_ANCESTOR_SEL)) return
     ev.preventDefault?.()
     ev.stopPropagation?.()
     void activateChipPreview(chipEl)
@@ -1637,14 +1653,18 @@ export function createChatFileChipsController(store, options = {}) {
           if (destroyed || timer !== null) return
           for (let i = 0; i < records.length; i += 1) {
             const rec = records[i]
-            if (rec.type === 'childList' && (rec.addedNodes?.length || rec.removedNodes?.length)) {
+            if (rec.type === 'attributes'
+              || (rec.type === 'childList' && (rec.addedNodes?.length || rec.removedNodes?.length))) {
               schedule()
               return
             }
           }
         })
       }
-      observer.observe(target, { childList: true, subtree: true })
+      observer.observe(target, {
+        childList: true, subtree: true, attributes: true,
+        attributeFilter: ['href', 'data-file-path', 'data-ref-chip'],
+      })
       observing = true
     } catch {
       observer = null
