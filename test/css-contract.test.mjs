@@ -55,11 +55,23 @@ test('Obsidian dark separates the sidebar from the chat canvas without shifting 
     assert.ok(divider.includes(marker), marker)
   }
   assert.match(divider, /position:\s*absolute/)
+  assert.match(divider, /top:\s*var\(--dsh-windows-content-radius,\s*0px\)/)
+  assert.match(divider, /bottom:\s*0;/)
   assert.match(divider, /width:\s*1px/)
   assert.match(divider, /background:\s*var\(--op-line-2\)/)
   assert.match(divider, /pointer-events:\s*none/)
   assert.match(divider, /z-index:\s*3/)
   assert.match(surfacesCss, /\[data-sidebar-list-area\] \[data-row-key\]\[aria-selected="true"\]\s*\{\s*background-color:/)
+})
+
+test('framed turn status buttons keep the host height and center the label and chevron', () => {
+  const rule = surfacesCss.split('}').find(s => /button\[data-turn-process\]\s*\{/.test(s))
+  assert.ok(rule)
+  assert.ok(rule.includes('[data-dsh-prism-native-skin="1"]'))
+  assert.ok(rule.includes(':not([data-dsh-prism-palette="host"])'))
+  assert.ok(rule.includes(':not([data-dsh-prism-ext-theme-yield="1"])'))
+  assert.match(rule, /padding:\s*0\s+12px;/)
+  assert.doesNotMatch(rule, /(?:height|line-height|transform|justify-content):/)
 })
 
 test('CSS includes all 5 accent overrides and 3 corner scales', () => {
