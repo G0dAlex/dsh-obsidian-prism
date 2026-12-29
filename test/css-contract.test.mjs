@@ -38,30 +38,69 @@ test('CSS includes all 4 optical themes and DSH --dsw-* token mappings', () => {
   }
 })
 
-test('Obsidian dark separates the sidebar from the chat canvas without shifting Windows layout', () => {
+test('Obsidian dark gives the Windows chat and dock a shared, non-interactive outline', () => {
   const palette = tokensCss.match(/\[data-dsh-prism-palette="obsidian"\] body\[data-ds-dark-theme\]\s*\{([^}]+)\}/)?.[1]
   assert.ok(palette)
   assert.match(palette, /--op-sidebar:\s*var\(--op-surface-1\)/)
   assert.match(palette, /--op-surface-0:\s*#0B0B0E/i)
   assert.match(palette, /--op-surface-1:\s*#141418/i)
-
-  const sidebarAnchor = surfacesCss.split('}').find(rule => /\[class\*="_sidebarCol"\]\s*\{/.test(rule))
-  const divider = surfacesCss.split('}').find(rule => /\[class\*="_sidebarCol"\]::after\s*\{/.test(rule))
-  assert.ok(sidebarAnchor)
-  assert.ok(divider)
-  assert.match(sidebarAnchor, /position:\s*relative/)
-  assert.doesNotMatch(sidebarAnchor, /box-shadow:\s*inset\s+-1px/)
-  for (const marker of ['[data-windows-titlebar]', '[data-dsh-prism-palette="obsidian"]', '[data-dsh-prism-borealis="off"]', 'body[data-ds-dark-theme]', ':not([data-sidebar-drawer])']) {
-    assert.ok(divider.includes(marker), marker)
-  }
-  assert.match(divider, /position:\s*absolute/)
-  assert.match(divider, /top:\s*var\(--dsh-windows-content-radius,\s*0px\)/)
-  assert.match(divider, /bottom:\s*0;/)
-  assert.match(divider, /width:\s*1px/)
-  assert.match(divider, /background:\s*var\(--op-line-2\)/)
-  assert.match(divider, /pointer-events:\s*none/)
-  assert.match(divider, /z-index:\s*3/)
   assert.match(surfacesCss, /\[data-sidebar-list-area\] \[data-row-key\]\[aria-selected="true"\]\s*\{\s*background-color:/)
+  assert.doesNotMatch(surfacesCss, /\[class\*="_sidebarCol"\]::after/)
+
+  const rules = windowsFrameRules()
+  const outline = rules.get('::after')
+  assert.match(rules.get(''), /--op-frame-gap:\s*8px;/)
+  assert.match(rules.get(''), /--dsh-windows-content-radius:\s*var\(--op-radius-md, 12px\)/)
+  assert.match(rules.get('[data-sidebar-collapsed]'), /--op-frame-start:\s*var\(--op-frame-gap\)/)
+  assert.match(surfacesCss, /@property --op-frame-start\s*\{[^}]*syntax:\s*"<length>";[^}]*inherits:\s*true;/)
+  assert.match(rules.get('[data-animating]'), /transition-property:\s*grid-template-columns, --op-frame-start;/)
+  assert.doesNotMatch(rules.get('[data-animating]'), /transition(?:-duration|-delay|-timing-function)?:/)
+  assert.match(outline, /position:\s*absolute/)
+  assert.match(outline, /grid-area:\s*1 \/ 2 \/ 2 \/ -1/)
+  assert.match(outline, /inset:\s*0 var\(--op-frame-gap\) var\(--op-frame-gap\) var\(--op-frame-start\)/)
+  assert.match(outline, /border:\s*1px solid var\(--op-line-1\)/)
+  assert.match(outline, /border-radius:\s*var\(--dsh-windows-content-radius\);/)
+  assert.match(outline, /pointer-events:\s*none/)
+  assert.match(rules.get('[data-rightbar-collapsed] > [class*="_centerCol"]'), /border-radius:\s*var\(--dsh-windows-content-radius\);/)
+})
+
+function windowsFrameRules() {
+  const frame = '[class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer])'
+  const guards = [
+    '[data-windows-titlebar]', '[data-dsh-prism="on"]', '[data-dsh-prism-palette="obsidian"]',
+    '[data-dsh-prism-borealis="off"]', 'body[data-ds-dark-theme]',
+    ':not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"])',
+  ]
+  const rules = new Map()
+  for (const [, selector, body] of surfacesCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!selector.includes(frame)) continue
+    for (const part of selector.trim().split(/,\s*(?=html\[)/)) {
+      for (const guard of guards) assert.ok(part.includes(guard), guard)
+      rules.set(part.split(frame)[1].trim(), body)
+    }
+  }
+  return rules
+}
+
+test('Windows dock and resize handles follow the canvas inset without clipping floating tools', () => {
+  const rules = windowsFrameRules()
+  const dock = '> [data-rightbar-col] [data-sidebar-right-panel'
+  const pane = ' [data-dockkit-host="dock"][data-dockkit-column="0"] > [data-dockkit-pane]'
+  const handles = '> :is([data-side="sidebar"], [data-side="rightbar"])'
+  assert.match(rules.get('> [class*="_centerCol"]'), /margin:\s*0 var\(--op-frame-gap\) var\(--op-frame-gap\) var\(--op-frame-start\)/)
+  assert.match(rules.get(dock + ']'), /right:\s*var\(--op-frame-gap\);\s*bottom:\s*var\(--op-frame-gap\)/)
+  assert.match(rules.get(dock + '="push"]' + pane), /border-left-color:\s*var\(--op-line-2\)/)
+  assert.match(rules.get(dock + '="fullscreen"]'), /max-width:\s*calc\(100vw - var\(--dsh-windows-sidebar-width, 0px\) - var\(--op-frame-start\) - var\(--op-frame-gap\)\)/)
+  assert.match(rules.get(dock + '="fullscreen"]' + pane), /border-left:\s*0;/)
+  assert.match(rules.get('[data-rightbar-fullscreen] > [data-side="sidebar"]'), /z-index:\s*41;/)
+  assert.match(rules.get(handles), /bottom:\s*var\(--op-frame-gap\)/)
+  assert.match(rules.get('> [data-side="rightbar"]'), /margin-left:\s*calc\(-4px - var\(--op-frame-gap\)\)/)
+  const hover = rules.get(handles + ':is(:hover, [data-dragging])::after')
+  assert.match(hover, /border-left:\s*1px solid var\(--op-line-4\)/)
+  assert.match(hover, /pointer-events:\s*none/)
+  for (const rule of rules.values()) {
+    assert.doesNotMatch(rule, /(?:overflow|transform|clip-path|grid-template-columns):/)
+  }
 })
 
 test('framed turn status buttons keep the host height and center the label and chevron', () => {

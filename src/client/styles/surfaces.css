@@ -412,25 +412,99 @@ html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] 
  * ========================================================================== */
 
 /* 1. Left Sidebar Workspace Headers & Session Rows */
-/* Windows AppFrame drops the native sidebar border. Draw the 1px divider via
- * an overlaid `::after` pseudo-element (instead of `inset box-shadow`, which
- * gets painted beneath full-height opaque sidebar children) so the hairline
- * stays visible above content without shifting layout width or blocking drags. */
-html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"]:not([data-sidebar-drawer]) > [class*="_sidebarCol"] {
-  position: relative;
+/* Antigravity-style Windows canvas. Let AppFrame's grid place one outline
+ * across the chat and right tracks, clear of the caption and shell footer.
+ * The overlay stays above docked panes (10, fullscreen 40) but below shell
+ * overlays (20 in normal mode) and detached windows (60). */
+@property --op-frame-start {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
 }
 
-html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"]:not([data-sidebar-drawer]) > [class*="_sidebarCol"]::after {
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]) {
+  --op-frame-gap: 8px;
+  --op-frame-start: 0px;
+  --dsh-windows-content-radius: var(--op-radius-md, 12px);
+}
+
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer])[data-sidebar-collapsed] {
+  --op-frame-start: var(--op-frame-gap);
+}
+
+/* Share the host's track timing. Changing the inset in a single frame would
+ * kick the canvas 8px in the opposite direction on every sidebar toggle. */
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer])[data-animating] {
+  transition-property: grid-template-columns, --op-frame-start;
+}
+
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer])::after {
   content: "";
   position: absolute;
-  /* Start where the rounded Windows conversation column becomes straight. */
-  top: var(--dsh-windows-content-radius, 0px);
-  right: 0;
-  bottom: 0;
-  width: 1px;
-  background: var(--op-line-2);
+  grid-area: 1 / 2 / 2 / -1;
+  inset: 0 var(--op-frame-gap) var(--op-frame-gap) var(--op-frame-start);
+  border: 1px solid var(--op-line-1);
+  border-radius: var(--dsh-windows-content-radius);
   pointer-events: none;
-  z-index: 3;
+  z-index: 12;
+}
+
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer])[data-rightbar-fullscreen]::after,
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer])[data-rightbar-fullscreen] > [data-side="sidebar"] {
+  z-index: 41;
+}
+
+/* Keep the grid widths and host resize math intact. Move the chat's end,
+ * fixed-width dock and right grip together, including during track easing. */
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]) > [class*="_centerCol"] {
+  margin: 0 var(--op-frame-gap) var(--op-frame-gap) var(--op-frame-start);
+  border-radius: var(--dsh-windows-content-radius) 0 0 var(--dsh-windows-content-radius);
+}
+
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer])[data-rightbar-collapsed] > [class*="_centerCol"] {
+  border-radius: var(--dsh-windows-content-radius);
+}
+
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]) > [data-rightbar-col] [data-sidebar-right-panel] {
+  right: var(--op-frame-gap);
+  bottom: var(--op-frame-gap);
+  border-radius: 0 var(--dsh-windows-content-radius) var(--dsh-windows-content-radius) 0;
+}
+
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]) > [data-rightbar-col] [data-sidebar-right-panel="push"] [data-dockkit-host="dock"][data-dockkit-column="0"] > [data-dockkit-pane] {
+  border-left-color: var(--op-line-2);
+}
+
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]) > [data-rightbar-col] [data-sidebar-right-panel="fullscreen"] {
+  max-width: calc(100vw - var(--dsh-windows-sidebar-width, 0px) - var(--op-frame-start) - var(--op-frame-gap));
+  border-radius: var(--dsh-windows-content-radius);
+}
+
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]) > [data-rightbar-col] [data-sidebar-right-panel="fullscreen"] [data-dockkit-host="dock"][data-dockkit-column="0"] > [data-dockkit-pane] {
+  border-left: 0;
+  border-radius: 0;
+}
+
+/* The native 8px hit strips straddle the seams. Light only the active edge. */
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]) > :is([data-side="sidebar"], [data-side="rightbar"]) {
+  bottom: var(--op-frame-gap);
+}
+
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]) > [data-side="rightbar"] {
+  margin-left: calc(-4px - var(--op-frame-gap));
+}
+
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]) > :is([data-side="sidebar"], [data-side="rightbar"]):is(:hover, [data-dragging])::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: var(--dsh-windows-content-radius);
+  border-left: 1px solid var(--op-line-4);
+  pointer-events: none;
+}
+
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]) > [data-side="sidebar"]::after {
+  border-radius: var(--dsh-windows-content-radius) 0 0 var(--dsh-windows-content-radius);
 }
 
 /* DSH reuses the hover fill for the current session. Keep selection distinct. */
