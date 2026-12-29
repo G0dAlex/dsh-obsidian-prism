@@ -903,10 +903,11 @@ const SHADOW_CSS = `
   border-radius: 8px;
   scroll-margin: 14px;
 }
-.stage-meta { flex-wrap: wrap; justify-content: flex-end; }
 .stage-title, .stage-meta { min-width: 0; overflow-wrap: anywhere; }
 .close-btn { flex-shrink: 0; }
-.stage-head { flex: none; }
+.stage-head { flex: none; flex-wrap: wrap; }
+.stage-meta { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.toast-pill:empty { display: none; }
 .backdrop[data-side="1"] {
   justify-content: flex-end;
   align-items: flex-start;
@@ -1122,9 +1123,8 @@ const SHADOW_CSS = `
   box-shadow: 0 0 8px rgba(34, 197, 94, 0.55);
 }
 .mascot-status-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
 }
 .mascot-status-meta {
   font-family: ui-monospace, Consolas, monospace;
@@ -1419,8 +1419,9 @@ const SHADOW_CSS = `
   .row-inline { flex-wrap: wrap; }
 }
 @media (max-width: 420px) {
-  .master-lbl { display: none; }
-  .stage-meta { flex: none; max-width: 50%; }
+  .master-lbl { font-size: 11px; }
+  .rail-foot { gap: 4px; }
+  .stage-meta { flex: none; gap: 6px; }
   .body { padding-inline: 12px; }
 }
 @media (forced-colors: active) {
@@ -1604,8 +1605,8 @@ export function createStudioPanel(store, services = {}) {
     return bar
   }
 
-  // Only the centered Studio covers the app. Do not take ownership of
-  // previously inert roots or of the separate Codex and Tavern dialogs.
+  // HTML inert on the entire app also tells host controllers the active
+  // composer disappeared. Use CSS interactivity and a focus guard instead.
   let releaseModal = null
   const setModal = (dock, modal) => {
     if (!modal) {
@@ -1615,32 +1616,21 @@ export function createStudioPanel(store, services = {}) {
     }
     dock.setAttribute('aria-modal', 'true')
     if (releaseModal) return
-    const isolated = new Set()
-    const isolate = () => {
-      if (!host?.isConnected) { releaseModal?.(); return }
-      for (const el of isolated) {
-        if (el.parentNode === document.body) continue
-        el.removeAttribute('inert')
-        isolated.delete(el)
-      }
-      for (const el of document.body.children) {
-        if (el === host || el.hasAttribute('inert') || el.matches(STUDIO_CHILD_MODAL)) continue
-        el.setAttribute('inert', '')
-        isolated.add(el)
-      }
+    const guardFocus = event => {
+      if (event.target === host || event.target?.closest?.(STUDIO_CHILD_MODAL)) return
+      if (document.querySelector(STUDIO_CHILD_MODAL)) return
+      shadow?.querySelector('.dock')?.focus({ preventScroll: true })
     }
-    const observer = typeof MutationObserver === 'function' ? new MutationObserver(isolate) : null
-    observer?.observe(document.body, { childList: true })
-    releaseModal = () => {
-      observer?.disconnect()
-      for (const el of isolated) el.removeAttribute('inert')
-      releaseModal = null
-    }
-    // A dock can fall back to a modal while the user is typing in the host.
     if (document.activeElement && document.activeElement !== host && document.activeElement !== document.body) {
       returnFocus = document.activeElement
     }
-    isolate()
+    document.body.setAttribute('data-dsh-prism-studio-modal', '1')
+    document.addEventListener('focusin', guardFocus, true)
+    releaseModal = () => {
+      document.removeEventListener('focusin', guardFocus, true)
+      document.body?.removeAttribute('data-dsh-prism-studio-modal')
+      releaseModal = null
+    }
     if (!shadow.activeElement && !document.querySelector(STUDIO_CHILD_MODAL)) dock.focus({ preventScroll: true })
   }
 
@@ -1730,7 +1720,7 @@ export function createStudioPanel(store, services = {}) {
   const comboFromEvent = (ev) => {
     const raw = String(ev.key || '')
     if (!raw || ['Control', 'Alt', 'Shift', 'Meta'].includes(raw)) return ''
-    const key = raw.length === 1 ? raw.toLowerCase() : raw.toLowerCase()
+    const key = raw.toLowerCase()
     const parts = []
     if (ev.ctrlKey) parts.push('ctrl')
     if (ev.altKey) parts.push('alt')
@@ -1778,7 +1768,7 @@ export function createStudioPanel(store, services = {}) {
       }
       const onKey = (ev) => {
         if (!record.isConnected || shadow?.activeElement !== record) { cancel(); return }
-        if (ev.defaultPrevented || ev.isComposing || ev.keyCode === 229) return
+        if (ev.defaultPrevented || ev.isComposing || ev.keyCode === 229 || ev.getModifierState?.('AltGraph')) return
         if (ev.key === 'Escape') {
           ev.preventDefault()
           ev.stopPropagation()
@@ -1998,6 +1988,7 @@ export function createStudioPanel(store, services = {}) {
   const render = () => {
     if (!backdrop) return
     const entering = isOpen && backdrop.dataset.open !== '1'
+    const hadStudioFocus = Boolean(shadow.activeElement)
     const previous = !entering && currentTab === activeTab ? shadow.activeElement : null
     // Closing or switching tabs can detach a slider without pointerup.
     activeSlider = null
@@ -2070,7 +2061,7 @@ export function createStudioPanel(store, services = {}) {
       dockEl('div', { className: 'stage-meta' }, [
         dockEl('span', { className: 'toast-pill', role: 'status', text: statusText }),
         dockEl('div', { className: 'rail-foot', 'data-setting': 'lblEnabled' }, [
-          dockEl('span', { className: 'master-lbl', text: cfg.enabled ? t('statusOn') : t('statusOff') }),
+          dockEl('span', { className: 'master-lbl', text: t('masterSwitch') }),
           dockEl('button', {
             type: 'button',
             role: 'switch',
@@ -2138,7 +2129,7 @@ export function createStudioPanel(store, services = {}) {
         ], (v) => store.update({ lightPreset: v }), palette.locked),
         dockEl('div', { className: 'row' }, [
           dockEl('div', { className: 'lbl', text: t('lblAccentTone') }),
-          managedAccent ? dockEl('div', { className: 'desc', text: t('managedAccent') }) : null,
+          dockEl('div', { className: 'desc', 'data-accent-hint': '', hidden: managedAccent ? null : '', text: t('managedAccent') }),
           accentRow,
         ]),
       ]))
@@ -3057,6 +3048,7 @@ export function createStudioPanel(store, services = {}) {
 
       const customCssInput = dockEl('textarea', {
         className: 'css-editor',
+        'aria-label': t('lblCustomCss'),
         spellcheck: 'false',
         placeholder: t('phCustomCss'),
       })
@@ -3125,12 +3117,10 @@ export function createStudioPanel(store, services = {}) {
               try {
                 const current = store.get()
                 const next = importConfigJson(raw, current)
-                if (
-                  prismBindingProblem('panelShortcut', next.panelShortcut, next)
-                  || prismBindingProblem('toggleShortcut', next.toggleShortcut, next)
-                ) {
-                  setToast(t('shortcutConflict'))
-                  return
+                if (current.panelShortcut !== next.panelShortcut || current.toggleShortcut !== next.toggleShortcut) {
+                  const issue = prismBindingProblem('panelShortcut', next.panelShortcut, next)
+                    || prismBindingProblem('toggleShortcut', next.toggleShortcut, next)
+                  if (issue) return setToast(t(issue))
                 }
                 const changes = Object.keys(next).filter(key => current[key] !== next[key])
                 if (!changes.length) return setToast(t('msgImportUnchanged'))
@@ -3201,7 +3191,7 @@ export function createStudioPanel(store, services = {}) {
     bindPlacement(dock, grip, cfg, t)
     const saved = savedScrollByTab[activeTab] || 0
     if (saved > 0) bodyEl.scrollTop = saved
-    if ((entering || previous || backdrop.dataset.side !== '1') && !document.querySelector(STUDIO_CHILD_MODAL)) {
+    if ((entering || hadStudioFocus || backdrop.dataset.side !== '1') && !document.querySelector(STUDIO_CHILD_MODAL)) {
       const control = replacementControl(dock, previous) || dock
       control.focus({ preventScroll: true })
     }
@@ -3221,7 +3211,16 @@ export function createStudioPanel(store, services = {}) {
         bodyThemeObs = new MutationObserver((records) => {
           if (!isOpen || !backdrop) return
           syncBackdropAttrs()
-          // Only the preview uses inline theme colors. Keep the focused controls intact.
+          // Keep the focused controls intact on theme changes.
+          if (activeTab === 'appearance' && records.some(r => r.attributeName === 'data-dsh-prism-ext-theme-yield')) {
+            const managed = document.documentElement.getAttribute('data-dsh-prism-ext-theme-yield') === '1'
+            const hint = backdrop.querySelector('[data-accent-hint]')
+            if (hint) hint.hidden = !managed
+            for (const swatch of backdrop.querySelectorAll('.acc-pill')) {
+              swatch.disabled = managed
+              swatch.setAttribute('aria-pressed', String(!managed && swatch.value === store.get().accentTone))
+            }
+          }
           if (activeTab === 'appearance' && records.some(r => r.attributeName === 'data-ds-dark-theme')) {
             const cfg = store.get()
             backdrop.querySelector('.specimen')?.replaceWith(

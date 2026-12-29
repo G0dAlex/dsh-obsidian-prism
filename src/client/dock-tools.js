@@ -1,4 +1,4 @@
-import { isPrismShortcut } from '../shared/config-schema.js'
+import { isPrismShortcut, prismBindingIdentity } from '../shared/config-schema.js'
 import { createTranslator } from '../shared/i18n.js'
 
 // Metadata only: never mount dormant tabs (some of them access the wallpaper library).
@@ -80,19 +80,11 @@ export function prismSettingsSearch(index, query) {
 }
 
 export function effectivePrismKey(field, raw) {
-  const key = String(raw || '').toLowerCase().replace(/\s+/g, '')
+  const key = prismBindingIdentity(raw)
   if (field !== 'toggleShortcut' || key !== 'ctrl+alt+x' || typeof document === 'undefined') return key
   const html = document.documentElement
   return html?.getAttribute('data-cyrene') === 'on' || html?.getAttribute('data-dsh-prism-ext-theme') === '1'
     ? 'ctrl+alt+shift+x' : key
-}
-
-// matchCombo uses the final key and the presence of each modifier, not their
-// order. Compare the same way without rewriting the user's stored shortcuts.
-function prismBindingIdentity(combo) {
-  const parts = combo.split('+').filter(Boolean)
-  const modifiers = ['ctrl', 'alt', 'shift', 'meta'].filter(mod => parts.includes(mod))
-  return [...modifiers, parts.at(-1)].join('+')
 }
 
 export function prismBindingProblem(field, raw, cfg) {
@@ -100,7 +92,7 @@ export function prismBindingProblem(field, raw, cfg) {
   const other = field === 'panelShortcut' ? 'toggleShortcut' : 'panelShortcut'
   const value = effectivePrismKey(field, raw)
   if (prismBindingIdentity(value) === prismBindingIdentity(effectivePrismKey(other, cfg[other]))) return 'shortcutConflict'
-  if (value !== String(raw).toLowerCase() || value === 'ctrl+alt+x' && effectivePrismKey('toggleShortcut', raw) !== value) return 'shortcutInvalid'
+  if (prismBindingIdentity(raw) === 'ctrl+alt+x' && effectivePrismKey('toggleShortcut', raw) !== 'ctrl+alt+x') return 'shortcutInvalid'
   return ''
 }
 

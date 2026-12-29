@@ -111,6 +111,12 @@ export function isPrismShortcut(value) {
     && /^(?:[^\s+]|f(?:[1-9]|1\d|2[0-4])|arrow(?:up|down|left|right)|home|end|pageup|pagedown|insert|delete|backspace|enter)$/.test(key)
 }
 
+export function prismBindingIdentity(combo) {
+  const parts = String(combo || '').toLowerCase().split('+').map(part => part.trim())
+  const key = parts.pop()
+  return [...['ctrl', 'alt', 'shift', 'meta'].filter(mod => parts.includes(mod)), key].join('+')
+}
+
 export function validateEntry(key, value) {
   if (!Object.prototype.hasOwnProperty.call(CONFIG_SCHEMA, key)) return false
   const spec = CONFIG_SCHEMA[key]
@@ -146,6 +152,12 @@ export function normalizeConfig(raw) {
     if (!Object.hasOwn(raw, key)) continue
     const val = coercePrismEntry(key, raw[key])
     if (validateEntry(key, val)) out[key] = val
+  }
+  // A legacy binding that falls back to the default can collide with the
+  // other action's custom binding. Keep both shortcuts usable on startup.
+  if (prismBindingIdentity(out.panelShortcut) === prismBindingIdentity(out.toggleShortcut)) {
+    out.panelShortcut = DEFAULT_CONFIG.panelShortcut
+    out.toggleShortcut = DEFAULT_CONFIG.toggleShortcut
   }
   return out
 }

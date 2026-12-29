@@ -30,6 +30,9 @@ test('recording and loading shortcuts reject typing keys and malformed combinati
     assert.equal(prismBindingProblem('panelShortcut', key, DEFAULT_CONFIG), 'shortcutInvalid')
     assert.equal(normalizeConfig({ panelShortcut: key }).panelShortcut, DEFAULT_CONFIG.panelShortcut)
   }
+  const fallback = normalizeConfig({ panelShortcut: 'a', toggleShortcut: 'ALT+CTRL+O' })
+  assert.equal(fallback.panelShortcut, DEFAULT_CONFIG.panelShortcut)
+  assert.equal(fallback.toggleShortcut, DEFAULT_CONFIG.toggleShortcut)
   for (const key of ['CTRL+o', 'ctrl+alt+shift+x', 'ALT+META+I', 'meta+F12', 'alt+ArrowLeft']) {
     assert.equal(isPrismShortcut(key), true, key)
   }
