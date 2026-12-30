@@ -969,7 +969,11 @@ export function attachSessionTelemetryController(ctx, React, store) {
           pop.style.width = `${clampedW}px`
           const centeredLeft = Math.round(ar.left + ar.width / 2 - clampedW / 2)
           const left = Math.max(12, Math.min(vw - clampedW - 12, centeredLeft))
-          const bottom = Math.max(14, Math.round(vh - ar.top + 10))
+          // Keep a usable scrollport when the composer occupies most of a
+          // short window. The bottom edge may then overlap the composer.
+          const minSpace = Math.min(180, Math.max(0, vh - 26))
+          const bottom = Math.max(14, Math.min(vh - minSpace - 12, Math.round(vh - ar.top + 10)))
+          pop.style.maxHeight = Math.max(0, vh - bottom - 12) + 'px'
           pop.style.left = `${left}px`
           pop.style.bottom = `${bottom}px`
           pop.style.top = 'auto'

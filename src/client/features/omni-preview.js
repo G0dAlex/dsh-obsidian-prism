@@ -309,6 +309,10 @@ function omniBuildZoomViewport(doc, imgSrc, alt) {
   pctLabel.className = 'op-omni-zoom-pct'
   const apply = () => {
     img.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0) scale(${scale.toFixed(2)})`
+    const focused = doc.activeElement
+    zoomOut.disabled = scale <= 0.25
+    zoomIn.disabled = scale >= 5
+    if ((focused === zoomOut || focused === zoomIn) && focused.disabled) reset.focus({ preventScroll: true })
     pctLabel.textContent = `${Math.round(scale * 100)}%`
   }
   const mkBtn = (txt, fn) => {
@@ -319,12 +323,10 @@ function omniBuildZoomViewport(doc, imgSrc, alt) {
     b.addEventListener('click', fn)
     return b
   }
-  bar.append(
-    mkBtn('−', () => { scale = Math.max(0.25, scale - 0.25); apply() }),
-    pctLabel,
-    mkBtn('+', () => { scale = Math.min(5, scale + 0.25); apply() }),
-    mkBtn('1:1', () => { scale = 1; tx = 0; ty = 0; apply() }),
-  )
+  const zoomOut = mkBtn('−', () => { scale = Math.max(0.25, scale - 0.25); apply() })
+  const zoomIn = mkBtn('+', () => { scale = Math.min(5, scale + 0.25); apply() })
+  const reset = mkBtn('1:1', () => { scale = 1; tx = 0; ty = 0; apply() })
+  bar.append(zoomOut, pctLabel, zoomIn, reset)
   const canvas = doc.createElement('div')
   canvas.className = 'op-omni-zoom-canvas'
   canvas.appendChild(img)
@@ -369,51 +371,67 @@ export function createOmniPreviewController(ctx, store, options = {}) {
   let timer = null
   let observer = null
   let modalEl = null
+  let returnFocus = null
+  let copyTimer = null
   const mounted = new Map()
   const boundWbBtns = new WeakMap()
   const translate = () => createTranslator(store?.get?.().language || 'auto').t
 
   const closeModal = () => {
-    if (modalEl && modalEl.parentNode) modalEl.parentNode.removeChild(modalEl)
+    clearTimeout(copyTimer)
+    const restore = modalEl && (modalEl.contains(doc.activeElement) || doc.activeElement === doc.body)
+    const opener = returnFocus
+    returnFocus = null
+    modalEl?.remove()
     modalEl = null
-    const leftover = doc.getElementById?.(OMNI_MODAL_ID)
-    if (leftover && leftover.parentNode) leftover.parentNode.removeChild(leftover)
+    doc.getElementById?.(OMNI_MODAL_ID)?.remove?.()
+    if (restore && opener?.isConnected) opener.focus?.({ preventScroll: true })
   }
 
   const openWorkbench = ({ kind, title, text = '', imgSrc = '' }) => {
-    if (!doc.body) return
+    if (!doc.body || destroyed || !isActive()) return
     closeModal()
+    returnFocus = doc.activeElement
     const t = translate()
     const backdrop = doc.createElement('div')
     backdrop.id = OMNI_MODAL_ID
     backdrop.className = 'op-omni-modal-backdrop'
-    backdrop.setAttribute('role', 'dialog')
-    backdrop.setAttribute('aria-modal', 'true')
-    backdrop.setAttribute('aria-label', title || t('omniWorkbenchTitle'))
     backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) closeModal() })
 
     const dialog = doc.createElement('div')
     dialog.className = 'op-omni-modal'
+    dialog.setAttribute('role', 'dialog')
+    dialog.setAttribute('aria-modal', 'true')
 
     const head = doc.createElement('div')
     head.className = 'op-omni-modal-head'
     const titleEl = doc.createElement('strong')
     titleEl.className = 'op-omni-modal-title'
     titleEl.textContent = title || `${t('omniWorkbenchTitle')} · ${String(kind).toUpperCase()}`
-
+    titleEl.title = titleEl.textContent
+    dialog.setAttribute('aria-label', titleEl.textContent)
     const headActions = doc.createElement('div')
     headActions.className = 'op-omni-modal-actions'
     if (text) {
       const copyBtn = doc.createElement('button')
       copyBtn.type = 'button'
       copyBtn.className = 'op-omni-wb-btn'
-      copyBtn.textContent = t('annCopyText')
+      copyBtn.textContent = t('sideStageCopy')
+      copyBtn.setAttribute('aria-live', 'polite')
+      copyBtn.disabled = typeof win?.navigator?.clipboard?.writeText !== 'function'
       copyBtn.addEventListener('click', async () => {
+        if (copyBtn.disabled || copyBtn.hasAttribute('aria-busy')) return
+        clearTimeout(copyTimer)
+        copyBtn.setAttribute('aria-busy', 'true')
+        let label
         try {
-          await win?.navigator?.clipboard?.writeText?.(text)
-          copyBtn.textContent = t('inlineDiffCopied')
-          setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = t('annCopyText') }, 1200)
-        } catch { /* ignore */ }
+          await win.navigator.clipboard.writeText(text)
+          label = t('inlineDiffCopied')
+        } catch { label = t('annCopyFailed') }
+        if (!copyBtn.isConnected) return
+        copyBtn.removeAttribute('aria-busy')
+        copyBtn.textContent = label
+        copyTimer = setTimeout(() => { copyBtn.textContent = t('sideStageCopy') }, 1200)
       })
       headActions.appendChild(copyBtn)
     }
@@ -427,6 +445,7 @@ export function createOmniPreviewController(ctx, store, options = {}) {
 
     const body = doc.createElement('div')
     body.className = 'op-omni-modal-body'
+    if (kind !== 'csv' && kind !== 'tsv') body.tabIndex = 0
 
     if (kind === 'json') {
       try {
@@ -446,8 +465,10 @@ export function createOmniPreviewController(ctx, store, options = {}) {
       filterInput.type = 'text'
       filterInput.className = 'op-omni-table-filter'
       filterInput.placeholder = t('omniTableFilter')
+      filterInput.setAttribute('aria-label', filterInput.placeholder)
       const tableWrap = doc.createElement('div')
       tableWrap.className = 'op-omni-table-wrap'
+      tableWrap.tabIndex = 0
       const renderTable = (q) => {
         while (tableWrap.firstChild) tableWrap.removeChild(tableWrap.firstChild)
         const needle = String(q || '').trim().toLowerCase()
@@ -492,13 +513,31 @@ export function createOmniPreviewController(ctx, store, options = {}) {
     backdrop.appendChild(dialog)
     doc.body.appendChild(backdrop)
     modalEl = backdrop
+    const initial = body.querySelector('.op-omni-table-filter') || closeBtn
+    initial.focus({ preventScroll: true })
   }
 
   const onKeyDown = (ev) => {
-    if (ev.key === 'Escape' && modalEl) {
+    if (!modalEl?.isConnected || ev.defaultPrevented || ev.isComposing || ev.keyCode === 229) return
+    const active = doc.activeElement
+    if (active !== doc.body && !modalEl.contains(active)) return
+    if (ev.key === 'Escape') {
       ev.preventDefault()
+      ev.stopPropagation()
       closeModal()
+      return
     }
+    if (ev.key !== 'Tab' || ev.altKey || ev.metaKey || ev.ctrlKey) return
+    // A closed JSON branch keeps its summary but hides every nested summary.
+    const stops = Array.from(modalEl.querySelectorAll('button, input, summary, [tabindex="0"]'))
+      .filter(el => !el.matches(':disabled, [tabindex="-1"]') && !el.closest('[hidden], [inert], details:not([open]) > :not(summary)'))
+    const first = stops[0]
+    const last = stops[stops.length - 1]
+    if (!first || (active !== doc.body && active !== (ev.shiftKey ? first : last))) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    const next = ev.shiftKey ? last : first
+    next.focus()
   }
 
   const releasePreview = (entry) => {
@@ -585,11 +624,13 @@ export function createOmniPreviewController(ctx, store, options = {}) {
       btn.type = 'button'
       btn.className = 'op-omni-preview-btn op-omni-wb-trigger'
       btn.setAttribute(OMNI_WB_BTN_ATTR, '1')
+      btn.setAttribute('aria-haspopup', 'dialog')
       btn.dataset.previewKind = kind
       btn.textContent = `${translate()('omniWorkbenchOpen')} · ${kind.toUpperCase()}`
       btn.addEventListener('click', (ev) => {
         ev.preventDefault()
         ev.stopPropagation()
+        if (destroyed || !isActive() || !btn.isConnected || !pre.isConnected) return
         const liveCode = pre.querySelector?.('code') || pre
         const liveText = String(liveCode.textContent || '')
         const liveKind = omniClassifyCodeContent(langHint, liveText) || kind

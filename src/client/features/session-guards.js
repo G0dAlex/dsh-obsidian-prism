@@ -275,8 +275,11 @@ export function createSessionGuardsController(store, ctx) {
       height: window.innerHeight,
     })
     if (!pos) return
-    guardNode.style.left = `${pos.left}px`
-    guardNode.style.bottom = `${pos.bottom}px`
+    const margin = (guardNode.offsetWidth || 0) / 2 + 12
+    const left = Math.max(margin, Math.min(pos.left, window.innerWidth - margin))
+    const bottom = Math.min(pos.bottom, window.innerHeight - (guardNode.offsetHeight || 0) - 12)
+    guardNode.style.left = left + 'px'
+    guardNode.style.bottom = Math.max(12, bottom) + 'px'
   }
 
   let storage = null

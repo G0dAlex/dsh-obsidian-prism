@@ -154,14 +154,14 @@
 
 .op-pe-undo {
   appearance: none;
-  height: 24px;
+  height: var(--op-control-sm, 24px);
   padding: 0 9px;
   border-radius: 999px;
   corner-shape: round !important;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font: 500 11px/1 inherit;
+  font: 500 11px/1 var(--op-font-sans, system-ui, sans-serif);
   color: var(--op-ink-2, #C4C4CE);
   background: var(--op-surface-1, #141418);
   border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.18));
@@ -362,9 +362,16 @@ body:not([data-ds-dark-theme]) .op-pe-mi[role="menuitemradio"][data-on="1"] {
   color: #0F172A;
 }
 
-html[data-dsh-prism-motion="off"] .op-pe-root *,
-html[data-dsh-prism-motion="off"] .op-pe-root *::before,
-html[data-dsh-prism-motion="off"] .op-pe-root *::after {
+html:is([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) .op-pe-root *,
+html:is([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) .op-pe-root *::before,
+html:is([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) .op-pe-root *::after {
   transition: none !important;
   animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .op-pe-root *, .op-pe-root *::before, .op-pe-root *::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }

@@ -223,14 +223,16 @@ html[data-dsh-prism="on"][data-dsh-prism-code-fold="1"] pre[data-dsh-prism-long-
   isolation: isolate;
 }
 
-/* --- Phase 5: Targeted DSH Studio Composer Polish (`[data-composer-card]` on 0.3.0+, `_seat` legacy) ---
+/* --- Phase 5: Targeted DSH Studio Composer Polish ---
+ * Legacy composers were seat containers. Agent presets now use seat on a
+ * button, seatIcon on its SVG and seatLabel on its text. None is a card.
  * CRITICAL (Chromium Backdrop Root): Never place `backdrop-filter` directly on `[data-composer-card]`
  * because `[data-trigger-menu]` (`/` & `+` menu) is mounted inside `[data-composer-overlay]` as a
  * descendant of `[data-composer-card]`. Instead, `.op-composer-glass-bg` sits as a sibling backing
  * layer (`z-index: 0`) so BOTH the composer AND its floating trigger menus get true frosted blur! */
 html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [data-composer-card],
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [class*="_seat"] {
-  border-radius: 14px !important;
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] div:is([class$="_seat"], [class*="_seat_"], [class*="_seat "]) {
+  border-radius: var(--dsw-radius-panel, var(--op-radius-lg, 16px)) !important;
   background-color: color-mix(in srgb, var(--op-surface-1, var(--dsw-specific-input-major, #141418)) 80%, transparent);
   background-image: linear-gradient(176deg, rgba(255, 255, 255, 0.055), rgba(160, 185, 245, 0.02) 36%, rgba(10, 11, 16, 0.12));
   box-shadow:
@@ -240,7 +242,7 @@ html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [class*="_seat"] {
     0 2px 6px rgba(0, 0, 0, 0.28);
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  transition: background-color 220ms var(--op-ease-out, ease), box-shadow 200ms var(--op-ease-out, ease), border-color 200ms var(--op-ease-out, ease);
+  transition: background-color var(--op-composer-time, 220ms) var(--op-ease-out, ease), box-shadow var(--op-composer-time, 200ms) var(--op-ease-out, ease), border-color var(--op-composer-time, 200ms) var(--op-ease-out, ease);
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [data-composer-card][data-op-glass-host="1"] {
@@ -270,7 +272,7 @@ html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] .op-composer-glass
   pointer-events: none;
   background-color: color-mix(in srgb, var(--op-surface-1, #141418) 78%, transparent);
   background-image: linear-gradient(176deg, rgba(255, 255, 255, 0.06), rgba(160, 185, 245, 0.022) 38%, rgba(10, 11, 16, 0.12));
-  transition: background-color 220ms var(--op-ease-out, ease);
+  transition: background-color var(--op-composer-time, 220ms) var(--op-ease-out, ease);
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) .op-composer-glass-bg {
@@ -284,13 +286,13 @@ html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"][data-dsh-prism-gla
   -webkit-backdrop-filter: none;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] body:not([data-ds-dark-theme]) .op-composer-glass-bg {
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"][data-dsh-prism-glass="1"] body:not([data-ds-dark-theme]) .op-composer-glass-bg {
   background-color: color-mix(in srgb, var(--op-surface-1, #FFFFFF) 90%, transparent);
   background-image: linear-gradient(178deg, rgba(255, 255, 255, 0.94), rgba(246, 249, 255, 0.62) 55%, rgba(240, 245, 252, 0.42));
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] body:not([data-ds-dark-theme]) [data-composer-card],
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] body:not([data-ds-dark-theme]) [class*="_seat"] {
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] body:not([data-ds-dark-theme]) div:is([class$="_seat"], [class*="_seat_"], [class*="_seat "]) {
   background-color: color-mix(in srgb, var(--op-surface-1, #FFFFFF) 92%, transparent);
   background-image: linear-gradient(178deg, rgba(255, 255, 255, 0.94), rgba(246, 249, 255, 0.62) 55%, rgba(240, 245, 252, 0.42));
   box-shadow:
@@ -301,107 +303,91 @@ html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] body:not([data-ds-
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [data-composer-card]:focus-within,
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [class*="_seat"]:focus-within {
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] div:is([class$="_seat"], [class*="_seat_"], [class*="_seat "]):focus-within {
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--op-specular, rgba(255, 255, 255, 0.18)) 145%, rgba(255, 255, 255, 0.08)),
-    0 0 0 1px color-mix(in srgb, var(--op-accent, #669DF6) 40%, var(--op-line-3, rgba(218, 228, 255, 0.18))),
+    inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.18)),
+    0 0 0 1px color-mix(in srgb, var(--op-control-focus, var(--op-accent, #669DF6)) 40%, var(--op-line-3, rgba(218, 228, 255, 0.18))),
     0 12px 32px -12px color-mix(in srgb, var(--op-accent, #669DF6) 24%, rgba(0, 0, 0, 0.64)),
     0 4px 16px -8px rgba(0, 0, 0, 0.44);
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] body:not([data-ds-dark-theme]) [data-composer-card]:focus-within,
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] body:not([data-ds-dark-theme]) [class*="_seat"]:focus-within {
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] body:not([data-ds-dark-theme]) div:is([class$="_seat"], [class*="_seat_"], [class*="_seat "]):focus-within {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.98),
-    0 0 0 1px color-mix(in srgb, var(--op-accent, #2563EB) 44%, var(--op-line-2, rgba(15, 23, 42, 0.16))),
+    0 0 0 1px color-mix(in srgb, var(--op-control-focus, var(--op-accent, #2563EB)) 44%, var(--op-line-2, rgba(15, 23, 42, 0.16))),
     0 12px 30px -12px color-mix(in srgb, var(--op-accent, #2563EB) 22%, rgba(30, 58, 138, 0.14)),
     0 2px 8px rgba(15, 23, 42, 0.06);
 }
 
-/* Composer inner toolbar controls — cohesive frosted pills & luminous porcelain send key
- * Preserves DSH's native button layout while harmonizing material, specular rim & hover spring.
- * Matches both DSH 0.4.0 `<hash>_<name>` and legacy `_<name>_<hash>` CSS module formats. */
+/* Round actions, compact 28px chips. The host measures the controls to
+ * decide when to collapse long model names. Keep that measurement stable
+ * by painting rims inside the native boxes, including in icon-only mode. */
 html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_add_"],
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_add"] {
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button:is([class$="_add"], [class*="_add "]) {
   width: 30px;
   height: 30px;
   border-radius: 999px !important;
   corner-shape: round !important;
-  border: 1px solid var(--op-line-2, rgba(218, 228, 255, 0.14));
   background: color-mix(in srgb, var(--op-surface-2, #1C1C22) 72%, transparent);
-  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.10));
+  box-shadow: inset 0 0 0 1px var(--op-line-2), inset 0 1px 0 var(--op-specular);
   color: var(--op-ink-2, var(--dsw-alias-label-secondary));
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 140ms var(--op-ease-spring, ease), box-shadow 150ms ease;
+  transition: background-color var(--op-composer-time, 140ms) ease, color var(--op-composer-time, 140ms) ease, transform var(--op-composer-time, 140ms) var(--op-ease-spring, ease), box-shadow var(--op-composer-time, 140ms) ease;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_add"]:hover:not(:disabled),
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_add"][aria-expanded="true"] {
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button:is([class$="_add"], [class*="_add_"], [class*="_add "]):is(:hover, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) {
   background: var(--op-active, rgba(102, 157, 246, 0.18));
-  border-color: var(--op-line-3, rgba(218, 228, 255, 0.24));
   color: var(--op-ink-1, var(--dsw-alias-label-primary));
-  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.16)), 0 2px 10px -4px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 0 0 1px var(--op-line-3), inset 0 1px 0 var(--op-specular);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_add"]:active:not(:disabled) {
-  transform: scale(0.93);
+/* Current DSH mounts the model trigger in its own slot. Older builds use
+ * the model class. The menu itself lives in a separate portal. */
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] :is([data-slot="conversation.input.model"] button[aria-haspopup="menu"], button[style*="--dsh-model-anchor"][aria-haspopup="menu"], [class*="_model"] button),
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] :is([class*="_modes"] button, [class*="_tools"] > div button, [class*="_standardControls"] > button, [data-slot="conversation.input.left"] button[aria-haspopup="menu"]) {
+  border-radius: var(--op-control-radius, 8px) !important;
+  transition: background-color var(--op-composer-time, 140ms) ease, color var(--op-composer-time, 140ms) ease, box-shadow var(--op-composer-time, 140ms) ease;
 }
 
-/* Model trigger inside composer — frosted glass capsule pill */
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_model"] button {
-  height: 28px;
-  padding: 0 9px 0 9px;
-  border-radius: 999px !important;
-  corner-shape: round !important;
-  border: 1px solid var(--op-line-2, rgba(218, 228, 255, 0.12));
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] :is([data-slot="conversation.input.model"] button[aria-haspopup="menu"], button[style*="--dsh-model-anchor"][aria-haspopup="menu"], [class*="_model"] button):not(:disabled, [aria-disabled="true"]) {
   background: color-mix(in srgb, var(--op-surface-2, #1C1C22) 66%, transparent);
-  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.09));
+  box-shadow: inset 0 0 0 1px var(--op-line-2), inset 0 1px 0 var(--op-specular);
   color: var(--op-ink-2, var(--dsw-alias-label-secondary));
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 140ms var(--op-ease-spring, ease), box-shadow 150ms ease;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_model"] button:hover:not(:disabled),
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_model"] button[aria-expanded="true"] {
-  background: color-mix(in srgb, var(--op-surface-3, #242630) 82%, transparent);
-  border-color: var(--op-line-3, rgba(218, 228, 255, 0.22));
-  color: var(--op-ink-1, var(--dsw-alias-label-primary));
-  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.15)), 0 2px 10px -4px rgba(0, 0, 0, 0.34);
-}
-
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_model"] button:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
-/* Permission, mode & auxiliary toolbar buttons inside composer */
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_modes"] button,
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_tools"] > div:not([class*="_modes"]) button,
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_standardControls"] > button {
-  border-radius: 999px !important;
-  corner-shape: round !important;
-  border: 1px solid transparent;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 140ms var(--op-ease-spring, ease);
-}
-
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_modes"] button:hover:not(:disabled),
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_modes"] button[aria-expanded="true"],
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_tools"] > div:not([class*="_modes"]) button:hover:not(:disabled),
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] [class*="_standardControls"] > button:hover:not(:disabled) {
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] :is([data-slot="conversation.input.model"] button[aria-haspopup="menu"], button[style*="--dsh-model-anchor"][aria-haspopup="menu"], [class*="_model"] button):is(:hover, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]),
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] :is([class*="_modes"] button, [class*="_tools"] > div button, [class*="_standardControls"] > button, [data-slot="conversation.input.left"] button[aria-haspopup="menu"]):is(:hover, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) {
   background: var(--op-hover, rgba(255, 255, 255, 0.07));
-  border-color: var(--op-line-2, rgba(218, 228, 255, 0.14));
-  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.10));
+  box-shadow: inset 0 0 0 1px var(--op-line-2), inset 0 1px 0 var(--op-specular);
   color: var(--op-ink-1, var(--dsw-alias-label-primary));
+}
+
+/* Choosing a model programmatically restores focus. Only keyboard
+ * navigation should leave a ring on the trigger. */
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] :is([data-slot="conversation.input.model"] button[aria-haspopup="menu"], button[style*="--dsh-model-anchor"][aria-haspopup="menu"], [class*="_model"] button):focus-visible:not([data-selection-focus]):not(:disabled, [aria-disabled="true"]),
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] :is([class*="_modes"] button, [class*="_tools"] > div button, [class*="_standardControls"] > button, [data-slot="conversation.input.left"] button[aria-haspopup="menu"]):focus-visible:not([data-selection-focus]):not(:disabled, [aria-disabled="true"]) {
+  outline: 2px solid var(--op-control-focus, var(--op-accent, #669DF6));
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button:is([class$="_add"], [class*="_add_"], [class*="_add "]):focus-visible:not(:disabled, [aria-disabled="true"]),
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button:is([class$="_primary"], [class*="_primary_"], [class*="_primary "]):focus-visible:not(:disabled, [aria-disabled="true"]) {
+  outline: 2px solid var(--op-control-focus, var(--op-accent, #669DF6));
+  outline-offset: 2px;
 }
 
 /* Primary Send / Stop button — crisp high-contrast porcelain white circle in dark, ink-obsidian in light */
 html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_primary_"],
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_primary"] {
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button:is([class$="_primary"], [class*="_primary "]) {
   width: 30px;
   height: 30px;
   border-radius: 999px !important;
   corner-shape: round !important;
-  transition: transform 150ms var(--op-ease-spring, ease), background-color 160ms ease, box-shadow 160ms ease, opacity 140ms ease;
+  transition: transform var(--op-composer-time, 150ms) var(--op-ease-spring, ease), background-color var(--op-composer-time, 160ms) ease, box-shadow var(--op-composer-time, 160ms) ease, opacity var(--op-composer-time, 140ms) ease;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body[data-ds-dark-theme] [data-composer-card] button[class*="_primary"]:not(:disabled) {
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body[data-ds-dark-theme] [data-composer-card] button:is([class$="_primary"], [class*="_primary_"], [class*="_primary "]):not(:disabled, [aria-disabled="true"]) {
   background-color: #F2F4F8;
   background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.72), transparent 60%);
   color: #0E1016;
@@ -411,7 +397,7 @@ html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-pris
     0 0 0 1px rgba(255, 255, 255, 0.18);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-composer-card] button[class*="_primary"]:not(:disabled) {
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-composer-card] button:is([class$="_primary"], [class*="_primary_"], [class*="_primary "]):not(:disabled, [aria-disabled="true"]) {
   background-color: #0F172A;
   background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 58%);
   color: #FFFFFF;
@@ -420,26 +406,40 @@ html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-pris
     0 3px 10px -3px rgba(15, 23, 42, 0.34);
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_primary"]:not(:disabled):hover {
-  transform: translateY(-1px);
+@media (prefers-reduced-motion: no-preference) {
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button:is([class$="_primary"], [class*="_primary_"], [class*="_primary "]):not(:disabled, [aria-disabled="true"]):hover {
+    transform: translateY(-1px);
+  }
+
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button:is([class$="_primary"], [class*="_primary_"], [class*="_primary "]):not(:disabled, [aria-disabled="true"]):active,
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-composer-card] button:is([class$="_add"], [class*="_add_"], [class*="_add "]):not(:disabled, [aria-disabled="true"]):active {
+    transform: scale(0.94);
+  }
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-composer-card] button[class*="_primary"]:not(:disabled):active {
-  transform: scale(0.92);
-}
-
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body[data-ds-dark-theme] [data-composer-card] button[class*="_primary"]:disabled:not([data-sending]) {
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body[data-ds-dark-theme] [data-composer-card] button:is([class$="_primary"], [class*="_primary_"], [class*="_primary "]):disabled:not([data-sending]) {
   background: rgba(255, 255, 255, 0.10);
   color: rgba(242, 244, 248, 0.36);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   opacity: 1;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-composer-card] button[class*="_primary"]:disabled:not([data-sending]) {
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-composer-card] button:is([class$="_primary"], [class*="_primary_"], [class*="_primary "]):disabled:not([data-sending]) {
   background: rgba(15, 23, 42, 0.08);
   color: rgba(15, 23, 42, 0.34);
   box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.08);
   opacity: 1;
+}
+
+/* The same control feedback stays available without animated movement. */
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:is([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) {
+  --op-composer-time: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] {
+    --op-composer-time: 0ms;
+  }
 }
 
 /* CSS.highlights fallback: keep a lightweight, accessible fade on the active
@@ -489,8 +489,8 @@ html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-pris
   color: var(--op-text, inherit);
   font-size: 12px;
 }
-.op-inline-diff-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--op-line, rgba(255,255,255,.12)); }
-.op-inline-diff-head strong { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-inline-diff-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--op-line, rgba(255,255,255,.12)); }
+.op-inline-diff-head strong { min-width: 0; flex: 1 1 8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .op-inline-diff-stats { color: var(--op-muted, #98a1b2); font-variant-numeric: tabular-nums; }
 .op-inline-diff-close, .op-inline-diff-copy, .op-inline-diff-native { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 2px 4px; }
 .op-inline-diff-body { max-height: 420px; overflow: auto; margin: 0; padding: 5px 0; font-family: var(--op-code-font, ui-monospace, SFMono-Regular, Consolas, monospace); font-size: 11px; line-height: 1.5; white-space: pre-wrap; }
@@ -502,7 +502,7 @@ html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-pris
 @keyframes op-diff-sweep { 0%,100% { transform: scaleX(.45); opacity: .25; } 50% { transform: scaleX(1); opacity: .9; } }
 .op-omni-preview-btn[data-preview-state='opened'] { border-color: var(--op-accent, #8ab4ff); box-shadow: 0 0 0 2px color-mix(in srgb, var(--op-accent, #8ab4ff) 18%, transparent); }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-dsh-prism-motion="off"]) .op-inline-diff-panel[data-diff-tone='mixed'] .op-inline-diff-head::after {
+  html:not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) .op-inline-diff-panel[data-diff-tone='mixed'] .op-inline-diff-head::after {
     animation: op-diff-sweep 1.6s ease-in-out infinite;
   }
 }
@@ -513,12 +513,19 @@ html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-pris
 .op-omni-preview-btn[data-preview-kind='document'] { color: var(--op-cobalt, #8ab4ff); }
 .op-side-stage-btn { border: 0; background: transparent; color: var(--op-accent, #8ab4ff); cursor: pointer; padding: 2px 5px; font: inherit; font-size: 11px; }
 .op-side-stage { width: min(1100px, 92vw); height: min(780px, 88vh); max-width: none; max-height: none; padding: 0; border: 1px solid var(--op-line, rgba(255,255,255,.18)); border-radius: 12px; background: var(--op-surface, #14161d); color: var(--op-text, inherit); box-shadow: 0 24px 80px rgba(0,0,0,.45); }
+.op-side-stage[open] {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+}
 .op-side-stage::backdrop { background: rgba(3,5,9,.62); backdrop-filter: blur(3px); }
-.op-side-stage-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--op-line, rgba(255,255,255,.12)); }
-.op-side-stage-head strong { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-side-stage-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--op-line, rgba(255,255,255,.12)); }
+.op-side-stage-head strong { min-width: 0; flex: 1 1 8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .op-side-stage-copy, .op-side-stage-close { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 4px 7px; }
 .op-side-stage-annotation-count { min-width: 1.4em; padding: 1px 5px; border-radius: 999px; corner-shape: round !important; background: color-mix(in srgb, var(--op-accent, #8ab4ff) 18%, transparent); color: var(--op-accent, #8ab4ff); text-align: center; font-size: 11px; }
-.op-side-stage-body { height: calc(100% - 45px); overflow: auto; margin: 0; padding: 12px; font-family: var(--op-code-font, ui-monospace, SFMono-Regular, Consolas, monospace); font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
+.op-side-stage-body { min-height: 0; overflow: auto; margin: 0; padding: 12px; font-family: var(--op-code-font, ui-monospace, SFMono-Regular, Consolas, monospace); font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
 .op-side-stage-line { display: block; min-height: 1.6em; }
 .op-side-stage-line[role='button'] { cursor: pointer; border-inline-start: 2px solid transparent; padding-inline-start: 6px; }
 .op-side-stage-line[role='button']:focus-visible { outline: 1px solid var(--op-accent, #8ab4ff); outline-offset: -1px; }
@@ -549,7 +556,7 @@ html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-pris
 [data-dsh-prism-codex-flow="1"][data-dsh-prism-codex-state="error"]::before { background: var(--op-diff-del, #ff9b95); }
 @keyframes op-codex-flow-pulse { from { opacity: .45; } to { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-dsh-prism-motion="off"]) [data-dsh-prism-codex-flow="1"][data-dsh-prism-codex-state="running"]::before {
+  html:not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) [data-dsh-prism-codex-flow="1"][data-dsh-prism-codex-state="running"]::before {
     animation: op-codex-flow-pulse 1.2s ease-in-out infinite alternate;
   }
 }
@@ -562,11 +569,11 @@ html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"]:not([data-dsh-pris
 .op-prompt-hints-btn { margin-inline-start: 6px; border: 1px solid var(--op-line, rgba(255,255,255,.14)); border-radius: 5px; padding: 2px 7px; background: transparent; color: var(--op-accent, #8ab4ff); cursor: pointer; font: inherit; font-size: 11px; }
 .op-prompt-hints-dialog { width: min(600px, 88vw); max-width: none; padding: 0; border: 1px solid var(--op-line, rgba(255,255,255,.18)); border-radius: 10px; background: var(--op-surface, #171a22); color: var(--op-text, #e8edf7); box-shadow: 0 18px 60px rgba(0,0,0,.45); }
 .op-prompt-hints-dialog::backdrop { background: rgba(0,0,0,.45); }
-.op-prompt-hints-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--op-line, rgba(255,255,255,.12)); }
-.op-prompt-hints-head strong { flex: 1; min-width: 0; font-size: 13px; }
+.op-prompt-hints-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--op-line, rgba(255,255,255,.12)); }
+.op-prompt-hints-head strong { flex: 1 1 8rem; overflow-wrap: anywhere; min-width: 0; font-size: 13px; }
 .op-prompt-hints-head button, .op-prompt-hints-copy { border: 1px solid var(--op-line, rgba(255,255,255,.14)); border-radius: 5px; padding: 4px 8px; background: transparent; color: inherit; cursor: pointer; font: inherit; font-size: 11px; }
-.op-prompt-hints-preset { margin: 10px 12px 0; border: 1px solid var(--op-line, rgba(255,255,255,.14)); border-radius: 5px; padding: 4px 7px; background: transparent; color: inherit; font: inherit; font-size: 11px; }
-.op-prompt-hints-body { margin: 0; padding: 14px; white-space: pre-wrap; font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.op-prompt-hints-preset { max-width: calc(100% - 24px); margin: 10px 12px 0; border: 1px solid var(--op-line, rgba(255,255,255,.14)); border-radius: 5px; padding: 4px 7px; background: transparent; color: inherit; font: inherit; font-size: 11px; }
+.op-prompt-hints-body { overflow-wrap: anywhere; margin: 0; padding: 14px; white-space: pre-wrap; font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .op-prompt-hints-copy { margin: 0 6px 12px 12px; }
 
 /* Local-only Theme Gallery cards; no remote/DLC surface is exposed here. */
@@ -726,7 +733,8 @@ body:not([data-ds-dark-theme]) .op-cf-error-guard {
   min-width: 44px;
   max-width: 220px;
   padding: 6px 4px;
-  transition: width 160ms ease;
+  /* Width is updated on each pointer move and shared across panes. */
+  transition: none;
 }
 [data-dsh-prism-vtabs="1"][data-dsh-prism-vtabs-compact="1"] > [data-dsh-prism-vtab-index] {
   justify-content: center;
@@ -738,8 +746,12 @@ body:not([data-ds-dark-theme]) .op-cf-error-guard {
 .op-vtabs-toggle {
   appearance: none;
   align-self: flex-end;
-  width: 24px;
-  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  width: var(--op-control-sm, 24px);
+  height: var(--op-control-sm, 24px);
   margin-bottom: 4px;
   border-radius: 6px;
   border: 1px solid var(--op-line-2, rgba(255, 255, 255, 0.12));
@@ -853,16 +865,19 @@ html[data-platform="darwin"]:not([data-fullscreen]) [data-sidebar-right-panel="f
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  box-sizing: border-box;
+  padding: clamp(8px, 2vw, 20px);
   background: rgba(6, 8, 12, 0.62);
   backdrop-filter: blur(8px);
 }
 .op-omni-modal {
-  width: min(860px, 94vw);
-  max-height: 86vh;
+  box-sizing: border-box;
+  min-width: 0;
+  width: min(860px, 100%);
+  max-height: min(86vh, 100%);
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
+  border-radius: var(--op-radius-lg, 16px);
   border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.16));
   background: var(--op-popover, #14161D);
   color: var(--op-ink-1, #F1F5F9);
@@ -870,20 +885,36 @@ html[data-platform="darwin"]:not([data-fullscreen]) [data-sidebar-right-panel="f
   overflow: hidden;
 }
 body:not([data-ds-dark-theme]) .op-omni-modal {
-  background: #FFFFFF;
-  color: #0F172A;
-  border-color: rgba(15, 23, 42, 0.14);
+  background: var(--op-popover, #FFFFFF);
+  color: var(--op-ink-1, #0F172A);
+  border-color: var(--op-line-2, rgba(15, 23, 42, 0.14));
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18);
 }
 .op-omni-modal-head {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 11px 16px;
+  gap: 8px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--op-line-1, rgba(220, 230, 255, 0.10));
 }
-.op-omni-modal-title { font-size: 13.5px; font-weight: 600; }
-.op-omni-modal-actions { display: flex; align-items: center; gap: 6px; }
+.op-omni-modal-title {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.op-omni-modal-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-inline-start: auto;
+}
 .op-omni-wb-btn {
   appearance: none;
   border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.16));
@@ -895,8 +926,10 @@ body:not([data-ds-dark-theme]) .op-omni-modal {
   font-size: 12px;
   cursor: pointer;
 }
-.op-omni-wb-btn:hover { border-color: var(--op-accent, #669DF6); }
+.op-omni-wb-btn:hover:not(:disabled, [aria-busy="true"]) { border-color: var(--op-accent, #669DF6); }
+.op-omni-wb-btn[aria-busy="true"] { cursor: progress; opacity: .75; }
 .op-omni-modal-body {
+  min-height: 0;
   flex: 1 1 auto;
   overflow: auto;
   padding: 14px 16px;
@@ -904,6 +937,7 @@ body:not([data-ds-dark-theme]) .op-omni-modal {
   flex-direction: column;
   gap: 10px;
 }
+.op-omni-json-tree, .op-omni-md { overflow-wrap: anywhere; }
 .op-omni-json-tree {
   font: 12.5px/1.55 var(--op-font-mono, ui-monospace, Consolas, monospace);
 }
@@ -914,16 +948,24 @@ body:not([data-ds-dark-theme]) .op-omni-modal {
 .op-omni-jval.is-number { color: #f78c6c; }
 .op-omni-jval.is-boolean { color: #c792ea; }
 .op-omni-jval.is-null { color: #94a3b8; font-style: italic; }
+body:not([data-ds-dark-theme]) .op-omni-jkey { color: #1d4ed8; }
+body:not([data-ds-dark-theme]) .op-omni-jval.is-string { color: #166534; }
+body:not([data-ds-dark-theme]) .op-omni-jval.is-number { color: #9a3412; }
+body:not([data-ds-dark-theme]) .op-omni-jval.is-boolean { color: #6b21a8; }
+body:not([data-ds-dark-theme]) .op-omni-jval.is-null { color: #475569; }
 .op-omni-table-filter {
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
   padding: 6px 10px;
-  border-radius: 8px;
+  border-radius: var(--op-control-radius, 8px);
   border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.16));
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--op-surface-0, transparent);
   color: inherit;
   font: inherit;
   font-size: 12px;
 }
-.op-omni-table-wrap { overflow: auto; }
+.op-omni-table-wrap { min-height: 3em; overflow: auto; }
 .op-omni-table {
   width: 100%;
   border-collapse: collapse;
@@ -939,12 +981,12 @@ body:not([data-ds-dark-theme]) .op-omni-modal {
   font-weight: 600;
   background: var(--op-hover, rgba(255, 255, 255, 0.04));
 }
-.op-omni-zoom-stage { display: flex; flex-direction: column; gap: 8px; min-height: 360px; }
-.op-omni-zoom-bar { display: flex; align-items: center; gap: 6px; }
+.op-omni-zoom-stage { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.op-omni-zoom-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .op-omni-zoom-pct { min-width: 44px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
 .op-omni-zoom-canvas {
   flex: 1 1 auto;
-  min-height: 320px;
+  min-height: clamp(112px, 42vh, 320px);
   overflow: hidden;
   border-radius: 10px;
   border: 1px solid var(--op-line-1, rgba(220, 230, 255, 0.10));
@@ -957,9 +999,11 @@ body:not([data-ds-dark-theme]) .op-omni-modal {
 .op-omni-zoom-img { max-width: 90%; max-height: 60vh; user-select: none; will-change: transform; }
 .op-omni-md { font-size: 13.5px; line-height: 1.65; }
 .op-omni-md-code {
+  box-sizing: border-box;
+  max-width: 100%;
   padding: 10px 12px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.28);
+  border-radius: var(--op-control-radius, 8px);
+  background: var(--op-surface-0, rgba(0, 0, 0, 0.12));
   font: 12px/1.5 var(--op-font-mono, ui-monospace, Consolas, monospace);
   overflow: auto;
 }

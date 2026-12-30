@@ -525,7 +525,9 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   inner.className = 'op-ov-inner'
   card.appendChild(inner)
 
-  // Header
+  // Collapse and customize are independent keyboard targets.
+  const headRow = document.createElement('div')
+  headRow.className = 'op-ov-heading'
   const headBtn = document.createElement('button')
   headBtn.type = 'button'
   headBtn.className = 'op-ov-head'
@@ -542,31 +544,52 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   headRight.className = 'op-ov-head-right'
   const pillCount = document.createElement('span')
   pillCount.className = 'op-ov-pill-count'
-  const menuBtn = document.createElement('span')
+  const menuBtn = document.createElement('button')
+  menuBtn.type = 'button'
+  menuBtn.id = OV_CARD_ID + '-customize'
   menuBtn.className = 'op-ov-menu-btn'
-  menuBtn.setAttribute('role', 'button')
-  menuBtn.setAttribute('tabindex', '0')
+  menuBtn.setAttribute('aria-controls', OV_CARD_ID + '-menu')
   menuBtn.setAttribute('aria-haspopup', 'menu')
   menuBtn.setAttribute('aria-expanded', 'false')
   menuBtn.setAttribute('data-testid', 'overview-panel-customize-trigger')
   menuBtn.appendChild(ovCreateSvgIcon(OV_ICONS.moreVertical, 'op-ov-menu-ico', 14))
   headRight.appendChild(pillCount)
-  headRight.appendChild(menuBtn)
   headBtn.appendChild(titleWrap)
   headBtn.appendChild(headRight)
-  inner.appendChild(headBtn)
+  headRow.appendChild(headBtn)
+  headRow.appendChild(menuBtn)
+  inner.appendChild(headRow)
 
   const menuEl = document.createElement('div')
+  menuEl.id = OV_CARD_ID + '-menu'
   menuEl.className = 'op-ov-menu'
+  menuEl.setAttribute('aria-labelledby', menuBtn.id)
   menuEl.setAttribute('role', 'menu')
   menuEl.hidden = true
   inner.appendChild(menuEl)
 
-  const closeCustomizeMenu = () => {
+  const collapseFromCard = ev => {
+    ev.stopPropagation()
+    if (!collapsed) toggleCollapsed()
+    document.querySelector('[data-op-ov-header-toggle="1"]')?.focus?.()
+  }
+  headBtn.addEventListener('click', collapseFromCard)
+
+  const inCustomizeMenu = target => target?.nodeType && (menuEl.contains(target) || menuBtn.contains(target))
+  const onOutsidePress = ev => {
+    if (!inCustomizeMenu(ev.target)) closeCustomizeMenu()
+  }
+  const closeCustomizeMenu = (restoreFocus = false) => {
+    if (!menuOpen) return
     menuOpen = false
+    document.removeEventListener('pointerdown', onOutsidePress, true)
     menuEl.hidden = true
     menuBtn.setAttribute('aria-expanded', 'false')
+    if (restoreFocus) menuBtn.focus()
   }
+  inner.addEventListener('focusout', ev => {
+    if (menuOpen && !inCustomizeMenu(ev.relatedTarget)) closeCustomizeMenu()
+  })
 
   const renderCustomizeMenu = () => {
     const { t } = createTranslator(store.get().language)
@@ -586,6 +609,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       const item = document.createElement('button')
       item.type = 'button'
       item.className = 'op-ov-menu-item'
+      item.tabIndex = -1
       item.setAttribute('role', 'menuitemcheckbox')
       item.setAttribute('aria-checked', checked ? 'true' : 'false')
       const chk = document.createElement('span')
@@ -598,18 +622,23 @@ export function createOverviewCardController(store, ctx, deps = {}) {
         ev.stopPropagation()
         if (hiddenSections.has(id)) hiddenSections.delete(id)
         else hiddenSections.add(id)
+        // Keep the focused button and menu scroll position across changes.
+        item.setAttribute('aria-checked', String(!hiddenSections.has(id)))
+        if (chk.firstChild) chk.removeChild(chk.firstChild)
+        else chk.appendChild(ovCreateSvgIcon(OV_ICONS.check, 'op-ov-menu-check-ico', 12))
         saveHiddenSections()
         lastRenderSig = ''
-        renderCustomizeMenu()
         render()
       })
       menuEl.appendChild(item)
     }
     const sep = document.createElement('div')
     sep.className = 'op-ov-menu-sep'
+    sep.setAttribute('role', 'separator')
     menuEl.appendChild(sep)
     const collapseItem = document.createElement('button')
     collapseItem.type = 'button'
+    collapseItem.tabIndex = -1
     collapseItem.className = 'op-ov-menu-item'
     collapseItem.setAttribute('role', 'menuitem')
     const sp = document.createElement('span')
@@ -617,30 +646,57 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     const ctxt = document.createElement('span')
     ctxt.textContent = t('ovCollapseCard')
     collapseItem.append(sp, ctxt)
-    collapseItem.addEventListener('click', (ev) => {
-      ev.stopPropagation()
-      closeCustomizeMenu()
-      if (!collapsed) toggleCollapsed()
-    })
+    collapseItem.addEventListener('click', collapseFromCard)
     menuEl.appendChild(collapseItem)
   }
 
-  const toggleCustomizeMenu = (ev) => {
-    if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
-    if (ev && typeof ev.preventDefault === 'function') ev.preventDefault()
-    if (menuOpen) {
-      closeCustomizeMenu()
-    } else {
-      menuOpen = true
+  const openCustomizeMenu = (last = false) => {
+    if (disposed || !wantsCardVisible) return
+    if (!menuOpen) {
       renderCustomizeMenu()
+      menuOpen = true
       menuEl.hidden = false
       menuBtn.setAttribute('aria-expanded', 'true')
+      document.addEventListener('pointerdown', onOutsidePress, true)
     }
+    const target = last ? menuEl.lastElementChild : menuEl.firstElementChild
+    target.focus()
   }
-  menuBtn.addEventListener('click', toggleCustomizeMenu)
-  menuBtn.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter' || ev.key === ' ') toggleCustomizeMenu(ev)
-    else if (ev.key === 'Escape' && menuOpen) { ev.stopPropagation(); closeCustomizeMenu() }
+  menuBtn.addEventListener('click', ev => {
+    ev.stopPropagation()
+    if (menuOpen) closeCustomizeMenu(true)
+    else openCustomizeMenu()
+  })
+  menuBtn.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.stopPropagation() // Native button activation dispatches the click.
+      return
+    }
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.stopPropagation()
+      ev.preventDefault()
+      openCustomizeMenu(ev.key === 'ArrowUp')
+    } else if (ev.key === 'Escape' && menuOpen) {
+      ev.stopPropagation()
+      ev.preventDefault()
+      closeCustomizeMenu(true)
+    }
+  })
+  menuEl.addEventListener('keydown', ev => {
+    ev.stopPropagation()
+    if (ev.key === 'Escape') {
+      ev.preventDefault()
+      closeCustomizeMenu(true)
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(ev.key)) return
+    ev.preventDefault()
+    const items = Array.from(menuEl.querySelectorAll('button'))
+    const index = items.indexOf(document.activeElement)
+    const step = ev.key === 'ArrowDown' ? 1 : -1
+    const next = ev.key === 'Home' ? 0 : ev.key === 'End' ? items.length - 1
+      : (index + step + items.length) % items.length
+    items[next].focus()
   })
 
   const body = document.createElement('div')
@@ -956,7 +1012,11 @@ export function createOverviewCardController(store, ctx, deps = {}) {
 
   const setCardVisible = (nextVisible, animateFromRight = false) => {
     wantsCardVisible = nextVisible
+    // CSS delays visibility:hidden until the slide-out is complete.
+    const hidden = !nextVisible
+    if (card.inert !== hidden) card.inert = hidden
     if (!nextVisible) {
+      closeCustomizeMenu()
       watchPushTarget(null)
       syncLayoutPush(0, animateFromRight || lastPushOpen)
     }
@@ -1012,11 +1072,6 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       try { render() } catch { /* ignore */ }
     }
   }
-
-  headBtn.addEventListener('click', (e) => {
-    e.stopPropagation()
-    if (!collapsed) toggleCollapsed()
-  })
 
   // Pointer-proximity optical rim inside card (zero animation loop)
   const onPointerMove = (e) => {
@@ -1766,6 +1821,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     // Labels (matches Antigravity Overview card: Review / Files / Terminal / Browser / Plugins)
     titleSpan.textContent = t('ovTitle')
     menuBtn.setAttribute('aria-label', t('ovCustomize'))
+    if (menuOpen && menuBtn.title !== t('ovCustomize')) closeCustomizeMenu(true)
     menuBtn.title = t('ovCustomize')
     pillCount.textContent = String(totalCount)
     pillCount.setAttribute('data-nonzero', totalCount > 0 ? '1' : '0')
@@ -1948,21 +2004,13 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     if (document.hidden) onPointerLeave()
     render()
   }
-  const onWinBlur = () => onPointerLeave()
-  const onDocPointerDown = (ev) => {
-    if (!menuOpen) return
-    const target = ev?.target
-    if (target && (menuEl.contains?.(target) || menuBtn.contains?.(target))) return
+  const onWinBlur = () => {
     closeCustomizeMenu()
-  }
-  const onDocKeyDown = (ev) => {
-    if (menuOpen && ev?.key === 'Escape') closeCustomizeMenu()
+    onPointerLeave()
   }
   window.addEventListener('resize', onResize, { passive: true })
   window.addEventListener('blur', onWinBlur)
   document.addEventListener('visibilitychange', onVis)
-  document.addEventListener('pointerdown', onDocPointerDown, true)
-  document.addEventListener('keydown', onDocKeyDown)
 
   render()
 
@@ -2012,8 +2060,6 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       window.removeEventListener('resize', onResize)
       window.removeEventListener('blur', onWinBlur)
       document.removeEventListener('visibilitychange', onVis)
-      document.removeEventListener('pointerdown', onDocPointerDown, true)
-      document.removeEventListener('keydown', onDocKeyDown)
       card.removeEventListener('pointermove', onPointerMove)
       card.removeEventListener('pointerleave', onPointerLeave)
       card.removeEventListener('pointercancel', onPointerLeave)

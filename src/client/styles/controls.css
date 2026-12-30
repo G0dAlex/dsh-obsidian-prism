@@ -1,0 +1,77 @@
+/* Shared interaction states for Prism controls in the document. Keep geometry
+ * opt-in: the host measures its own buttons, menu rows and drag surfaces. */
+:is(.op-inline-diff-btn, .op-omni-preview-btn, .op-side-stage-btn, .op-prompt-hints-btn,
+    .op-pulse-tab, .op-pulse-range-pill, .op-pulse-filter-select, .op-pulse-filter-clear,
+    .op-cg-close, .op-nav-fold-steps-btn, .op-ann-clear, .op-ann-toggle) {
+  box-sizing: border-box;
+  min-height: var(--op-control-sm, 24px);
+}
+
+:is(.op-inline-diff-copy, .op-inline-diff-close, .op-inline-diff-native,
+    .op-side-stage-copy, .op-side-stage-close, .op-omni-wb-btn,
+    .op-prompt-hints-head button, .op-prompt-hints-copy,
+    .op-sel-btn, .op-ctx-item, .op-share-theme-btn, .op-share-btn) {
+  box-sizing: border-box;
+  min-height: var(--op-control-md, 28px);
+  min-width: var(--op-control-md, 28px);
+  border-radius: var(--op-control-radius, 8px);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+:is(.op-omni-table-filter, .op-sel-note-input, .op-nav-outline-search, .op-prompt-hints-preset) {
+  box-sizing: border-box;
+  min-height: var(--op-control-lg, 32px);
+  border-radius: var(--op-control-radius, 8px);
+}
+
+:is(.op-inline-diff-copy, .op-inline-diff-close, .op-inline-diff-native,
+    .op-side-stage-copy, .op-side-stage-close, .op-omni-wb-btn,
+    .op-prompt-hints-head button, .op-prompt-hints-copy, .op-pulse-filter-clear,
+    .op-share-btn:not(.is-primary), .op-share-theme-btn:not([data-active="1"])):hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+  background-color: var(--op-hover, rgba(128, 128, 128, .12));
+  color: var(--op-ink-1, inherit);
+}
+
+/* The search input lives inside its own framed container. Other controls
+ * get an inset ring, which remains visible in scrollports and clipped rows. */
+.op-mp-search:focus-within,
+:is(.op-settings-row, .op-inline-diff-head, .op-omni-modal, .op-prompt-hints-dialog,
+    .op-side-stage-head, .op-pe-root, .op-share-dialog, .op-hd-panel-head, .op-pulse-grid,
+    .op-ov-heading, .op-ov-menu, #dsh-prism-sel-pill, #dsh-prism-ctx-menu,
+    #dsh-prism-context-guard, #op-prism-artifacts) :is(button, input, select, summary, [tabindex]):focus-visible,
+:is(.op-inline-diff-btn, .op-inline-diff-gap, .op-side-stage-btn, .op-omni-preview-btn,
+    .op-prompt-hints-btn, .op-theme-gallery-card, .op-vtabs-sash, .op-vtabs-toggle,
+    .op-ov-header-toggle, .op-ag-header-btn, .op-ov-row, .op-ov-item, .op-outline-close,
+    .op-nav-outline-trigger, .op-nav-outline-search, .op-nav-outline-item, .op-nav-fold-steps-btn,
+    .op-mp-team-info, .op-mp-team-switch, .op-mp-provider-pill, .op-mp-search-clear,
+    .op-cf-gallery-thumb, .op-cf-lightbox-close, .op-ann-clear, .op-ann-fill, .op-ann-toggle,
+    .op-hd-hs-pool-btn, .op-hd-models-more, [data-op-pulse-footer="1"]):focus-visible {
+  outline: 2px solid var(--op-control-focus, Highlight);
+  outline-offset: -2px;
+}
+
+:is(.op-action-btn, .op-seg-btn, .op-inline-diff-btn, .op-inline-diff-copy,
+    .op-side-stage-copy, .op-omni-wb-btn, .op-omni-preview-btn, .op-ov-menu-item,
+    .op-pulse-act, .op-pulse-filter-clear, .op-share-btn, .op-share-theme-btn):disabled {
+  opacity: var(--op-control-disabled, .52);
+  cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  html[data-dsh-prism="on"] body { --op-control-focus: Highlight; }
+  :is(.op-seg-btn[aria-pressed="true"], .op-pulse-tab[aria-selected="true"],
+      .op-share-theme-btn[data-active="1"], .op-mp-provider-pill[data-active="1"]) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* Zero just the interactive motion token, including native menu feedback. */
+html:is([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) {
+  --op-control-time: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-dsh-prism] { --op-control-time: 0s; }
+}

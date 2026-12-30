@@ -539,7 +539,7 @@ export function createPrismRimController(store) {
     }
 
     const cards = document.querySelectorAll('[data-composer-card]')
-    const seats = cards.length > 0 ? cards : document.querySelectorAll('[class*="_seat"]')
+    const seats = cards.length > 0 ? cards : document.querySelectorAll('div:is([class$="_seat"], [class*="_seat_"], [class*="_seat "])')
     const glassOn = isGlassBgEnabled()
     for (let i = 0; i < seats.length && next.length < 3; i++) {
       addBox(seats[i], 16, 'composer')
@@ -916,7 +916,7 @@ export function createPrismRimController(store) {
     const target = rawTarget && rawTarget.nodeType === 3 ? rawTarget.parentElement : rawTarget
     if (!target || typeof target.closest !== 'function') return
     if (!isComposerEditorTarget(target)) return
-    const card = target.closest('[data-composer-card]') || target.closest('[class*="_seat"]')
+    const card = target.closest('[data-composer-card]') || target.closest('div:is([class$="_seat"], [class*="_seat_"], [class*="_seat "])')
     if (!card) return
     if (hasOpenTriggerMenu(card)) return
     const editable = target.closest('[data-composer-input], textarea, input, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="textbox"]') || target

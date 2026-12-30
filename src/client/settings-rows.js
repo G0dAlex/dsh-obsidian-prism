@@ -24,7 +24,7 @@ export function attachSettingsRows(ctx, React, store, studio) {
         h('div', { className: 'op-settings-title' }, t('brandTitle')),
         h('div', { className: 'op-settings-desc' }, t('descEnabled').replace('{key}', effectivePrismKey('toggleShortcut', cfg.toggleShortcut).toUpperCase())),
       ),
-      h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
+      h('div', { className: 'op-settings-actions' },
         h('div', { className: 'op-segmented', role: 'group', 'aria-label': t('lblEnabled') },
           h('button', {
             type: 'button',
