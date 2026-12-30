@@ -43,7 +43,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 ## 01 · 多主题产品画廊：Classic 黑曜棱镜 × Borealis 素烧极光双旗舰
 
 <p align="center">
-  <img src="./assets/screenshots/themes-gallery.webp" width="100%" alt="Classic × Borealis 素烧陶瓷多主题画廊与 Prism Dock v3 控制中心" />
+  <img src="./assets/screenshots/prism-dock-gallery.webp" width="100%" alt="Prism Studio 控制中心（深空黑曜中文 / 暖白画册英文双态与多主题画廊）" />
 </p>
 
 - **右侧 Shadow-DOM 隔离 Prism Dock v3 控制中心**：按 `Ctrl+Alt+O` 或点右上角 **`△`** 呼出，支持靠右拖宽、`/` 搜索、`1–6` 切页、改键撤销、实时光学标本预览、自定义 CSS 热编辑与配置 JSON 导出/导入。
@@ -51,6 +51,10 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 - **任意色板深度协调第三方主题**：自动识别并礼貌共存 `dsh-theme-cyrene`（昔涟印象）、`@michengai/dsh-codex-ui`、`dsh-plugin-wallpaper-engine` 等主题/壁纸插件，支持 `智能共存` / `宿主优先` / `棱镜优先` 三档策略。
 
 ### Classic 经典四色（内置即用）
+
+<p align="center">
+  <img src="./assets/screenshots/palettes.webp" width="100%" alt="Classic 四套内置深浅光学主题（Obsidian Dark / Warm Charcoal / Daylight Crystal / Warm Alabaster）" />
+</p>
 
 | 主题预设 | 配置键值 | 侧栏底色 | 主画布 | 适合场景 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -60,6 +64,10 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 | **暖白画册 (Warm Alabaster)** | `lightPreset: "alabaster"` | `#EBE6DC` | `#F6F4EE` | 柔和暖白纸感，久看也不刺眼 |
 
 ### Borealis 素烧极光（4×2 本地陶瓷画室）
+
+<p align="center">
+  <img src="./assets/screenshots/borealis-showcase.webp" width="100%" alt="Borealis 素烧极光 4×2 本地陶瓷画室（深色 + 浅色全览）" />
+</p>
 
 | 陶瓷画室 | 配置键值 | 强调釉色 | 极性支持 | 视觉气质 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -73,7 +81,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 ## 02 · Antigravity 1:1 首页用量仪表板、顶栏、概览浮卡与清爽工作流
 
 <p align="center">
-  <img src="./assets/screenshots/home-dashboard-flow.webp" width="100%" alt="Prism Studio 首页本地用量仪表板、24 周热力图与清爽审阅流" />
+  <img src="./assets/screenshots/codex-flow-diff.webp" width="100%" alt="Antigravity 1:1 概览浮卡、文件徽章芯片、行内 Diff 与右键菜单实机界面" />
 </p>
 
 - **Antigravity 1:1 首页本地用量仪表板**：在新会话空白 Hero 屏通过纯 CSS 复刻 Antigravity 布局（顶部标题 + 居中烟熏玻璃用量卡 + 底部置底输入框，零修改 React DOM），基于本机 DSH 会话与工作区快照实时汇总 **概览（3×2 KPI、主会话/子代理占比、24 周热力图与名著字数换算）/ 模型排行 / 项目排行**，支持单行摘要胶囊折叠、`总计 | 计费` 与 `全部 | 30 天 | 7 天` 筛选，以及 **`⤢` 36 周大图弹窗 + JSON/CSV 导出**（Prism Dock → 工作台支持 `Antigravity 底置 / 居中上方 / 关闭`）。
@@ -89,7 +97,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 ## 03 · 1:1 WebGL2 物理上下文药水瓶 & 9 套品牌 120fps 推理滑块
 
 <p align="center">
-  <img src="./assets/screenshots/optics-vial-picker.webp" width="100%" alt="WebGL2 物理上下文药水瓶遥测浮卡与统一模型推理强度滑块" />
+  <img src="./assets/screenshots/optics.webp" width="100%" alt="WebGL2 物理上下文药水瓶遥测浮卡与统一模型选择器（DeepSeek-V4.1-Flash Max / Gemini 3 Pro Max 推理滑块）" />
 </p>
 
 - **绑定 DSH 底部统计栏（`[data-composer-dock]`）**：外覆烟熏玻璃胶囊，左键点击任意统计项弹出与全局壁纸 / 主题色实时联动的磨砂玻璃双栏 HUD（按住 **`Shift + 左键`** 随时直通 DSH 原生弹窗）。
@@ -105,7 +113,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 ## 04 · 壁纸工坊 v2、像素桌宠、划词批注分享与零泄漏多插件底座
 
 <p align="center">
-  <img src="./assets/screenshots/wallpaper-companions.webp" width="100%" alt="壁纸工坊 v2 自适应光学配色、Visual DNA 色板与像素桌宠伙伴" />
+  <img src="./assets/screenshots/companions.webp" width="100%" alt="壁纸工坊 v2（黑曜焦散与 Visual DNA 铭牌）及像素桌宠小队实机特写" />
 </p>
 
 - **壁纸工坊 v2（5 区 Mica 取色 & `Alt+Shift+W` 鉴赏）**：支持静态图（`JPG / PNG / WebP / GIF / AVIF`）与视频（`MP4 / WebM`），内置 12 项 IndexedDB 本地缩略图库（大小写不敏感去重）及复用宿主鉴权的 HTTP `Range` 宿主路由；`30×17` 离屏 5 区 Mica 自动取色并随 DSH 明暗模式实时重采样，失焦自动 `0fps` 暂停，检测到 `dsh-plugin-wallpaper-engine` 自动退让。

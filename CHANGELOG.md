@@ -14,8 +14,8 @@ All notable changes to dsh-obsidian-prism will be documented in this file.
 - **全代码库深度性能优化与 55 项回归审计加固（`scripts/build.mjs`, `src/host/index.js`, `src/client/features/*.js`, `src/client/styles/*.css`, `test/ui-material-motion-unity.test.mjs`）**：
   - 针对 GPU/WebGL/Canvas/rAF、DOM 观察器与流式渲染、客户端运行时与宿主壁纸路由（新增 `ETag` / `304 Not Modified`）、以及 CSS 绘制/显存占用进行四轮系统性优化；在 `scripts/build.mjs` 中新增零依赖安全 CSS 压缩器 `minifyCss()`，压缩内嵌样式体积约 20%。
   - 对优化改动完成 GPU/运行时（16 项）、DOM/观察器（28 项）、CSS/压缩器（11 项）三路全量审计并修复全部 55 处回归边界，新增 `test/ui-material-motion-unity.test.mjs` 回归锁定。
-- **README 宣传展示画廊（`assets/screenshots/*.webp`, `README.md`, `README.en.md`）**：
-  - 对齐上游 `RMvdesi/obsidian-prism` 视觉呈现，在双语 README 中新增 6 张轻量化 WebP 宣传展示图（支持 GitHub 深/浅色自动切换的 Hero 封面图、多主题画廊与 Prism Dock、Prism Studio 用量仪表板、WebGL2 上下文药水瓶与模型推理滑块、壁纸自适应光学与像素桌宠）。
+- **README 实机宣传画廊（`assets/screenshots/*.webp`, `README.md`, `README.en.md`）**：
+  - 完全参照上游 `RMvdesi/obsidian-prism` 实机画廊版式，基于真实 Chromium 运行本插件源码渲染并新增 8 张轻量化 WebP 实机展示图（深/浅双色自动切换 `<picture>` Hero 首页封面、双态 Prism Studio 控制中心与主题画廊、Classic 四色扇形透视展板、Borealis 4×2 素烧陶瓷画室全览、概览卡与行内 Diff 实机流、WebGL2 物理药水瓶与 DeepSeek-V4.1-Flash Max / Gemini 3 Pro Max 推理滑块、以及壁纸工坊 v2 与像素桌宠小队特写）。
 
 ## [1.2.14] - 2026-12-30 (DSH 0.4.0-rc.2 全量适配、壁纸宿主路由鉴权加固与插件市场上架准备)
 

@@ -43,7 +43,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 ## 01 · Multi-Theme Product Gallery: Classic × Borealis Ceramic Studios
 
 <p align="center">
-  <img src="./assets/screenshots/themes-gallery.webp" width="100%" alt="Classic & Borealis Ceramic Studios Gallery + Prism Dock v3" />
+  <img src="./assets/screenshots/prism-dock-gallery.webp" width="100%" alt="Prism Studio Control Center in Obsidian Dark and Warm Alabaster Light with Theme Gallery" />
 </p>
 
 - **Shadow-DOM Isolated Prism Dock v3 Control Center**: Open via `Ctrl+Alt+O` or the top-right **`△`** icon; drag-resizable, `/` search, `1–6` tab shortcuts, shortcut undo, live Optical Specimen preview, Custom CSS hot-editor, conflict diagnostics, and JSON config export/import.
@@ -51,6 +51,10 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 - **Deep Third-Party Theme Coexistence**: Automatically detects and harmonizes with `dsh-theme-cyrene`, `@michengai/dsh-codex-ui`, `dsh-plugin-wallpaper-engine`, and unknown community skins via `smart` / `host-first` / `prism-first` modes.
 
 ### Classic (4 Built-in Palettes)
+
+<p align="center">
+  <img src="./assets/screenshots/palettes.webp" width="100%" alt="Classic four built-in dark and daylight optical themes" />
+</p>
 
 | Theme Preset | Config Key | Sidebar | Canvas | Best For |
 | :--- | :--- | :--- | :--- | :--- |
@@ -60,6 +64,10 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 | **Warm Alabaster** | `lightPreset: "alabaster"` | `#EBE6DC` | `#F6F4EE` | Paper-tinted daylight canvas that stays calm and readable |
 
 ### Borealis (4×2 Local Ceramic Studios)
+
+<p align="center">
+  <img src="./assets/screenshots/borealis-showcase.webp" width="100%" alt="Borealis 4x2 local ceramic studios across dark and daylight polarities" />
+</p>
 
 | Ceramic Studio | Config Key | Glaze Accent | Polarity | Feel |
 | :--- | :--- | :--- | :--- | :--- |
@@ -73,7 +81,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 ## 02 · Antigravity 1:1 Home Usage Dashboard, Topbar, Overview & Clean Review Flow
 
 <p align="center">
-  <img src="./assets/screenshots/home-dashboard-flow.webp" width="100%" alt="Prism Studio Usage Dashboard, 24-Week Heatmap & Clean Review Flow" />
+  <img src="./assets/screenshots/codex-flow-diff.webp" width="100%" alt="Antigravity 1:1 Overview card, chat file chips, inline diff and frosted context menu" />
 </p>
 
 - **Antigravity 1:1 Home Usage Dashboard**: Brings Antigravity's Hero geometry to DSH's blank new-conversation screen via pure scoped CSS (headline top-center, frosted usage studio card centered below, workspace + composer pinned bottom-center, zero React DOM mutations). Aggregates 100% local DSH sessions & workspaces into **Overview** (3×2 KPIs, main vs subagent share, 24-week contribution heatmap, book equivalent), **Models**, and **Projects** rankings, with a persistent single-line collapsed summary pill, **Total | Billed** & **All | 30d | 7d** filters, and an expanded **`⤢` 36-week modal** with JSON/CSV export (`Antigravity / Above Hero / Off` in Prism Dock → Workbench).
@@ -89,7 +97,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 ## 03 · 1:1 WebGL2 Physical Context Vial & 9 Brand 120fps Effort Sliders
 
 <p align="center">
-  <img src="./assets/screenshots/optics-vial-picker.webp" width="100%" alt="WebGL2 Physical Context Vial HUD & Unified Model Picker with Brand Effort Slider" />
+  <img src="./assets/screenshots/optics.webp" width="100%" alt="WebGL2 Physical Context Vial HUD & Unified Model Picker with DeepSeek-V4.1-Flash Max and Gemini 3 Pro Max sliders" />
 </p>
 
 - **Native Bottom Dock Integration (`[data-composer-dock]`)**: Frames DSH's bottom stats bar in smoked glass; left-click any pill for Prism's adaptive frosted-glass HUD synced live to your global wallpaper & theme palette (`Shift+Click` opens DSH's native popover).
@@ -105,7 +113,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 ## 04 · Wallpaper Studio v2, Pixel Companions, Annotation Share Cards & Zero-Leak Foundation
 
 <p align="center">
-  <img src="./assets/screenshots/wallpaper-companions.webp" width="100%" alt="Wallpaper Studio v2 Adaptive Glass Optics, Visual DNA Swatches & Pixel Companions" />
+  <img src="./assets/screenshots/companions.webp" width="100%" alt="Wallpaper Studio v2 procedural world, Visual DNA gallery plaque, and Pixel Companions squad" />
 </p>
 
 - **Wallpaper Studio v2 (5-Zone Mica & `Alt+Shift+W` Admire Mode)**: Static (`JPG / PNG / WebP / GIF / AVIF`) & video (`MP4 / WebM`) wallpapers with a 12-item IndexedDB thumbnail library and host-authenticated HTTP `Range` route; `30×17` 5-Zone Mica tinting with live Light/Dark resampling, `0fps` blur pause, and `dsh-plugin-wallpaper-engine` auto-yield.
