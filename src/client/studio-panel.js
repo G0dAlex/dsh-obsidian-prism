@@ -908,14 +908,18 @@ const SHADOW_CSS = `
 .stage-head { flex: none; flex-wrap: wrap; }
 .stage-meta { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .toast-pill:empty { display: none; }
-.backdrop[data-side="1"] {
+/* Keep the host inset measurable even while falling back to the centered dialog. */
+.backdrop[data-side] {
+  padding: var(--dsh-frame-overlay-top, var(--dsh-windows-titlebar-height, 12px)) 12px 12px;
+}
+[data-side="0"] .dock { max-height: 100%; }
+.backdrop[data-side="1"][data-open="1"] {
   justify-content: flex-end;
   align-items: flex-start;
   background: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   pointer-events: none;
-  padding: 12px;
 }
 [data-side="1"] .dock {
   width: var(--panel-w);
@@ -928,7 +932,6 @@ const SHADOW_CSS = `
 }
 [data-side="1"] .rail {
   padding: 7px 10px;
-  overflow: auto;
   flex-direction: row;
   border-right: 0;
   border-bottom: 1px solid var(--st-line-1);
@@ -1411,7 +1414,7 @@ const SHADOW_CSS = `
 }
 @media (max-width: 620px) {
   .dock { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .rail { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--st-line-1); padding: 8px; }
+  .rail { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--st-line-1); padding: 8px; }
   .brand, .nav-icon { display: none; }
   .nav { flex-direction: row; }
   .nav-btn { flex: none; white-space: nowrap; }
@@ -1658,11 +1661,15 @@ export function createStudioPanel(store, services = {}) {
       }
       return
     }
+    backdrop.setAttribute('data-side', '0')
     let width = cfg.studioWidth || 480
     const update = () => {
       const sidebar = document.querySelector('[data-sidebar-right-open]:not([data-sidebar-right-open="false"]):not([data-sidebar-right-open="0"])')
       const composer = document.querySelector('[data-composer-card]')?.getBoundingClientRect()
-      const height = Math.min(window.innerHeight - 24, composer?.top > 0 ? composer.top - 24 : Infinity)
+      // The host publishes a calc() expression. Let CSS resolve the current titlebar and fullscreen insets.
+      const style = window.getComputedStyle(backdrop)
+      const inset = (parseFloat(style.paddingTop) || 12) + (parseFloat(style.paddingBottom) || 12)
+      const height = Math.max(0, Math.min(window.innerHeight, composer?.top > 0 ? composer.top : Infinity) - inset)
       const size = dockPlacement(width, window.innerWidth, height, !!sidebar)
       backdrop.setAttribute('data-side', size ? '1' : '0')
       dock.style.setProperty('--panel-w', size + 'px')
@@ -1703,9 +1710,11 @@ export function createStudioPanel(store, services = {}) {
     }
     const observer = new MutationObserver(update)
     observer.observe(document.body, { attributes: true, attributeFilter: ['data-sidebar-right-open'], subtree: true })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-fullscreen', 'data-windows-titlebar'] })
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
     const composer = document.querySelector('[data-composer-card]')
     if (composer) ro?.observe(composer)
+    ro?.observe(backdrop)
     window.addEventListener('resize', update)
     update()
     stopPlacement = () => {

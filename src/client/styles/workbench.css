@@ -247,7 +247,7 @@ html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [data-composer-car
   background: transparent !important;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [data-composer-card][data-op-glass-host="1"] > :not(.op-composer-glass-bg):not(.op-prism-rim-cv):not([data-composer-overlay]) {
+html[data-dsh-prism="on"][data-dsh-prism-studio-composer="1"] [data-composer-card][data-op-glass-host="1"] > :not(.op-composer-glass-bg):not(.op-prism-rim-cv):not([data-composer-overlay]):not(.op-pe-root) {
   position: relative;
   z-index: 1;
 }
@@ -760,6 +760,86 @@ body:not([data-ds-dark-theme]) .op-cf-error-guard {
 .op-vtabs-sash:hover,
 .op-vtabs-sash[data-dragging="1"] {
   background: color-mix(in srgb, var(--op-accent, #669DF6) 45%, transparent);
+}
+
+/* DockKit renders both pane > strip and pane > header > strip. Keep its
+   content mounted beside the rail. The chip scroller alone yields space
+   to native add, split and panel controls. */
+[data-dsh-prism-vtabs-pane="1"] {
+  flex-direction: row !important;
+}
+[data-dsh-prism-vtabs-pane="1"] > :first-child {
+  min-width: 44px;
+  max-width: 45%;
+  min-height: 0;
+}
+[data-dsh-prism-vtabs-pane="1"] > [data-dockkit-pane-body] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+[data-dockkit-strip][data-dsh-prism-vtabs="1"] {
+  box-sizing: border-box;
+  height: 100%;
+  align-items: center !important;
+  padding: 6px 4px;
+  border-inline-end: 1px solid var(--op-line-2, rgba(128, 128, 128, .24));
+  -webkit-app-region: no-drag;
+}
+html[data-platform="darwin"]:not([data-fullscreen]) [data-sidebar-right-panel="fullscreen"] [data-dockkit-host="dock"][data-dockkit-column="0"] [data-dockkit-strip][data-dsh-prism-vtabs="1"] {
+  padding-top: var(--dsh-frame-top-clearance, 48px);
+}
+[data-dsh-prism-vtabs-pane="1"] > div > [data-dockkit-strip][data-dsh-prism-vtabs="1"] {
+  max-width: 100%;
+}
+[data-dockkit-strip][data-dsh-prism-vtabs="1"] > [data-dockkit-strip-tabs] {
+  align-self: stretch;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 32px;
+  gap: 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  mask-image: none;
+  animation: none;
+}
+[data-dockkit-strip][data-dsh-prism-vtabs="1"] > [data-dockkit-strip-tabs] > :not([data-dockkit-tab]),
+[data-dockkit-strip][data-dsh-prism-vtabs="1"] > [data-dockkit-strip-fill],
+[data-dockkit-strip][data-dsh-prism-vtabs="0"] > [data-op-vtabs-owned] {
+  display: none;
+}
+[data-dsh-prism-vtabs="1"] > [data-dockkit-strip-tabs] > [data-dockkit-tab] {
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  padding-inline: 6px;
+}
+[data-dockkit-strip][data-dsh-prism-vtabs="1"] > [data-dockkit-strip-chrome] {
+  height: auto;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+}
+[data-dockkit-strip][data-dsh-prism-vtabs="1"] > .op-vtabs-toggle {
+  flex: none;
+  align-self: center;
+}
+[data-dockkit-strip][data-dsh-prism-vtabs="1"] > .op-vtabs-sash {
+  right: 0;
+  touch-action: none;
+}
+[data-dsh-prism-vtabs="1"][data-dsh-prism-vtabs-compact="1"] > [data-dockkit-strip-tabs] > [data-dockkit-tab] {
+  padding-inline: 0;
+}
+[data-dsh-prism-vtabs="1"][data-dsh-prism-vtabs-compact="1"] [data-dockkit-tab] [data-dockkit-tab-title] {
+  mask-image: none;
+  flex: 0 1 16px;
+}
+[data-dsh-prism-vtabs="1"][data-dsh-prism-vtabs-compact="1"] [data-dockkit-tab] [data-dockkit-tab-close] {
+  right: 0;
+  width: 18px;
 }
 
 /* Omni Multimodal Preview Workbench Modal */

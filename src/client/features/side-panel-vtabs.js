@@ -22,7 +22,9 @@ const VTABS_MIN_W = 44
 const VTABS_MAX_W = 220
 const VTABS_DEFAULT_W = 148
 
+const VTABS_PANE = 'data-dsh-prism-vtabs-pane'
 const VTABS_SELECTORS = [
+  '[data-sidebar-right-panel] [data-dockkit-pane] [data-dockkit-strip][role="tablist"]',
   '[data-sidebar-right] [role="tablist"]',
   '[data-sidebar-right-tabs]',
   '[data-testid="sidebar-right-tabs"]',
@@ -35,6 +37,14 @@ function isTab(node) {
   return tag === 'BUTTON' || node?.getAttribute?.('role') === 'tab'
 }
 
+// DockKit keeps add/split/window actions alongside a separate chip scroller.
+// Only chips from that scroller are tabs, even when an action is a direct button.
+function vtabsCandidates(list) {
+  if (!list?.hasAttribute?.('data-dockkit-strip')) return Array.from(list?.children || []).filter(isTab)
+  const box = list.querySelector(':scope > [data-dockkit-strip-tabs]')
+  return Array.from(box?.children || []).filter(tab => tab.matches('[data-dockkit-tab][role="tab"]'))
+}
+
 export function vtabsClampWidth(raw) {
   const n = Number(raw)
   if (!Number.isFinite(n)) return VTABS_DEFAULT_W
@@ -43,7 +53,7 @@ export function vtabsClampWidth(raw) {
 
 export function verticalTabsSnapshot(lists) {
   return (Array.isArray(lists) ? lists : []).map(list => ({
-    tabCount: Array.from(list?.children || []).filter(isTab).length,
+    tabCount: vtabsCandidates(list).length,
     marked: list?.getAttribute?.(VTABS_ROOT) === '1',
   }))
 }
@@ -81,25 +91,40 @@ export function createSidePanelVtabsController(store, options = {}) {
   let compactMode = vtabsReadBool(win?.localStorage, VTABS_COMPACT_KEY)
   let cancelActiveDrag = null
   const ownedLists = new Set()
+  const docked = new Map()
+  let cancelTabDrag = null
+  let draggingSurface = null
   const ownedTabs = new Set()
   const ownedTitles = new Map()
   const isActive = () => store?.get?.().sidePanelVtabs === true && store?.get?.().enabled !== false
 
   const stopObserving = () => {
     if (timer !== null) { clearTimeout(timer); timer = null }
+    doc.removeEventListener?.('pointerdown', watchTabDrag)
     if (observer && observing) {
       try { observer.disconnect() } catch { /* ignore */ }
       observing = false
     }
   }
   const startObserving = () => {
-    if (destroyed || observing || typeof MutationObserver !== 'function') return
+    if (destroyed || observing) return
+    doc.addEventListener?.('pointerdown', watchTabDrag)
+    const Observer = win?.MutationObserver || globalThis.MutationObserver
+    if (!Observer) return
     const target = doc.body || doc.documentElement
     if (!target) return
     try {
       if (!observer) {
-        observer = new MutationObserver((records) => {
+        observer = new Observer((records) => {
           if (destroyed) return
+          // Selecting a DockKit tab can mount a different strip. Apply the rail
+          // before paint instead of briefly reverting to a horizontal header.
+          if (records.some(r => r.attributeName === 'data-dockkit-pane' ||
+            r.target?.matches?.('[data-dockkit-strip-tabs]') ||
+            Array.from(r.addedNodes || []).some(n => n.matches?.('[data-dockkit-strip]')))) {
+            scan()
+            return
+          }
           for (let i = 0; i < records.length; i += 1) {
             const record = records[i]
             const t = record.type === 'characterData' ? record.target.parentElement : record.target
@@ -110,9 +135,57 @@ export function createSidePanelVtabsController(store, options = {}) {
           }
         })
       }
-      observer.observe(target, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-label'] })
+      observer.observe(target, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-label', 'data-dockkit-pane'] })
       observing = true
     } catch { observer = null; observing = false }
+  }
+
+  const focusVerticalTab = (event) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+    const tabs = vtabsCandidates(event.currentTarget).filter(tab => !tab.hidden && tab.getAttribute('aria-disabled') !== 'true')
+    const index = tabs.indexOf(event.target)
+    if (index < 0) return
+    event.preventDefault()
+    tabs[(index + (event.key === 'ArrowDown' ? 1 : -1) + tabs.length) % tabs.length].focus()
+  }
+
+  // DockKit hit-tests insertion slots by X. Restore its native geometry during a
+  // real chip drag across a surface, without moving nodes or intercepting input.
+  const setDockLayout = (list, pane) => {
+    const vertical = !draggingSurface?.contains(list)
+    list.setAttribute(VTABS_ROOT, vertical ? '1' : '0')
+    pane.setAttribute(VTABS_PANE, vertical ? '1' : '0')
+    list.setAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal')
+  }
+  const watchTabDrag = (event) => {
+    if (event.button !== 0 || event.target?.closest?.('[data-dockkit-tab-close]')) return
+    const list = event.target?.closest?.('[data-dockkit-tab]')?.closest('[data-dockkit-strip]')
+    if (!docked.has(list)) return
+    cancelTabDrag?.()
+    const move = (e) => {
+      if (e.pointerId !== event.pointerId || draggingSurface) return
+      if (Math.max(Math.abs(e.clientX - event.clientX), Math.abs(e.clientY - event.clientY)) < 4) return
+      draggingSurface = list.closest('[data-dockkit-surface]') || list
+      for (const [strip, { pane }] of docked) setDockLayout(strip, pane)
+    }
+    const end = (e) => {
+      if (e && e.type !== 'blur' && e.pointerId !== event.pointerId) return
+      win.removeEventListener('pointermove', move, true)
+      win.removeEventListener('pointerup', end)
+      win.removeEventListener('pointercancel', end)
+      win.removeEventListener('blur', end)
+      cancelTabDrag = null
+      if (!draggingSurface) return
+      draggingSurface = null
+      for (const [strip, { pane }] of docked) setDockLayout(strip, pane)
+    }
+    cancelTabDrag = end
+    // Registered after DockKit's release handler so its final hit test uses the same geometry.
+    win.addEventListener('pointermove', move, true)
+    win.addEventListener('pointerup', end)
+    win.addEventListener('pointercancel', end)
+    win.addEventListener('blur', end)
   }
 
   const syncListLayoutVars = (list) => {
@@ -177,7 +250,8 @@ export function createSidePanelVtabsController(store, options = {}) {
         ev.stopPropagation()
         if (cancelActiveDrag) cancelActiveDrag()
         const startX = ev.clientX || 0
-        const startW = compactMode ? VTABS_MIN_W : railWidth
+        // Start at the rendered edge when the pane's width cap is active.
+        const startW = list.offsetWidth || (compactMode ? VTABS_MIN_W : railWidth)
         sash.setAttribute('data-dragging', '1')
         const detachDrag = () => {
           sash.removeAttribute('data-dragging')
@@ -217,7 +291,7 @@ export function createSidePanelVtabsController(store, options = {}) {
       sash.addEventListener('keydown', (ev) => {
         if (destroyed || !isActive() || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return
         ev.preventDefault()
-        const width = compactMode ? VTABS_MIN_W : railWidth
+        const width = list.offsetWidth || (compactMode ? VTABS_MIN_W : railWidth)
         const next = vtabsClampWidth(width + (ev.key === 'ArrowRight' ? 12 : -12))
         compactMode = next === VTABS_MIN_W
         if (!compactMode) railWidth = next
@@ -241,6 +315,14 @@ export function createSidePanelVtabsController(store, options = {}) {
     ownedTabs.delete(tab)
   }
   const releaseList = (list) => {
+    const info = docked.get(list)
+    if (info) {
+      list.removeEventListener('keydown', focusVerticalTab)
+      if (info.orientation == null) list.removeAttribute('aria-orientation')
+      else list.setAttribute('aria-orientation', info.orientation)
+      docked.delete(list)
+      if (![...docked.values()].some(other => other.pane === info.pane)) info.pane.removeAttribute(VTABS_PANE)
+    }
     for (const child of Array.from(list.children || [])) {
       if (child.getAttribute?.(VTABS_OWNED) !== '1') continue
       if (child.hasAttribute('data-dragging')) cancelActiveDrag?.()
@@ -253,6 +335,7 @@ export function createSidePanelVtabsController(store, options = {}) {
   }
 
   const cleanup = () => {
+    cancelTabDrag?.()
     if (cancelActiveDrag) {
       try { cancelActiveDrag() } catch { /* ignore */ }
       cancelActiveDrag = null
@@ -270,9 +353,20 @@ export function createSidePanelVtabsController(store, options = {}) {
     const liveLists = new Set()
     const liveTabs = new Set()
     for (const list of lists) {
-      const candidates = Array.from(list.children || []).filter(isTab)
+      if (list.closest?.('[data-dockkit-float], [data-dockkit-host="float"], [data-dockkit-pane-body], [data-dockkit-strip-tabs]')) continue
+      const candidates = vtabsCandidates(list)
       if (!candidates.length) continue
-      if (list.getAttribute?.(VTABS_ROOT) !== '1') list.setAttribute(VTABS_ROOT, '1')
+      if (list.hasAttribute?.('data-dockkit-strip')) {
+        const pane = list.closest('[data-dockkit-pane]')
+        if (!pane || (list.parentElement !== pane && list.parentElement?.parentElement !== pane)) continue
+        const prev = docked.get(list)
+        if (prev && prev.pane !== pane) releaseList(list)
+        if (!docked.has(list)) {
+          docked.set(list, { pane, orientation: list.getAttribute('aria-orientation') })
+          list.addEventListener('keydown', focusVerticalTab)
+        }
+        setDockLayout(list, pane)
+      } else if (list.getAttribute?.(VTABS_ROOT) !== '1') list.setAttribute(VTABS_ROOT, '1')
       mountRailControls(list)
       syncListLayoutVars(list)
       liveLists.add(list)

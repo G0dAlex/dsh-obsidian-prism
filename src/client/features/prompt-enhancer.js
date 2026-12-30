@@ -250,6 +250,7 @@ export function createPromptEnhancerController(store, options = {}) {
   let toastTimer = 0
   let suiteEl = null
   let anchorCard = null
+  let dockObserver = null
   let activeEditor = null
   let earBtn = null
   let earLbl = null
@@ -322,7 +323,10 @@ export function createPromptEnhancerController(store, options = {}) {
     const rect = anchorCard.getBoundingClientRect?.()
     if (!rect || rect.width <= 0) return
     const vw = win?.innerWidth || 1280
-    let safeRight = vw
+    // The right workspace can start hundreds of pixels before the window edge.
+    const track = anchorCard.closest?.('[data-conversation-scroll], [data-conversation-content]')
+    const bounds = track?.getBoundingClientRect?.()
+    let safeRight = bounds?.width > 0 ? Math.min(vw, bounds.right) : vw
     const ov = doc.getElementById?.('dsh-prism-overview-card')
     if (ov && ov.getAttribute?.('data-visible') === '1') {
       const or = ov.getBoundingClientRect?.()
@@ -452,6 +456,8 @@ export function createPromptEnhancerController(store, options = {}) {
   }
 
   const unmountSuite = () => {
+    dockObserver?.disconnect()
+    dockObserver = null
     closeMenu()
     if (toastTimer) { clearTimeout(toastTimer); toastTimer = 0 }
     if (activeEditor) {
@@ -595,6 +601,12 @@ export function createPromptEnhancerController(store, options = {}) {
       anchorCard.appendChild(root)
 
       suiteEl = root
+      if (typeof win?.ResizeObserver === 'function') {
+        dockObserver = new win.ResizeObserver(updateDockPosition)
+        dockObserver.observe(anchorCard)
+        const track = anchorCard.closest?.('[data-conversation-scroll], [data-conversation-content]')
+        if (track) dockObserver.observe(track)
+      }
       earBtn = btn
       earLbl = lbl
       undoBtn = uBtn
