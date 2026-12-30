@@ -244,13 +244,13 @@ html.op-th-sw :is(div, span, p, a, button, svg, section, article, main, aside, h
   view-transition-name: none !important;
 }
 
-::view-transition-old(root),
-::view-transition-new(root) {
+html.op-th-sw::view-transition-old(root),
+html.op-th-sw::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
 
-::view-transition-new(root) {
+html.op-th-sw::view-transition-new(root) {
   z-index: 2147483646;
 }
 
@@ -319,7 +319,6 @@ html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-conversation-heade
   background: var(--op-accent, var(--dsw-alias-brand-primary, #669DF6));
   box-shadow: 0 0 6px color-mix(in srgb, var(--op-accent, var(--dsw-alias-brand-primary, #669DF6)) 70%, transparent);
   pointer-events: none;
-  animation: op-ov-pulse 2.2s ease-in-out infinite;
 }
 
 html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) .op-ov-header-toggle[data-active="1"],
@@ -401,12 +400,6 @@ html[data-dsh-prism="on"][data-cyrene="on"] .op-ag-header-btn[data-active="1"] {
   contain: paint;
   transform: translateZ(0);
   background: radial-gradient(96% 64px at 50% 0, color-mix(in srgb, var(--op-accent, var(--dsw-alias-brand-primary, #669DF6)) 12%, transparent), rgba(167, 139, 250, 0.065) 50%, transparent 82%);
-  animation: op-ov-breathe 4s ease-in-out infinite;
-}
-
-html[data-dsh-prism-motion="off"] #dsh-prism-overview-card[data-running="1"]::after,
-html[data-dsh-prism-battery-saver="1"] #dsh-prism-overview-card[data-running="1"]::after {
-  animation: none;
   opacity: 0.72;
 }
 
@@ -511,7 +504,6 @@ html[data-dsh-prism="on"][data-dsh-prism-accent="mono"] #dsh-prism-overview-card
 
 #dsh-prism-overview-card[data-running="1"] .op-ov-live-dot {
   display: inline-block;
-  animation: op-ov-pulse 2.2s ease-in-out infinite;
 }
 
 .op-ov-head-right {
@@ -717,21 +709,12 @@ body:not([data-ds-dark-theme]) .op-ov-menu {
   color: var(--dsw-alias-label-primary, var(--op-ink-1, #F5F5F7));
 }
 
-#dsh-prism-overview-card svg.op-ov-ico,
+/* Keep the SVG's requested size (13px tasks, 14px rows). */
 .op-ov-row > svg.op-ov-ico,
 .op-ov-item > svg.op-ov-ico {
-  width: 14px;
-  height: 14px;
-  min-width: 14px;
-  max-width: 14px;
   flex: none;
   opacity: 0.64;
   transition: opacity 130ms ease;
-}
-
-.op-ov-row:hover > svg.op-ov-ico,
-.op-ov-item:hover > svg.op-ov-ico {
-  opacity: 0.96;
 }
 
 .op-ov-row-label {
@@ -886,8 +869,29 @@ html[data-dsh-prism-motion="off"] .op-ov-sec-list[data-op-ov-sec-anim] {
   border-radius: 999px;
   corner-shape: round !important;
   background: var(--op-accent, var(--dsw-alias-brand-primary, #669DF6));
-  animation: op-ov-pulse 2.8s ease-in-out infinite;
   pointer-events: none;
+}
+
+/* Running indicators retain their static color even if motion is suppressed. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) #dsh-prism-overview-card[data-running="1"]::after {
+    animation: op-ov-breathe 4s ease-in-out infinite;
+  }
+  html:not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) .op-ov-header-dot,
+  html:not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) #dsh-prism-overview-card[data-running="1"] .op-ov-live-dot {
+    animation: op-ov-pulse 2.2s ease-in-out infinite;
+  }
+  html:not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) .op-ov-item[data-row-running="1"]::before {
+    animation: op-ov-pulse 2.8s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #dsh-prism-overview-card,
+  .op-ov-sec-list[data-op-ov-sec-anim] {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 .op-ov-item-dot {
@@ -907,6 +911,11 @@ html[data-dsh-prism-motion="off"] .op-ov-sec-list[data-op-ov-sec-anim] {
 .op-ov-item[data-row-running="1"] > svg.op-ov-ico {
   color: var(--op-accent, var(--dsw-alias-brand-primary, #669DF6));
   opacity: 0.94;
+}
+
+.op-ov-row:hover > svg.op-ov-ico,
+.op-ov-item:hover > svg.op-ov-ico {
+  opacity: 0.96;
 }
 
 .op-ov-item[data-row-status="failed"] .op-ov-item-dot {

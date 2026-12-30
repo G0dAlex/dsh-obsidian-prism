@@ -48,8 +48,16 @@ function check(mode) {
     if (mode === 'blocked') current.focus = () => {}
     d.execCommand = () => { commands++; return true }
     saveComposerDraft(w.localStorage, 'active', 'saved')
+    if (mode === 'busy') other.nextElementSibling.focus()
     controller = createSessionGuardsController(store, ctx)
     tick()
+    if (mode === 'busy') {
+      assert.equal(current.value, '')
+      assert.equal(d.activeElement, other.nextElementSibling)
+      current.focus()
+      controller.checkNow()
+      tick()
+    }
     const restored = [other ? other.value : '', current.value ?? '', commands]
     if (mode === 'input') {
       current.value = 'new'
@@ -59,17 +67,20 @@ function check(mode) {
       other.dispatchEvent(new w.Event('input', { bubbles: true }))
       tick()
     }
-    if (mode === 'rejected' || mode === 'delayed') {
+    if (['rejected', 'delayed', 'pagehide', 'dispose', 'accepted-exit', 'switched-exit'].includes(mode)) {
       current.value = 'latest edit'
       current.dispatchEvent(new w.Event('input', { bubbles: true }))
       current.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       tick()
-      if (mode === 'delayed') {
+      if (mode === 'delayed' || mode === 'accepted-exit') {
         // Simulate acceptance after the first probe, as in #8.
         current.value = ''
         w.localStorage.setItem('dsh.conversation.active', JSON.stringify({ draft: { text: '' } }))
       }
-      for (let i = 0; i < 5; ++i) tick()
+      if (mode === 'switched-exit') session = 'other'
+      if (mode === 'dispose') controller.dispose()
+      else if (mode === 'pagehide' || mode.endsWith('-exit')) w.dispatchEvent(new w.Event('pagehide'))
+      else for (let i = 0; i < 5; ++i) tick()
     }
     if (mode === 'foreign-submit' || mode === 'submit') {
       current.value = ''
@@ -83,7 +94,10 @@ function check(mode) {
     if (!observe) {
       const expected = rich || mode === 'ambiguous' ? '' : 'saved'
       assert.deepEqual(restored, ['', expected, mode === 'rich' ? 1 : 0])
-      const expectedDraft = { input: 'new', submit: '', delayed: '', rejected: 'latest edit' }
+      const expectedDraft = {
+        input: 'new', submit: '', delayed: '', rejected: 'latest edit',
+        pagehide: 'latest edit', dispose: 'latest edit', 'accepted-exit': '',
+      }
       assert.equal(saved, expectedDraft[mode] ?? 'saved')
     }
   } finally {
@@ -93,4 +107,5 @@ function check(mode) {
 }
 
 for (const mode of ['foreign', 'hidden', 'inert', 'readonly', 'ambiguous', 'input',
+  'busy', 'pagehide', 'dispose', 'accepted-exit', 'switched-exit',
   'rejected', 'delayed', 'foreign-submit', 'submit', 'switch', 'blocked', 'rich']) check(mode)

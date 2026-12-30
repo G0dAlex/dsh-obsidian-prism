@@ -1262,6 +1262,7 @@ test('v1.1.3 issue #6 regression: wallpaper orphan cleanup stays atomic and neve
 
   // 2. Isolated in-memory IndexedDB reproduction matching Issue #6
   const dbMap = new Map()
+  let abortNextWrite = false
   const makeMockIdb = () => ({
     open() {
       const req = { result: null, onupgradeneeded: null, onsuccess: null, onerror: null }
@@ -1272,9 +1273,17 @@ test('v1.1.3 issue #6 regression: wallpaper orphan cleanup stays atomic and neve
           close() {},
           transaction(_name, _mode) {
             const tx = { oncomplete: null, onabort: null, onerror: null }
+            const rollback = abortNextWrite && _mode === 'readwrite' ? new Map(dbMap) : null
+            if (rollback) abortNextWrite = false
             let pending = 0
             const finish = () => {
-              if (pending === 0) queueMicrotask(() => tx.oncomplete?.())
+              if (pending !== 0) return
+              queueMicrotask(() => {
+                if (!rollback) return tx.oncomplete?.()
+                dbMap.clear()
+                for (const [key, value] of rollback) dbMap.set(key, value)
+                tx.onabort?.()
+              })
             }
             const mkReq = (exec) => {
               const r = { result: undefined, onsuccess: null, onerror: null }
@@ -1411,6 +1420,82 @@ test('v1.1.3 issue #6 regression: wallpaper orphan cleanup stays atomic and neve
     assert.equal(dbMap.has(`item:${id1}`), true)
     assert.equal(dbMap.has(`item:${id2}`), true)
     wp4.dispose()
+
+    // Step E: remove a persisted selection without enabling wallpaper, then restart twice.
+    dbMap.clear()
+    const disabledStore = () => makeMockStore({ wallpaperEnabled: false, wallpaperMica: false })
+    const seed = createWallpaperController(disabledStore())
+    for (const name of ['a.png', 'b.png', 'c.png']) await seed.setFile({ name, type: 'image/png' })
+    const [c, b, a] = seed.getLibrary()
+    const oldActive = dbMap.get('active')
+    seed.dispose()
+    const off = disabledStore()
+    const hidden = createWallpaperController(off)
+    abortNextWrite = true
+    assert.equal(await hidden.removeManyFromLibrary([c.id, b.id]), 0)
+    assert.deepEqual(hidden.getLibrary().map(x => x.id), [c.id, b.id, a.id])
+    assert.equal(dbMap.get('library_v2').activeId, c.id)
+    assert.ok(dbMap.has(`item:${c.id}`) && dbMap.has(`item:${b.id}`) && dbMap.has('active'))
+    await hidden.removeFromLibrary(c.id)
+    assert.equal(dbMap.get('library_v2').activeId, b.id)
+    assert.equal(dbMap.has('active'), false)
+    assert.equal(await hidden.removeManyFromLibrary([b.id]), 1)
+    assert.equal(dbMap.get('library_v2').activeId, a.id)
+    assert.equal(off.get().wallpaperEnabled, false)
+    hidden.dispose()
+
+    // Simulate an older install that kept a deleted activeId and a stale legacy copy.
+    dbMap.get('library_v2').activeId = c.id
+    dbMap.set('active', oldActive)
+    const restart = async () => {
+      const wp = createWallpaperController(makeMockStore({ wallpaperEnabled: true, wallpaperMica: false }))
+      await new Promise(resolve => setTimeout(resolve, 0)) // drain the mock IDB microtasks
+      const meta = wp.getMeta()
+      wp.dispose()
+      return meta
+    }
+    assert.equal((await restart()).id, a.id)
+    assert.equal((await restart()).id, a.id)
+    assert.ok(dbMap.has(`item:${a.id}`))
+    assert.deepEqual(dbMap.get('library_v2').items.map(x => x.id), [a.id])
+    dbMap.get('library_v2').items.unshift(c)
+    assert.equal((await restart()).id, a.id, 'skip a missing blob when the next one is readable')
+    const activeStore = makeMockStore({ enabled: true, wallpaperEnabled: true, wallpaperMica: false })
+    const active = createWallpaperController(activeStore)
+    await active.setFile({ name: 'd.png', type: 'image/png' })
+    await active.removeFromLibrary(active.getMeta().id)
+    assert.equal(active.getMeta().id, a.id)
+    assert.equal(await active.removeManyFromLibrary([c.id, a.id]), 2)
+    assert.equal(active.getMeta(), null)
+    assert.equal(activeStore.get().wallpaperEnabled, false)
+    active.dispose()
+    dbMap.set('active', oldActive)
+    assert.equal(await restart(), null, 'empty v2 library must not resurrect old media')
+    dbMap.clear()
+    dbMap.set('active', oldActive)
+    assert.equal((await restart()).name, 'c.png', 'a real v1 record must still migrate')
+
+    // Step F: never play an invisible video while another wallpaper engine owns the page.
+    const playback = []
+    document.createElement = tag => {
+      const el = makeMockEl(tag)
+      if (tag === 'video') {
+        el.play = () => playback.push('play')
+        el.pause = () => playback.push('pause')
+      }
+      return el
+    }
+    const videoStore = disabledStore()
+    const video = createWallpaperController(videoStore)
+    await video.setFile({ name: 'sample.mp4', type: 'video/mp4' })
+    assert.equal(playback.at(-1), 'play')
+    rootEl.setAttribute('data-dsh-prism-ext-wallpaper', '1')
+    videoStore.update({})
+    assert.equal(playback.at(-1), 'pause')
+    rootEl.removeAttribute('data-dsh-prism-ext-wallpaper')
+    videoStore.update({})
+    assert.equal(playback.at(-1), 'play')
+    video.dispose()
   } finally {
     globalThis.document = prevDoc
     globalThis.window = prevWin
@@ -2037,7 +2122,7 @@ test('Issue #7 regressions (all 8 items): draft poll, vial non-reentrant wake & 
   // 2. Context vial: onWake does not synchronously recurse into wake(); idle vial settles cleanly
   const telSrc = fs.readFileSync(path.join(ROOT, 'src/client/features/session-telemetry.js'), 'utf8')
   assert.match(telSrc, /onWake:\s*\(\)\s*=>\s*scheduleVialFrame\(true\)/)
-  assert.match(telSrc, /streaming:\s*Boolean\(cfgNow\.motionLevel !== 'off' && latestMetrics\.running\)/)
+  assert.match(telSrc, /streaming:\s*Boolean\(!isReducedMotion\(\) && latestMetrics\.running\)/)
 
   let wakeCount = 0
   const mockCtx2d = new Proxy({}, {

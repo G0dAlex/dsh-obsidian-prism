@@ -393,3 +393,9 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
     height: 2px;
   }
 }
+
+/* Modal Studio lives in a shadow tree. Keep the app mounted and visible to
+ * layout observers while blocking interaction outside Studio and its dialogs. */
+body[data-dsh-prism-studio-modal="1"] > :not(#dsh-prism-studio-host, [data-ag-mascot-codex-modal="1"], [data-ag-mascot-tavern-modal="1"]) {
+  interactivity: inert;
+}

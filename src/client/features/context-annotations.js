@@ -487,6 +487,7 @@ export function createContextAnnotationsController(store, ctx) {
         del.type = 'button'
         del.className = 'op-ann-del'
         del.textContent = '×'
+        del.setAttribute('aria-label', t('annDeleteItem').replace('{n}', String(i + 1)))
         del.addEventListener('click', (ev) => {
           ev.stopPropagation()
           items.splice(i, 1)

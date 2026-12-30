@@ -510,15 +510,33 @@ function cfcSetAttr(el, name, val) {
   if (el.getAttribute(name) !== val) el.setAttribute(name, val)
 }
 
+// A missing-file tooltip belongs to one target, not to the lifetime of the DOM node.
+function cfcHostTitle(el) {
+  const title = el.getAttribute?.('title')
+  return title && title !== el.getAttribute?.(CFC_AUTOTITLE_ATTR) ? title : ''
+}
+
+function cfcClearMissing(el) {
+  el.removeAttribute(CFC_ORIG_PATH_ATTR)
+  el.removeAttribute(CFC_MISS_ATTR)
+  if (el.hasAttribute(CFC_AUTOTITLE_ATTR)) {
+    if (el.getAttribute('title') === el.getAttribute(CFC_AUTOTITLE_ATTR)) el.removeAttribute('title')
+    el.removeAttribute(CFC_AUTOTITLE_ATTR)
+  }
+}
+
+function cfcLiveTarget(el) {
+  const path = el.getAttribute('data-file-path')
+  if (path) return path
+  if (String(el.tagName).toUpperCase() === 'CODE') return el.textContent || ''
+  return el.getAttribute('href') || cfcHostTitle(el) || el.textContent || ''
+}
+
 function cfcClearClickableAttrs(el) {
   if (!el || typeof el.removeAttribute !== 'function') return
   el.removeAttribute(CFC_CLICK_ATTR)
   el.removeAttribute(CFC_BUSY_ATTR)
-  el.removeAttribute(CFC_MISS_ATTR)
-  if (el.getAttribute(CFC_AUTOTITLE_ATTR) === '1') {
-    el.removeAttribute(CFC_AUTOTITLE_ATTR)
-    el.removeAttribute('title')
-  }
+  cfcClearMissing(el)
   if (el.getAttribute(CFC_TAB_ATTR) === '1') {
     el.removeAttribute(CFC_TAB_ATTR)
     el.removeAttribute('tabindex')
@@ -527,6 +545,8 @@ function cfcClearClickableAttrs(el) {
 }
 
 function cfcApplyClickableAttrs(el, makeKeyboardFocusable) {
+  const missed = el.getAttribute(CFC_ORIG_PATH_ATTR)
+  if (missed && missed !== cfcLiveTarget(el)) cfcClearMissing(el)
   cfcSetAttr(el, CFC_CLICK_ATTR, '1')
   if (makeKeyboardFocusable && !el.hasAttribute('tabindex')) {
     el.setAttribute('tabindex', '0')
@@ -542,7 +562,6 @@ function cfcRemoveChipAttrs(el) {
   el.removeAttribute(CFC_LANG_ATTR)
   el.removeAttribute(CFC_TONE_ATTR)
   el.removeAttribute(CFC_WRAP_ATTR)
-  el.removeAttribute(CFC_ORIG_PATH_ATTR)
   cfcClearClickableAttrs(el)
 }
 
@@ -550,6 +569,12 @@ export function decorateChatMarkdownChips(root, options = {}) {
   if (!root || typeof root.querySelectorAll !== 'function') return 0
   const clickable = Boolean(options.clickable)
   let count = 0
+
+  // A recycled link may no longer match either the file: or GitHub selectors.
+  // Clear stale badges before checking wrappers that depend on these badges.
+  const staleLinks = new Set(root.querySelectorAll(
+    `[${CFC_FILE_ATTR}="link"], [${CFC_GH_ATTR}], a[${CFC_CLICK_ATTR}]`
+  ))
 
   // 1. Native DSH file links & workspace file mentions
   const fileBtns = root.querySelectorAll(
@@ -562,25 +587,9 @@ export function decorateChatMarkdownChips(root, options = {}) {
     const refChipKind = el.getAttribute?.('data-ref-chip')
     if (refChipKind && refChipKind !== 'file') continue
     if (!el.closest?.(CFC_MARKDOWN_SEL)) continue
-    const isLinkWithHref = String(el.tagName || '').toUpperCase() === 'A' || Boolean(el.getAttribute('href'))
-    const safeTitle = el.getAttribute(CFC_AUTOTITLE_ATTR) === '1' ? '' : (el.getAttribute('title') || '')
-    const rawTarget = isLinkWithHref
-      ? (
-        el.getAttribute(CFC_ORIG_PATH_ATTR)
-        || el.getAttribute('data-file-path')
-        || el.getAttribute('href')
-        || safeTitle
-        || el.textContent
-        || ''
-      )
-      : (
-        el.getAttribute(CFC_ORIG_PATH_ATTR)
-        || el.getAttribute('data-file-path')
-        || safeTitle
-        || el.getAttribute('href')
-        || el.textContent
-        || ''
-      )
+    staleLinks.delete(el)
+    el.removeAttribute(CFC_GH_ATTR)
+    const rawTarget = cfcLiveTarget(el)
     const info = resolveFileLanguageBadge(rawTarget) || resolveFileLanguageBadge(el.textContent || '')
     if (info) {
       cfcSetAttr(el, CFC_FILE_ATTR, 'link')
@@ -613,6 +622,7 @@ export function decorateChatMarkdownChips(root, options = {}) {
     const label = a.textContent || ''
     const gh = classifyGithubLink(href, label)
     if (!gh) continue
+    staleLinks.delete(a)
     cfcClearClickableAttrs(a)
     if (gh.kind === 'blob-file' && gh.fileBadge) {
       a.removeAttribute(CFC_GH_ATTR)
@@ -628,17 +638,19 @@ export function decorateChatMarkdownChips(root, options = {}) {
     count += 1
   }
 
+  for (const el of staleLinks) cfcRemoveChipAttrs(el)
+
   // 3. Plain inline `<code>` spans representing filenames (`client.js`, `src/client/main.js`, etc.)
   const codes = root.querySelectorAll('code')
   for (let i = 0; i < codes.length; i += 1) {
     const codeEl = codes[i]
-    if (!codeEl || codeEl.closest?.(CFC_EXCLUDED_ANCESTOR_SEL)) continue
+    if (!codeEl) continue
     // Never double-wrap `<code>` already inside a link, button, or heading
-    if (codeEl.closest?.('a, button, h1, h2, h3, h4, h5, h6')) {
+    if (codeEl.closest?.(CFC_EXCLUDED_ANCESTOR_SEL) || !codeEl.closest?.(CFC_MARKDOWN_SEL)
+      || codeEl.closest?.('a, button, h1, h2, h3, h4, h5, h6')) {
       if (codeEl.hasAttribute(CFC_FILE_ATTR) || codeEl.hasAttribute(CFC_WRAP_ATTR)) cfcRemoveChipAttrs(codeEl)
       continue
     }
-    if (!codeEl.closest?.(CFC_MARKDOWN_SEL)) continue
     // Strip outer `<code>` chrome when DSH wraps `<button class="*_fileMention">` inside `<code>`
     if (codeEl.querySelector?.('button[class*="_fileMention"], button[class*="_fileLink"], a[data-op-file-chip], a[data-op-gh-chip]')) {
       codeEl.removeAttribute(CFC_FILE_ATTR)
@@ -646,6 +658,10 @@ export function decorateChatMarkdownChips(root, options = {}) {
       codeEl.removeAttribute(CFC_TONE_ATTR)
       cfcClearClickableAttrs(codeEl)
       cfcSetAttr(codeEl, CFC_WRAP_ATTR, '1')
+      continue
+    }
+    if (codeEl.querySelector?.('a, button')) {
+      cfcRemoveChipAttrs(codeEl)
       continue
     }
     if (codeEl.hasAttribute(CFC_WRAP_ATTR)) codeEl.removeAttribute(CFC_WRAP_ATTR)
@@ -734,21 +750,19 @@ function findKnownPathInSessionContext(doc, chipEl, cleanPath, sessionId, cwd, h
       if (!prismOwnsNode(n, sessionId)) continue
       const isCodeChip = String(n.tagName || '').toUpperCase() === 'CODE'
       const isLinkNode = String(n.tagName || '').toUpperCase() === 'A' || Boolean(n.getAttribute?.('href'))
-      const safeTitle = n.getAttribute?.(CFC_AUTOTITLE_ATTR) === '1' ? '' : (n.getAttribute?.('title') || '')
+      const safeTitle = cfcHostTitle(n)
       const cand = isCodeChip
-        ? (n.getAttribute?.(CFC_ORIG_PATH_ATTR) || n.getAttribute?.('data-file-path') || n.textContent || '')
+        ? (n.getAttribute?.('data-file-path') || n.textContent || '')
         : isLinkNode
           ? (
-            n.getAttribute?.(CFC_ORIG_PATH_ATTR)
-            || n.getAttribute?.('data-file-path')
+            n.getAttribute?.('data-file-path')
             || n.getAttribute?.('data-presented-file')
             || n.getAttribute?.('href')
             || safeTitle
             || ''
           )
           : (
-            n.getAttribute?.(CFC_ORIG_PATH_ATTR)
-            || n.getAttribute?.('data-file-path')
+            n.getAttribute?.('data-file-path')
             || n.getAttribute?.('data-presented-file')
             || safeTitle
             || n.getAttribute?.('href')
@@ -1222,17 +1236,7 @@ export function createChatFileChipsController(store, options = {}) {
   const flashMissingChip = (chipEl, origPath = '') => {
     if (destroyed || !chipEl || typeof chipEl.setAttribute !== 'function') return false
     try {
-      if (!chipEl.hasAttribute(CFC_ORIG_PATH_ATTR)) {
-        const preserved = String(
-          origPath
-          || chipEl.getAttribute('data-file-path')
-          || chipEl.getAttribute('href')
-          || (chipEl.getAttribute(CFC_AUTOTITLE_ATTR) === '1' ? '' : chipEl.getAttribute('title'))
-          || chipEl.textContent
-          || ''
-        ).trim()
-        if (preserved) chipEl.setAttribute(CFC_ORIG_PATH_ATTR, preserved)
-      }
+      chipEl.setAttribute(CFC_ORIG_PATH_ATTR, origPath)
       chipEl.setAttribute(CFC_MISS_ATTR, '1')
       if (!chipEl.hasAttribute('title')) {
         const isZh = String(createTranslator(store?.get?.()?.language || 'auto').locale || '').startsWith('zh')
@@ -1240,7 +1244,7 @@ export function createChatFileChipsController(store, options = {}) {
           'title',
           isZh ? '未在当前会话或关联项目目录中找到该文件' : 'File not found in active session or referenced project directories',
         )
-        chipEl.setAttribute(CFC_AUTOTITLE_ATTR, '1')
+        chipEl.setAttribute(CFC_AUTOTITLE_ATTR, chipEl.getAttribute('title'))
       }
       const tid = setTimeout(() => {
         missingTimers.delete(tid)
@@ -1390,18 +1394,16 @@ export function createChatFileChipsController(store, options = {}) {
     if (destroyed || !chipEl || !hasPreviewOpener()) return false
     if (chipEl.getAttribute(CFC_BUSY_ATTR) === '1') return false
 
-    const isAnchor = String(chipEl.tagName || '').toUpperCase() === 'A'
-    const safeTitle = chipEl.getAttribute(CFC_AUTOTITLE_ATTR) === '1' ? '' : (chipEl.getAttribute('title') || '')
-    const rawTarget = isAnchor
-      ? (chipEl.getAttribute(CFC_ORIG_PATH_ATTR) || chipEl.getAttribute('data-file-path') || chipEl.getAttribute('href') || safeTitle || '')
-      : (chipEl.getAttribute(CFC_ORIG_PATH_ATTR) || chipEl.getAttribute('data-file-path') || chipEl.textContent || '')
-
+    const rawTarget = cfcLiveTarget(chipEl)
+    if (chipEl.hasAttribute(CFC_ORIG_PATH_ATTR)) cfcClearMissing(chipEl)
     const { path: parsedPath, line } = parseChipFileTarget(rawTarget)
     if (!parsedPath || !isSafeChipPath(parsedPath)) return false
 
     const sessionId = resolveChipSessionId(chipEl)
     if (!sessionId || !prismOwnsNode(chipEl, sessionId)) return false
 
+    const stillCurrent = () => !destroyed && isEnabled() && chipEl.isConnected !== false
+      && resolveChipSessionId(chipEl) === sessionId && cfcLiveTarget(chipEl) === rawTarget
     const { cwd, hostId } = readSessionWorkspace(getService, sessionId)
     const homeDir = resolveHomeDir(cwd)
     const cleanPath = expandChipHomePath(parsedPath, homeDir)
@@ -1415,7 +1417,7 @@ export function createChatFileChipsController(store, options = {}) {
     if (isAbsoluteWorkspacePath(cleanPath)) {
       if (hasStatApi) {
         const ok = await statRegularFile(workspaceFiles, sessionId, cleanPath, hostId)
-        if (destroyed) return false
+        if (!stillCurrent()) return false
         if (ok === false) return flashMissingChip(chipEl, rawTarget)
       }
       return openResolvedFileInSidebar({ sessionId, resolvedPath: cleanPath, cwd, hostId, line })
@@ -1428,7 +1430,7 @@ export function createChatFileChipsController(store, options = {}) {
       let cacheValid = true
       if (hasStatApi && cachedStatVerified) {
         const ok = await statRegularFile(workspaceFiles, sessionId, cached, hostId)
-        if (destroyed) return false
+        if (!stillCurrent()) return false
         if (ok === false) cacheValid = false
       }
       if (cacheValid) {
@@ -1446,7 +1448,7 @@ export function createChatFileChipsController(store, options = {}) {
     if (domMatch && isSafeChipPath(domMatch)) {
       const domStat = hasStatApi ? await statRegularFile(workspaceFiles, sessionId, domMatch, hostId) : null
       if (domStat !== false) {
-        if (destroyed) return false
+        if (!stillCurrent()) return false
         cachePut(cacheKey, domMatch, domStat === true)
         return openResolvedFileInSidebar({ sessionId, resolvedPath: domMatch, cwd, hostId, line })
       }
@@ -1488,7 +1490,7 @@ export function createChatFileChipsController(store, options = {}) {
           memoryHints,
           signal: abortCtrl?.signal,
         })
-        if (destroyed || abortCtrl?.signal?.aborted) return false
+        if (!stillCurrent() || abortCtrl?.signal?.aborted) return false
         confirmedMissing = Boolean(remoteRes?.confirmedMissing)
         if (remoteRes?.path && isSafeChipPath(remoteRes.path)) {
           cachePut(cacheKey, remoteRes.path, Boolean(remoteRes.statVerified))
@@ -1507,7 +1509,7 @@ export function createChatFileChipsController(store, options = {}) {
     }
 
     // Tier 3: Direct workspace `cwd` join fallback (for DSH 0.2.x / hosts without `workspaceFiles.stat`)
-    if (destroyed) return false
+    if (!stillCurrent()) return false
     const fallbackPath = resolveChipWorkspacePath(cwd, cleanPath, homeDir)
     if (!fallbackPath || !isSafeChipPath(fallbackPath)) return false
     const sr = getService('sidebarRight')
@@ -1538,11 +1540,12 @@ export function createChatFileChipsController(store, options = {}) {
     const chipEl = target.closest(
       `code[${CFC_FILE_ATTR}="code"][${CFC_CLICK_ATTR}="1"], code[${CFC_FILE_ATTR}="code"], a[${CFC_FILE_ATTR}="link"][${CFC_CLICK_ATTR}="1"]`
     )
-    if (!chipEl) return
-    if (!chipEl.hasAttribute(CFC_CLICK_ATTR)) {
-      const parsed = parseChipFileTarget(chipEl.getAttribute('data-file-path') || chipEl.textContent || '')
-      if (!parsed.path || !isSafeChipPath(parsed.path)) return
-    }
+    if (!chipEl || !chipEl.closest(CFC_MARKDOWN_SEL) || chipEl.closest(CFC_EXCLUDED_ANCESTOR_SEL)) return
+    // The host can change href and dispatch a click before the next observer scan.
+    const link = target.closest('a')
+    if (link && (link !== chipEl || !/^file:/i.test(link.getAttribute('href') || ''))) return
+    const parsed = parseChipFileTarget(cfcLiveTarget(chipEl))
+    if (!parsed.path || !isSafeChipPath(parsed.path)) return
     if ((ev.button !== undefined && ev.button !== 0) || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return
     if (typeof ev.detail === 'number' && ev.detail > 1) return
     if (typeof ev.detail !== 'number' || ev.detail !== 0) {
@@ -1566,7 +1569,7 @@ export function createChatFileChipsController(store, options = {}) {
     const target = resolveEventElement(ev)
     if (!target) return
     const chipEl = target.closest(`code[${CFC_FILE_ATTR}="code"][${CFC_CLICK_ATTR}="1"]`)
-    if (!chipEl) return
+    if (!chipEl || target.closest('a, button') || chipEl.closest(CFC_EXCLUDED_ANCESTOR_SEL)) return
     ev.preventDefault?.()
     ev.stopPropagation?.()
     void activateChipPreview(chipEl)
@@ -1650,14 +1653,18 @@ export function createChatFileChipsController(store, options = {}) {
           if (destroyed || timer !== null) return
           for (let i = 0; i < records.length; i += 1) {
             const rec = records[i]
-            if (rec.type === 'childList' && (rec.addedNodes?.length || rec.removedNodes?.length)) {
+            if (rec.type === 'attributes'
+              || (rec.type === 'childList' && (rec.addedNodes?.length || rec.removedNodes?.length))) {
               schedule()
               return
             }
           }
         })
       }
-      observer.observe(target, { childList: true, subtree: true })
+      observer.observe(target, {
+        childList: true, subtree: true, attributes: true,
+        attributeFilter: ['href', 'data-file-path', 'data-ref-chip'],
+      })
       observing = true
     } catch {
       observer = null

@@ -14,7 +14,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 
 <p>
   <a href="https://github.com/Lumid0uce/dsh-obsidian-prism/releases"><img src="https://img.shields.io/github/v/release/Lumid0uce/dsh-obsidian-prism?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-1.2.10-0f172a?style=flat-square" alt="Version 1.2.10" />
+  <img src="https://img.shields.io/badge/Version-1.2.13-0f172a?style=flat-square" alt="Version 1.2.13" />
   <img src="https://img.shields.io/badge/DSH-0.2.x%20%7C%200.3.x%20%7C%200.4.0--rc.1%2B-1e293b?style=flat-square" alt="DSH Compatibility" />
   <img src="https://img.shields.io/badge/Dependencies-0%20Runtime-10b981?style=flat-square" alt="Zero Runtime Dependencies" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
@@ -203,9 +203,9 @@ For machine-readable citation metadata, see [`CITATION.cff`](./CITATION.cff).
   author       = {Lumid0uce and RMvdesi (Upstream)},
   title        = {{Prism Optical for DSH: Community GPL-3.0 Port of Obsidian Prism for DeepSeek Harness}},
   year         = {2026},
-  version      = {1.2.10},
+  version      = {1.2.13},
   license      = {GPL-3.0-only},
-  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.10}
+  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.13}
 }
 ```
 

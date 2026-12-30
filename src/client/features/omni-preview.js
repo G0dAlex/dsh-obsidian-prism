@@ -369,7 +369,7 @@ export function createOmniPreviewController(ctx, store, options = {}) {
   let timer = null
   let observer = null
   let modalEl = null
-  const mounted = new Set()
+  const mounted = new Map()
   const boundWbBtns = new WeakMap()
   const translate = () => createTranslator(store?.get?.().language || 'auto').t
 
@@ -501,8 +501,14 @@ export function createOmniPreviewController(ctx, store, options = {}) {
     }
   }
 
+  const releasePreview = (entry) => {
+    clearTimeout(entry.resetTimer)
+    entry.button.remove()
+  }
+
   const cleanup = () => {
     closeModal()
+    for (const entry of mounted.values()) releasePreview(entry)
     try {
       for (const node of doc.querySelectorAll(`[${OMNI_OWN_BUTTON}="1"], [${OMNI_WB_BTN_ATTR}="1"]`)) node.remove()
       for (const pre of doc.querySelectorAll(`[${OMNI_WB_BOUND_ATTR}]`)) pre.removeAttribute(OMNI_WB_BOUND_ATTR)
@@ -510,14 +516,23 @@ export function createOmniPreviewController(ctx, store, options = {}) {
     mounted.clear()
   }
 
-  const attachNative = (node, provider) => {
-    if (!node || node.closest?.(`[${OMNI_OWN_BUTTON}="1"]`)) return
+  const fileRow = (node) => {
     const rawRow = node.closest?.('[data-ag-tool-row="1"], [data-presented-file], [data-file-row], [data-omni-file]') || node.parentElement
-    const row = String(rawRow?.tagName || '').toUpperCase() === 'A' ? rawRow.parentElement : rawRow
-    if (!row || row.querySelector?.(`[${OMNI_OWN_BUTTON}="1"]`)) return
+    return String(rawRow?.tagName || '').toUpperCase() === 'A' ? rawRow.parentElement : rawRow
+  }
+
+  const attachNative = (node, liveRows) => {
+    if (!node || node.closest?.(`[${OMNI_OWN_BUTTON}="1"]`)) return
+    const row = fileRow(node)
+    if (!row || liveRows.has(row)) return
     const payload = extractOmniPreviewPayload(node, win)
     if (!payload.sessionId || !isOmniPreviewablePath(payload.uri, payload)) return
+    liveRows.add(row)
+    const previous = mounted.get(row)
+    if (previous?.node === node && previous.button.parentElement === row && previous.uri === payload.uri) return
+    if (previous) releasePreview(previous)
     const button = doc.createElement('button')
+    const entry = { node, button, uri: payload.uri, resetTimer: null }
     button.type = 'button'
     button.className = 'op-omni-preview-btn'
     button.setAttribute(OMNI_OWN_BUTTON, '1')
@@ -529,11 +544,15 @@ export function createOmniPreviewController(ctx, store, options = {}) {
     button.addEventListener('click', event => {
       event.preventDefault()
       event.stopPropagation()
+      if (destroyed || !isActive() || !button.isConnected || button.parentElement !== row ||
+          !node.isConnected || !node.matches(FILE_SELECTOR) || fileRow(node) !== row) return
+      clearTimeout(entry.resetTimer)
       try {
-        openOmniPreview(provider, payload)
+        // A virtualized row may change between a scan and the actual click.
+        openOmniPreview(findOmniPreviewProvider(get), extractOmniPreviewPayload(node, win))
         button.dataset.previewState = 'opened'
         button.textContent = translate()('omniPreviewOpened')
-        setTimeout(() => {
+        entry.resetTimer = setTimeout(() => {
           if (!button.isConnected) return
           button.textContent = translate()('omniPreviewOpen')
           delete button.dataset.previewState
@@ -541,7 +560,7 @@ export function createOmniPreviewController(ctx, store, options = {}) {
       } catch { button.textContent = translate()('omniPreviewFailed'); delete button.dataset.previewState }
     })
     row.appendChild(button)
-    mounted.add(button)
+    mounted.set(row, entry)
   }
 
   const attachWorkbenchTriggers = () => {
@@ -634,7 +653,11 @@ export function createOmniPreviewController(ctx, store, options = {}) {
           }
         })
       }
-      observer.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-streaming'] })
+      observer.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: [
+        'data-streaming', 'data-file-path', 'data-file', 'data-uri', 'data-path', 'data-omni-file',
+        'data-presented-file', 'data-file-row', 'data-file-type', 'data-mime-type',
+        'href', 'data-session-id', 'data-cascade-session', 'data-conversation-id', 'data-file-size', 'data-size-bytes', 'data-size',
+      ] })
       observing = true
     } catch { observer = null; observing = false }
   }
@@ -642,9 +665,14 @@ export function createOmniPreviewController(ctx, store, options = {}) {
     if (destroyed) return
     if (!isActive()) { stopObserving(); cleanup(); return }
     startObserving()
-    const provider = findOmniPreviewProvider(get)
-    if (provider) {
-      try { for (const node of doc.querySelectorAll(FILE_SELECTOR)) attachNative(node, provider) } catch { /* host DOM may be transient */ }
+    const liveRows = new Set()
+    if (findOmniPreviewProvider(get)) {
+      try { for (const node of doc.querySelectorAll(FILE_SELECTOR)) attachNative(node, liveRows) } catch { /* host DOM may be transient */ }
+    }
+    for (const [row, entry] of mounted) {
+      if (liveRows.has(row)) continue
+      releasePreview(entry)
+      mounted.delete(row)
     }
     try { attachWorkbenchTriggers() } catch { /* optional DOM */ }
   }

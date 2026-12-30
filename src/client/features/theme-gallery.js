@@ -47,3 +47,13 @@ export function activeBorealisPreset(config, id) {
   if (!config || typeof config !== 'object') return false
   return config.borealisStudio === id && config.palette !== 'host'
 }
+
+// Both the host settings and Studio must describe the palette that owns light mode.
+export function prismPaletteState(cfg) {
+  const borealis = BOREALIS_STUDIO_PRESETS.find(item => activeBorealisPreset(cfg, item.id))
+  const gallery = THEME_GALLERY_PRESETS.find(item => activeThemePreset(cfg, item.id))
+  const base = { obsidian: 'optPaletteObsidian', warm: 'optPaletteWarm', host: 'optPaletteHost' }
+  const name = borealis?.labelKey || gallery?.labelKey || base[cfg.palette]
+  const light = borealis || cfg.palette === 'host' ? null : cfg.palette === 'warm' ? 'alabaster' : cfg.lightPreset
+  return { name, light, locked: Boolean(borealis) || cfg.palette !== 'obsidian' }
+}

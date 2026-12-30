@@ -5,7 +5,7 @@
  *   - Two-column Swiss Optical shell (left icon navigation rail with active prism blade + scrollable stage)
  *   - Neutral graphite elevated segmented controls & monochrome precision sliders (Four Zeros restraint)
  *   - Live Optical Specimen preview card + visual palette & accent swatches
- *   - Saved Wallpaper Library gallery with 1-click switch/delete & Admire Mode trigger
+ *   - Saved Wallpaper Library gallery with 1-click switch and confirmed delete & Admire Mode trigger
  *   - Live Conflict Guard environment matrix, Custom CSS hot-editor & JSON config portability
  *   - 100% pure DOM creation (zero raw HTML injection), preserves scroll position & smooth slider drag.
  */
@@ -14,10 +14,12 @@ import { createTranslator } from '../shared/i18n.js'
 import { duplicateWallpaperIds, formatWallpaperCleanupNotice, formatWallpaperSaveNotice } from './features/wallpaper.js'
 import { dockPlacement, effectivePrismKey, prismBindingProblem, prismSettingIndex, prismSettingsSearch } from './dock-tools.js'
 import { bindPrismSearchKeys } from './features/search-keys.js'
-import { THEME_GALLERY_PRESETS, BOREALIS_STUDIO_PRESETS, activeThemePreset, activeBorealisPreset } from './features/theme-gallery.js'
+import { THEME_GALLERY_PRESETS, BOREALIS_STUDIO_PRESETS, activeThemePreset, activeBorealisPreset, prismPaletteState } from './features/theme-gallery.js'
 
 const PANEL_HOST_ID = 'dsh-prism-studio-host'
 const DOCK_SVG_NS = 'http://www.w3.org/2000/svg'
+
+const STUDIO_CHILD_MODAL = '[data-ag-mascot-codex-modal="1"], [data-ag-mascot-tavern-modal="1"]'
 
 const DOCK_TABS = Object.freeze([
   { id: 'appearance', labelKey: 'dockTabAppearance', paths: ['M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z'] },
@@ -77,7 +79,7 @@ const SHADOW_CSS = `
   padding: 20px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .backdrop[data-light="1"] {
   --st-dock-bg: color-mix(in srgb, var(--op-popover, #FFFFFF) 92%, #F6F8FC);
@@ -165,7 +167,8 @@ const SHADOW_CSS = `
   border: 1px solid var(--st-line-2);
   box-shadow: inset 0 1px 0 var(--st-rim), var(--st-shadow);
   display: grid;
-  grid-template-columns: 180px 1fr;
+  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   transform: translateY(10px) scale(0.985);
   transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), background-color 240ms ease, border-color 240ms ease;
@@ -189,8 +192,16 @@ const SHADOW_CSS = `
   transform: translateY(0) scale(1);
 }
 
+@starting-style {
+  .backdrop[data-open="1"] { opacity: 0; }
+  .backdrop[data-open="1"][data-entering] .dock { transform: translateY(10px) scale(0.985); }
+}
+
 /* Left Swiss Navigation Rail */
 .rail {
+  position: relative;
+  min-width: 0;
+  overflow: auto;
   background: var(--st-rail-bg);
   border-right: 1px solid var(--st-line-1);
   display: flex;
@@ -299,11 +310,8 @@ const SHADOW_CSS = `
   color: #B45309;
 }
 .rail-foot {
-  padding-top: 10px;
-  border-top: 1px solid var(--st-line-1);
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
 }
 .master-lbl {
@@ -382,7 +390,9 @@ const SHADOW_CSS = `
 }
 
 /* Live Optical Specimen Card */
+.acc-pill:disabled, .seg button:disabled { cursor: not-allowed; opacity: 0.65; }
 .specimen {
+  flex: none;
   border-radius: 13px;
   border: 1px solid var(--st-line-2);
   box-shadow: inset 0 1px 0 var(--st-rim);
@@ -435,6 +445,7 @@ const SHADOW_CSS = `
 }
 .row { display: flex; flex-direction: column; gap: 6px; }
 .row-inline { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.row-inline > div:first-child { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
 .group > .row + .row,
 .group > .row + .row-inline,
 .group > .row-inline + .row,
@@ -675,25 +686,24 @@ const SHADOW_CSS = `
   box-shadow: 0 0 0 4px var(--st-accent-line);
 }
 
-/* Wallpaper Gallery */
+/* Keep the toolbar and the apply target in separate, non-overlapping rows. */
 .wp-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
   gap: 8px;
 }
 .wp-card {
   position: relative;
+  min-width: 0;
+  min-height: min-content;
   border-radius: 10px;
   border: 1px solid var(--st-line-2);
   background: rgba(0, 0, 0, 0.3);
   overflow: hidden;
-  cursor: pointer;
   aspect-ratio: 16 / 10;
   display: flex;
-  align-items: flex-end;
-  padding: 0;
-  color: #F8FAFC;
-  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+  flex-direction: column;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 .wp-card:hover {
   border-color: var(--st-line-3);
@@ -702,17 +712,30 @@ const SHADOW_CSS = `
   border-color: var(--st-accent);
   box-shadow: 0 0 0 1px var(--st-accent-line);
 }
-.wp-card:focus-visible { outline: 2px solid var(--st-accent); outline-offset: 2px; }
 .wp-thumb {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  pointer-events: none;
 }
-.wp-card-foot {
+.wp-apply {
   position: relative;
-  z-index: 2;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  background: transparent;
+  color: #F8FAFC;
+  font: inherit;
+}
+.wp-apply:focus-visible { outline: 2px solid var(--st-accent); outline-offset: -3px; }
+.wp-card-foot {
   width: 100%;
   padding: 4px 6px;
   background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.78));
@@ -721,62 +744,30 @@ const SHADOW_CSS = `
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: left;
+  pointer-events: none;
 }
-.wp-del {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  z-index: 3;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  corner-shape: round !important;
-  border: 0;
-  background: rgba(0, 0, 0, 0.68);
-  color: #F8FAFC;
-  font-size: 11px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.wp-tools {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
 }
-.wp-select-toggle {
-  position: absolute;
-  top: 4px;
-  right: 26px;
-  z-index: 3;
-  width: 18px;
-  height: 18px;
+.wp-move, .wp-select-toggle, .wp-del {
+  flex: none;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border-radius: 50%;
   corner-shape: round !important;
   border: 0;
   background: rgba(0, 0, 0, 0.68);
   color: #F8FAFC;
-  font-size: 11px;
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 }
+.wp-move-up, .wp-move-down, .wp-pin { font-size: 14px; }
+.wp-select-toggle { margin-left: auto; }
 .wp-select-toggle[aria-pressed="true"] { background: var(--st-accent); color: #FFFFFF; }
-.wp-move {
-  position: absolute;
-  top: 4px;
-  z-index: 3;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  corner-shape: round !important;
-  background: rgba(0, 0, 0, 0.68);
-  color: #F8FAFC;
-  cursor: pointer;
-}
-.wp-move-up { left: 4px; }
-.wp-move-down { left: 25px; }
-.wp-pin { left: 46px; }
 .wp-del:hover { background: #EF4444; }
 
 .css-editor {
@@ -912,10 +903,12 @@ const SHADOW_CSS = `
   border-radius: 8px;
   scroll-margin: 14px;
 }
-.stage-meta { flex-wrap: wrap; justify-content: flex-end; }
-.stage-title, .close-btn { flex-shrink: 0; }
-.stage-head { flex: none; }
-.backdrop[data-side="1"][data-open="1"] {
+.stage-title, .stage-meta { min-width: 0; overflow-wrap: anywhere; }
+.close-btn { flex-shrink: 0; }
+.stage-head { flex: none; flex-wrap: wrap; }
+.stage-meta { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.toast-pill:empty { display: none; }
+.backdrop[data-side="1"] {
   justify-content: flex-end;
   align-items: flex-start;
   background: none;
@@ -929,6 +922,8 @@ const SHADOW_CSS = `
   height: var(--panel-h);
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
+}
+[data-side="1"][data-open="1"] .dock {
   pointer-events: auto;
 }
 [data-side="1"] .rail {
@@ -941,7 +936,7 @@ const SHADOW_CSS = `
 [data-side="1"] .nav { flex-direction: row; gap: 4px; }
 [data-side="1"] .nav-btn { width: auto; padding: 6px 10px; flex: none; white-space: nowrap; }
 [data-side="1"] .nav-btn[data-active="1"]::before { left: 22%; right: 22%; top: auto; bottom: 1px; width: auto; height: 2px; }
-[data-side="1"] .brand, [data-side="1"] .rail-foot, [data-side="1"] .nav-icon { display: none; }
+[data-side="1"] .brand, [data-side="1"] .nav-icon { display: none; }
 [data-side="1"] .row-inline, [data-side="1"] .actions, [data-side="1"] .seg { flex-wrap: wrap; }
 [data-side="1"] .body { padding: 12px 14px; }
 .dock-resize { display: none; position: absolute; z-index: 5; inset: 10px auto 10px 0; width: 8px; cursor: ew-resize; touch-action: none; }
@@ -1009,7 +1004,7 @@ const SHADOW_CSS = `
 /* Local Theme Gallery Cards (Shadow-DOM scoped) */
 .op-theme-gallery {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 8px;
   margin-top: 4px;
 }
@@ -1055,17 +1050,13 @@ const SHADOW_CSS = `
 .op-theme-gallery-label {
   font-size: 12px;
   font-weight: 560;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .op-theme-gallery-description {
   font-size: 10.5px;
-  line-height: 1.28;
+  line-height: 1.32;
   color: var(--st-ink-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .op-shortcut-row {
   gap: 10px;
@@ -1132,9 +1123,8 @@ const SHADOW_CSS = `
   box-shadow: 0 0 8px rgba(34, 197, 94, 0.55);
 }
 .mascot-status-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
 }
 .mascot-status-meta {
   font-family: ui-monospace, Consolas, monospace;
@@ -1420,10 +1410,43 @@ const SHADOW_CSS = `
   corner-shape: round !important;
 }
 @media (max-width: 620px) {
-  .dock { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .rail { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--st-line-1); padding: 8px; }
-  .brand, .rail-foot { display: none; }
+  .dock { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .rail { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--st-line-1); padding: 8px; }
+  .brand, .nav-icon { display: none; }
   .nav { flex-direction: row; }
+  .nav-btn { flex: none; white-space: nowrap; }
+  .stage-head { gap: 8px; padding: 10px 12px; }
+  .row-inline { flex-wrap: wrap; }
+}
+@media (max-width: 420px) {
+  .master-lbl { font-size: 11px; }
+  .rail-foot { gap: 4px; }
+  .stage-meta { flex: none; gap: 6px; }
+  .body { padding-inline: 12px; }
+}
+@media (forced-colors: active) {
+  .toggle::after { border: 2px solid ButtonText; }
+  .toggle[aria-checked="true"]::after { forced-color-adjust: none; background: Highlight; border-color: Highlight; }
+  button[aria-pressed="true"], .nav-btn[data-active="1"] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+    text-decoration: underline;
+  }
+  .dock :focus-visible { outline: 2px dashed CanvasText; outline-offset: 2px; }
+  .wp-apply:focus-visible { outline-offset: -3px; }
+}
+.backdrop[data-motion="off"], .backdrop[data-motion="off"] *,
+.backdrop[data-motion="off"] *::before, .backdrop[data-motion="off"] *::after {
+  transition: none !important;
+  animation: none !important;
+}
+.backdrop[data-motion="off"] .slider::-webkit-slider-thumb { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .backdrop, .backdrop *, .backdrop *::before, .backdrop *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+  .slider::-webkit-slider-thumb { transition: none; }
 }
 `
 
@@ -1485,11 +1508,12 @@ export function createStudioPanel(store, services = {}) {
   let undoKey = null
   let returnFocus = null
   let cssDraft = null
+  let keepCssDraft = false
   let stopPlacement = null
   let stopCompanions = null
   let currentTab = activeTab
   let selectedWallpaperIds = new Set()
-  const index = prismSettingIndex(DOCK_TABS)
+  const index = prismSettingIndex(DOCK_TABS, services)
 
   const setToast = (msg) => {
     statusText = msg
@@ -1542,8 +1566,10 @@ export function createStudioPanel(store, services = {}) {
             const el = shadow.querySelector('[data-setting="' + item.key + '"]')
             if (!el) return
             el.classList.add('search-mark')
-            el.tabIndex = -1
-            el.focus({ preventScroll: true })
+            const focusable = 'button:not(:disabled), input:not([type="file"]), textarea, select'
+            const target = el.matches(focusable) ? el : el.querySelector('[aria-pressed="true"]:not(:disabled)') || el.querySelector(focusable)
+            if (!target) el.tabIndex = -1
+            ;(target || el).focus({ preventScroll: true })
             el.scrollIntoView?.({ block: 'center' })
           },
         }, [dockEl('span', { text: t(item.key) }), dockEl('small', { text: t(item.labelKey) })])
@@ -1579,9 +1605,59 @@ export function createStudioPanel(store, services = {}) {
     return bar
   }
 
+  // HTML inert on the entire app also tells host controllers the active
+  // composer disappeared. Use CSS interactivity and a focus guard instead.
+  let releaseModal = null
+  const setModal = (dock, modal) => {
+    if (!modal) {
+      dock?.removeAttribute('aria-modal')
+      releaseModal?.()
+      return
+    }
+    dock.setAttribute('aria-modal', 'true')
+    if (releaseModal) return
+    const guardFocus = event => {
+      if (event.target === host || event.target?.closest?.(STUDIO_CHILD_MODAL)) return
+      if (document.querySelector(STUDIO_CHILD_MODAL)) return
+      shadow?.querySelector('.dock')?.focus({ preventScroll: true })
+    }
+    if (document.activeElement && document.activeElement !== host && document.activeElement !== document.body) {
+      returnFocus = document.activeElement
+    }
+    document.body.setAttribute('data-dsh-prism-studio-modal', '1')
+    document.addEventListener('focusin', guardFocus, true)
+    releaseModal = () => {
+      document.removeEventListener('focusin', guardFocus, true)
+      document.body?.removeAttribute('data-dsh-prism-studio-modal')
+      releaseModal = null
+    }
+    if (!shadow.activeElement && !document.querySelector(STUDIO_CHILD_MODAL)) dock.focus({ preventScroll: true })
+  }
+
+  const revealNav = (dock) => {
+    const rail = dock.querySelector('.rail')
+    const active = rail.querySelector('[aria-current="page"]')
+    if (!active) return
+    // Only move the navigation scroller, leaving the page and the body untouched.
+    const reveal = (scroll, start, size, viewport) =>
+      Math.max(start + size + 4 - viewport, Math.min(scroll, start - 4))
+    rail.scrollLeft = reveal(rail.scrollLeft, active.offsetLeft, active.offsetWidth, rail.clientWidth)
+    rail.scrollTop = reveal(rail.scrollTop, active.offsetTop, active.offsetHeight, rail.clientHeight)
+  }
+
   const bindPlacement = (dock, grip, cfg, t) => {
     backdrop.removeAttribute('data-side')
-    if (cfg.studioPlacement !== 'right') return
+    if (cfg.studioPlacement !== 'right') {
+      setModal(dock, true)
+      const reveal = () => revealNav(dock)
+      reveal()
+      window.addEventListener('resize', reveal)
+      stopPlacement = () => {
+        window.removeEventListener('resize', reveal)
+        stopPlacement = null
+      }
+      return
+    }
     let width = cfg.studioWidth || 480
     const update = () => {
       const sidebar = document.querySelector('[data-sidebar-right-open]:not([data-sidebar-right-open="false"]):not([data-sidebar-right-open="0"])')
@@ -1594,6 +1670,8 @@ export function createStudioPanel(store, services = {}) {
       grip.setAttribute('aria-valuenow', String(size || width))
       const hint = dock.querySelector('.placement-notice')
       if (hint) hint.textContent = size ? '' : t('dockFallback')
+      setModal(dock, !size)
+      revealNav(dock)
     }
     let drag = null
     const resize = value => { width = Math.max(400, Math.min(560, Math.round(value))); update() }
@@ -1642,7 +1720,7 @@ export function createStudioPanel(store, services = {}) {
   const comboFromEvent = (ev) => {
     const raw = String(ev.key || '')
     if (!raw || ['Control', 'Alt', 'Shift', 'Meta'].includes(raw)) return ''
-    const key = raw.length === 1 ? raw.toLowerCase() : raw.toLowerCase()
+    const key = raw.toLowerCase()
     const parts = []
     if (ev.ctrlKey) parts.push('ctrl')
     if (ev.altKey) parts.push('alt')
@@ -1690,7 +1768,7 @@ export function createStudioPanel(store, services = {}) {
       }
       const onKey = (ev) => {
         if (!record.isConnected || shadow?.activeElement !== record) { cancel(); return }
-        if (ev.defaultPrevented || ev.isComposing || ev.keyCode === 229) return
+        if (ev.defaultPrevented || ev.isComposing || ev.keyCode === 229 || ev.getModifierState?.('AltGraph')) return
         if (ev.key === 'Escape') {
           ev.preventDefault()
           ev.stopPropagation()
@@ -1761,11 +1839,13 @@ export function createStudioPanel(store, services = {}) {
     document.body.appendChild(host)
   }
 
-  const renderSegmented = (label, desc, currentVal, options, onSelect) => {
+  const renderSegmented = (label, desc, currentVal, options, onSelect, locked = false) => {
     const group = dockEl('div', { className: 'seg', role: 'group', 'aria-label': label },
       options.map(([val, text]) => dockEl('button', {
         type: 'button',
         text,
+        disabled: locked ? '' : null,
+        value: val,
         'aria-pressed': currentVal === val ? 'true' : 'false',
         onClick: () => onSelect(val),
       }))
@@ -1807,6 +1887,8 @@ export function createStudioPanel(store, services = {}) {
     const input = dockEl('input', {
       type: 'range',
       className: 'slider',
+      'aria-label': label,
+      'aria-valuetext': valNode.textContent,
       min,
       max,
       value,
@@ -1820,6 +1902,7 @@ export function createStudioPanel(store, services = {}) {
         if (!input.isConnected) return
         const nextVal = Number(ev.target.value)
         valNode.textContent = `${nextVal}${unit}`
+        input.setAttribute('aria-valuetext', valNode.textContent)
         // The range and its value are already current. Replacing the whole
         // panel on this synchronous store notification loses keyboard focus.
         writingSlider = true
@@ -1836,34 +1919,25 @@ export function createStudioPanel(store, services = {}) {
   }
 
   const buildSpecimenCard = (cfg, isLight, t) => {
-    const accentMap = {
-      follow: cfg.palette === 'warm' ? '#D97757' : (isLight ? '#2563EB' : '#669DF6'),
-      cobalt: isLight ? '#2563EB' : '#4B8BF5',
-      iris: isLight ? '#7C3AED' : '#9D7CFA',
-      amber: isLight ? '#D97706' : '#E3A441',
-      mono: isLight ? '#334155' : '#CBD5E1',
-    }
-    const accent = accentMap[cfg.accentTone] || accentMap.follow
-    const bg = isLight
-      ? (cfg.palette === 'warm' || cfg.lightPreset === 'alabaster' ? '#F6F3EC' : '#F4F7FC')
-      : (cfg.palette === 'warm' ? '#171614' : '#0E0F14')
-    const bubBg = isLight
-      ? (cfg.bubbleStyle === 'aura' ? `linear-gradient(135deg, ${accent}20, #FFFFFF)` : '#FFFFFF')
-      : (cfg.bubbleStyle === 'aura' ? `linear-gradient(135deg, ${accent}24, #14161D)` : '#171921')
-    const radius = cfg.cornerStyle === 'sharp' ? '6px' : cfg.cornerStyle === 'soft' ? '15px' : '10px'
-    const ink = isLight ? '#0F172A' : '#F1F5F9'
-
+    // CSS custom properties inherit across the shadow root, including host
+    // and wallpaper overrides. Fallbacks keep the preview legible when off.
+    const bg = 'var(--op-surface-0, ' + (isLight ? '#F4F7FB' : '#0B0B0E') + ')'
+    const bubble = 'var(--op-bubble, var(--st-elevated-bg))'
+    const bubBg = cfg.bubbleStyle === 'classic' ? bubble : 'var(--op-bub-' + cfg.bubbleStyle + '-fill, ' + bubble + ')'
+    const label = { classic: 'optBubbleClassic', prism: 'optBubblePrism', aura: 'optBubbleAura' }
+    const theme = prismPaletteState(cfg)
     const card = dockEl('div', {
       className: 'specimen',
-      style: `background:${bg};color:${ink};--sp-acc:${accent};border-radius:${radius}`,
+      style: 'background-color:' + bg + ';color:var(--op-ink-1, var(--st-ink-1));--sp-acc:var(--op-accent, var(--st-accent));border-radius:var(--op-r-md, 12px)',
     }, [
       dockEl('div', { className: 'specimen-hd' }, [
         dockEl('span', { text: t('dockSpecimenTitle') }),
-        dockEl('span', { text: `${cfg.palette.toUpperCase()} · ${cfg.bubbleStyle.toUpperCase()}` }),
+        dockEl('span', { text: t(theme.name) + ' · ' + t(label[cfg.bubbleStyle]) }),
       ]),
       dockEl('div', {
         className: 'specimen-bub',
-        style: `background:${bubBg};border-radius:${radius};border-color:${cfg.bubbleStyle === 'prism' ? `${accent}55` : 'rgba(148,163,184,0.22)'}`,
+        style: 'background:' + bubBg + ';border-radius:var(--op-r-md, 12px);border-color:' +
+          (cfg.bubbleStyle === 'prism' ? 'var(--op-accent-soft-2, var(--st-accent-line))' : 'var(--st-line-2)'),
         text: t('dockSpecimenUser'),
       }),
       dockEl('div', { className: 'specimen-reply', text: t('dockSpecimenReply') }),
@@ -1886,14 +1960,36 @@ export function createStudioPanel(store, services = {}) {
       cfg?.glassSurfaces !== false
       && root?.getAttribute('data-dsh-prism-ext-glass') !== '1'
     )
+    backdrop.setAttribute('data-motion', cfg.motionLevel)
     backdrop.setAttribute('data-open', isOpen ? '1' : '0')
     backdrop.setAttribute('data-light', isLight ? '1' : '0')
     backdrop.setAttribute('data-wp', wpOn ? '1' : '0')
     backdrop.setAttribute('data-glass', glassOn ? '1' : '0')
   }
 
+  // Store writes synchronously rebuild the dock. Match by stable setting,
+  // option or wallpaper ID, even after a translation change or library reorder.
+  const replacementControl = (dock, previous) => {
+    if (!previous) return null
+    if (previous.matches('.nav-btn')) return dock.querySelector('[aria-current="page"]')
+    const oldRow = previous.closest('[data-setting], [data-wallpaper-id]')
+    if (!oldRow) return null
+    const key = oldRow.hasAttribute('data-wallpaper-id') ? 'wallpaperId' : 'setting'
+    const row = [...dock.querySelectorAll('[data-setting], [data-wallpaper-id]')]
+      .find(el => el.dataset[key] === oldRow.dataset[key])
+    if (!row) return null
+    const matches = el => el.tagName === previous.tagName && el.className === previous.className &&
+      el.dataset.themeId === previous.dataset.themeId &&
+      el.getAttribute('value') === previous.getAttribute('value')
+    const controls = el => [...el.querySelectorAll('button, input, textarea')].filter(matches)
+    return controls(row)[controls(oldRow).indexOf(previous)]
+  }
+
   const render = () => {
     if (!backdrop) return
+    const entering = isOpen && backdrop.dataset.open !== '1'
+    const hadStudioFocus = Boolean(shadow.activeElement)
+    const previous = !entering && currentTab === activeTab ? shadow.activeElement : null
     // Closing or switching tabs can detach a slider without pointerup.
     activeSlider = null
     pendingRenderAfterDrag = false
@@ -1908,10 +2004,23 @@ export function createStudioPanel(store, services = {}) {
     const cfg = store.get()
     const { t } = createTranslator(cfg.language)
     const isLight = !(document.body && document.body.hasAttribute('data-ds-dark-theme'))
+    backdrop.toggleAttribute('data-entering', entering)
     syncBackdropAttrs(cfg)
 
-    while (backdrop.firstChild) backdrop.removeChild(backdrop.firstChild)
-    if (!isOpen) return
+    if (!isOpen) {
+      const outgoing = backdrop.firstElementChild
+      setModal(outgoing, false)
+      if (!outgoing) return
+      outgoing.setAttribute('inert', '')
+      // Wait only for the shell transitions. Never block on looping artwork
+      // or remove a newly opened panel when a transition is interrupted.
+      const exits = [backdrop, outgoing].flatMap(el => el.getAnimations?.() || [])
+        .filter(a => a.transitionProperty === 'opacity' || a.transitionProperty === 'transform')
+      if (exits.length) Promise.allSettled(exits.map(a => a.finished)).then(() => outgoing.remove())
+      else outgoing.remove()
+      return
+    }
+    backdrop.replaceChildren()
 
     const cgReport = conflictSvc && typeof conflictSvc.getReport === 'function'
       ? conflictSvc.getReport()
@@ -1923,6 +2032,7 @@ export function createStudioPanel(store, services = {}) {
         type: 'button',
         className: 'nav-btn',
         'data-active': activeTab === tab.id ? '1' : '0',
+        'aria-current': activeTab === tab.id ? 'page' : null,
         onClick: () => switchTab(tab.id),
       }, [
         dockSvg(tab.paths, 'nav-icon'),
@@ -1943,17 +2053,6 @@ export function createStudioPanel(store, services = {}) {
         dockEl('div', { className: 'brand-sub', text: services.version ? 'v' + services.version : 'Prism Dock v3' }),
       ]),
       dockEl('nav', { className: 'nav' }, navButtons),
-      dockEl('div', { className: 'rail-foot' }, [
-        dockEl('span', { className: 'master-lbl', text: cfg.enabled ? t('statusOn') : t('statusOff') }),
-        dockEl('button', {
-          type: 'button',
-          role: 'switch',
-          className: 'toggle',
-          'aria-checked': cfg.enabled ? 'true' : 'false',
-          'aria-label': t('lblEnabled'),
-          onClick: () => store.update({ enabled: !cfg.enabled }),
-        }),
-      ]),
     ])
 
     const tabSpec = DOCK_TABS.find((x) => x.id === activeTab) || DOCK_TABS[0]
@@ -1961,6 +2060,18 @@ export function createStudioPanel(store, services = {}) {
       dockEl('div', { className: 'stage-title', text: t(tabSpec.labelKey) }),
       dockEl('div', { className: 'stage-meta' }, [
         dockEl('span', { className: 'toast-pill', role: 'status', text: statusText }),
+        dockEl('div', { className: 'rail-foot', 'data-setting': 'lblEnabled' }, [
+          dockEl('span', { className: 'master-lbl', text: t('masterSwitch') }),
+          dockEl('button', {
+            type: 'button',
+            role: 'switch',
+            className: 'toggle',
+            title: t('lblEnabled'),
+            'aria-checked': cfg.enabled ? 'true' : 'false',
+            'aria-label': t('lblEnabled'),
+            onClick: () => store.update({ enabled: !cfg.enabled }),
+          }),
+        ]),
         dockEl('button', { type: 'button', className: 'close-btn', text: t('btnClose'), onClick: close }),
       ]),
     ])
@@ -1969,6 +2080,8 @@ export function createStudioPanel(store, services = {}) {
 
     if (activeTab === 'appearance') {
       const cyreneActive = Boolean(document.documentElement && document.documentElement.getAttribute('data-cyrene') === 'on')
+      const palette = prismPaletteState(cfg)
+      const managedAccent = document.documentElement.getAttribute('data-dsh-prism-ext-theme-yield') === '1'
       sections.push(buildSpecimenCard(cfg, isLight, t))
 
       const palCards = dockEl('div', { className: 'palette-grid', role: 'group', 'aria-label': t('lblPalette') }, [
@@ -1978,6 +2091,7 @@ export function createStudioPanel(store, services = {}) {
       ].map(([val, name, bg, dot]) => dockEl('button', {
         type: 'button',
         className: 'pal-card',
+        value: val,
         'aria-pressed': (cfg.palette === val && (!cfg.borealisStudio || cfg.borealisStudio === 'off')) ? 'true' : 'false',
         onClick: () => store.update({ palette: val, borealisStudio: 'off' }),
       }, [
@@ -1991,7 +2105,9 @@ export function createStudioPanel(store, services = {}) {
         ACCENT_SWATCHES.map((sw) => dockEl('button', {
           type: 'button',
           className: 'acc-pill',
-          'aria-pressed': cfg.accentTone === sw.id ? 'true' : 'false',
+          value: sw.id,
+          disabled: managedAccent ? '' : null,
+          'aria-pressed': !managedAccent && cfg.accentTone === sw.id ? 'true' : 'false',
           onClick: () => store.update({ accentTone: sw.id }),
         }, [
           dockEl('span', { className: 'acc-dot', style: `background:${sw.color}` }),
@@ -2004,14 +2120,16 @@ export function createStudioPanel(store, services = {}) {
         cyreneActive ? dockEl('div', { className: 'desc', text: t('cyreneCoexistNotice') }) : null,
         dockEl('div', { className: 'row' }, [
           dockEl('div', { className: 'lbl', text: t('lblPalette') }),
+          dockEl('div', { className: 'desc', text: t('currentPalette').replace('{name}', t(palette.name)) }),
           palCards,
         ]),
-        renderSegmented(t('lblLightPreset'), t('descLightPreset'), cfg.lightPreset, [
+        renderSegmented(t('lblLightPreset'), t('descLightPreset'), palette.light, [
           ['crystal', t('optLightCrystal')],
           ['alabaster', t('optLightAlabaster')],
-        ], (v) => store.update({ lightPreset: v })),
+        ], (v) => store.update({ lightPreset: v }), palette.locked),
         dockEl('div', { className: 'row' }, [
           dockEl('div', { className: 'lbl', text: t('lblAccentTone') }),
+          dockEl('div', { className: 'desc', 'data-accent-hint': '', hidden: managedAccent ? null : '', text: t('managedAccent') }),
           accentRow,
         ]),
       ]))
@@ -2121,8 +2239,10 @@ export function createStudioPanel(store, services = {}) {
       const admiring = Boolean(wallpaperSvc && typeof wallpaperSvc.isAdmiring === 'function' && wallpaperSvc.isAdmiring())
       const wpFileInput = dockEl('input', {
         type: 'file',
+        hidden: '',
+        tabindex: '-1',
+        'aria-label': t('btnPickWallpaper'),
         accept: 'image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm',
-        style: 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none',
         onChange: async (ev) => {
           const inputEl = ev.target
           const file = inputEl && inputEl.files && inputEl.files[0]
@@ -2261,90 +2381,80 @@ export function createStudioPanel(store, services = {}) {
         ? dockEl('div', { className: 'desc', text: t('wpGalleryEmpty') })
         : dockEl('div', { className: 'wp-grid' }, wpLibrary.map((item) => dockEl('div', {
           className: 'wp-card',
-          role: 'button',
-          tabindex: '0',
-          'aria-label': `${t('wpSelect')}: ${item.name}`,
+          'data-wallpaper-id': item.id,
           'data-active': wpMeta && wpMeta.id === item.id ? '1' : '0',
-          onClick: async () => {
-            if (wallpaperSvc && typeof wallpaperSvc.selectFromLibrary === 'function') {
-              await wallpaperSvc.selectFromLibrary(item.id)
-              render()
-            }
-          },
-          onKeyDown: (ev) => {
-            if (ev.target !== ev.currentTarget || (ev.key !== 'Enter' && ev.key !== ' ')) return
-            ev.preventDefault()
-            ev.stopPropagation()
-            ev.currentTarget.click()
-          },
         }, [
           item.thumb ? dockEl('img', { className: 'wp-thumb', src: item.thumb, alt: '' }) : null,
-          dockEl('button', {
-            type: 'button',
-            className: 'wp-select-toggle',
-            text: selectedWallpaperIds.has(item.id) ? '✓' : '○',
-            'aria-label': t('wpToggleSelect'),
-            'aria-pressed': selectedWallpaperIds.has(item.id) ? 'true' : 'false',
-            onClick: (ev) => {
-              ev.stopPropagation()
-              if (selectedWallpaperIds.has(item.id)) selectedWallpaperIds.delete(item.id)
-              else selectedWallpaperIds.add(item.id)
-              render()
-            },
-          }),
-          dockEl('button', {
-            type: 'button',
-            className: 'wp-move wp-move-up',
-            text: '↑',
-            'aria-label': t('wpMoveUp'),
-            onClick: async (ev) => {
-              ev.stopPropagation()
-              if (wallpaperSvc && typeof wallpaperSvc.moveInLibrary === 'function') {
+          dockEl('div', { className: 'wp-tools' }, [
+            dockEl('button', {
+              type: 'button',
+              className: 'wp-move wp-move-up',
+              text: '↑',
+              'aria-label': t('wpMoveUp') + ': ' + item.name,
+              onClick: async () => {
+                if (typeof wallpaperSvc?.moveInLibrary !== 'function') return
                 await wallpaperSvc.moveInLibrary(item.id, -1)
                 render()
-              }
-            },
-          }),
-          dockEl('button', {
-            type: 'button',
-            className: 'wp-move wp-move-down',
-            text: '↓',
-            'aria-label': t('wpMoveDown'),
-            onClick: async (ev) => {
-              ev.stopPropagation()
-              if (wallpaperSvc && typeof wallpaperSvc.moveInLibrary === 'function') {
+              },
+            }),
+            dockEl('button', {
+              type: 'button',
+              className: 'wp-move wp-move-down',
+              text: '↓',
+              'aria-label': t('wpMoveDown') + ': ' + item.name,
+              onClick: async () => {
+                if (typeof wallpaperSvc?.moveInLibrary !== 'function') return
                 await wallpaperSvc.moveInLibrary(item.id, 1)
                 render()
-              }
-            },
-          }),
-          dockEl('button', {
-            type: 'button',
-            className: 'wp-move wp-pin',
-            text: item.pinned ? '★' : '☆',
-            'aria-label': t(item.pinned ? 'wpUnpin' : 'wpPin'),
-            onClick: async (ev) => {
-              ev.stopPropagation()
-              if (wallpaperSvc && typeof wallpaperSvc.togglePinInLibrary === 'function') {
+              },
+            }),
+            dockEl('button', {
+              type: 'button',
+              className: 'wp-move wp-pin',
+              text: item.pinned ? '★' : '☆',
+              'aria-label': t(item.pinned ? 'wpUnpin' : 'wpPin') + ': ' + item.name,
+              onClick: async () => {
+                if (typeof wallpaperSvc?.togglePinInLibrary !== 'function') return
                 await wallpaperSvc.togglePinInLibrary(item.id)
                 render()
-              }
-            },
-          }),
-          dockEl('button', {
-            type: 'button',
-            className: 'wp-del',
-            text: '×',
-            'aria-label': t('wpDelete'),
-            onClick: async (ev) => {
-              ev.stopPropagation()
-              if (wallpaperSvc && typeof wallpaperSvc.removeFromLibrary === 'function') {
+              },
+            }),
+            dockEl('button', {
+              type: 'button',
+              className: 'wp-select-toggle',
+              text: selectedWallpaperIds.has(item.id) ? '✓' : '○',
+              'aria-label': t('wpToggleSelect') + ': ' + item.name,
+              'aria-pressed': selectedWallpaperIds.has(item.id) ? 'true' : 'false',
+              onClick: () => {
+                if (selectedWallpaperIds.has(item.id)) selectedWallpaperIds.delete(item.id)
+                else selectedWallpaperIds.add(item.id)
+                render()
+              },
+            }),
+            dockEl('button', {
+              type: 'button',
+              className: 'wp-del',
+              text: '×',
+              'aria-label': t('wpDelete') + ': ' + item.name,
+              onClick: async () => {
+                if (typeof wallpaperSvc?.removeFromLibrary !== 'function') return
+                if (!window.confirm?.(t('wpDeleteConfirm').replace('{name}', () => item.name))) return
                 await wallpaperSvc.removeFromLibrary(item.id)
                 render()
-              }
+              },
+            }),
+          ]),
+          dockEl('button', {
+            type: 'button',
+            className: 'wp-apply',
+            'aria-label': `${t('wpSelect')}: ${item.name}`,
+            'aria-pressed': wpMeta?.id === item.id ? 'true' : 'false',
+            onClick: async () => {
+              if (typeof wallpaperSvc?.selectFromLibrary !== 'function') return
+              await wallpaperSvc.selectFromLibrary(item.id)
+              render()
             },
-          }),
-          dockEl('div', { className: 'wp-card-foot', text: item.name }),
+          }, [dockEl('span', { className: 'wp-card-foot', text: item.name })]),
         ])))
 
       sections.push(dockEl('section', { className: 'group' }, [
@@ -2369,7 +2479,7 @@ export function createStudioPanel(store, services = {}) {
               text: `${t('wpDeleteSelected')} (${selectedWallpaperCount})`,
               onClick: async () => {
                 const prompt = t('wpDeleteSelectedConfirm').replace('{n}', String(selectedWallpaperCount))
-                if (typeof window.confirm === 'function' && !window.confirm(prompt)) return
+                if (!window.confirm?.(prompt)) return
                 const removed = await wallpaperSvc.removeManyFromLibrary([...selectedWallpaperIds])
                 selectedWallpaperIds.clear()
                 setToast(t('wpDeleteSelectedDone').replace('{n}', String(removed)))
@@ -2938,9 +3048,17 @@ export function createStudioPanel(store, services = {}) {
 
       const customCssInput = dockEl('textarea', {
         className: 'css-editor',
+        'aria-label': t('lblCustomCss'),
         spellcheck: 'false',
         placeholder: t('phCustomCss'),
       })
+      const saveCss = (clear) => {
+        const message = (clear ? uxSvc?.clearCustomCss?.() : uxSvc?.setCustomCss?.(customCssInput.value)) || 'msgStorageError'
+        keepCssDraft = message === 'msgStorageError' || message === 'msgCustomCssTooLong'
+        cssDraft = keepCssDraft ? customCssInput.value : null
+        if (message === 'msgCustomCssCleared') customCssInput.value = ''
+        setToast(t(message))
+      }
       customCssInput.value = cssDraft ?? uxSvc?.getCustomCss?.() ?? ''
       customCssInput.addEventListener('input', () => { cssDraft = customCssInput.value })
 
@@ -2959,26 +3077,13 @@ export function createStudioPanel(store, services = {}) {
               type: 'button',
               className: 'btn',
               text: t('btnApplyCustomCss'),
-              onClick: () => {
-                if (uxSvc && typeof uxSvc.setCustomCss === 'function') {
-                  uxSvc.setCustomCss(customCssInput.value)
-                  cssDraft = null
-                  setToast(t('msgCustomCssSaved'))
-                }
-              },
+              onClick: () => saveCss(false),
             }),
             dockEl('button', {
               type: 'button',
               className: 'btn',
               text: t('btnClearCustomCss'),
-              onClick: () => {
-                customCssInput.value = ''
-                cssDraft = null
-                if (uxSvc && typeof uxSvc.clearCustomCss === 'function') {
-                  uxSvc.clearCustomCss()
-                  setToast(t('msgCustomCssCleared'))
-                }
-              },
+              onClick: () => saveCss(true),
             }),
           ]),
         ]),
@@ -3010,16 +3115,19 @@ export function createStudioPanel(store, services = {}) {
               const raw = window.prompt(t('btnImport'), '')
               if (raw === null) return
               try {
-                const next = importConfigJson(raw)
-                if (
-                  prismBindingProblem('panelShortcut', next.panelShortcut, next)
-                  || prismBindingProblem('toggleShortcut', next.toggleShortcut, next)
-                ) {
-                  setToast(t('shortcutConflict'))
-                  return
+                const current = store.get()
+                const next = importConfigJson(raw, current)
+                if (current.panelShortcut !== next.panelShortcut || current.toggleShortcut !== next.toggleShortcut) {
+                  const issue = prismBindingProblem('panelShortcut', next.panelShortcut, next)
+                    || prismBindingProblem('toggleShortcut', next.toggleShortcut, next)
+                  if (issue) return setToast(t(issue))
                 }
+                const changes = Object.keys(next).filter(key => current[key] !== next[key])
+                if (!changes.length) return setToast(t('msgImportUnchanged'))
+                const preview = changes.map(key => key + '   ' + current[key] + ' → ' + next[key])
+                if (!window.confirm(t('msgImportConfirm') + '\n\n' + preview.join('\n'))) return
+                if (!store.replace(next, { requirePersistence: true })) return setToast(t('msgStorageError'))
                 undoKey = null
-                store.replace(next)
                 setToast(t('msgImportOk'))
               } catch {
                 setToast(t('msgImportErr'))
@@ -3041,13 +3149,14 @@ export function createStudioPanel(store, services = {}) {
 
       sections.push(dockEl('section', { className: 'group' }, [
         dockEl('div', { className: 'group-title', text: t('secAbout') }),
-        dockEl('div', { className: 'notice', text: t('phaseNotice') }),
+        dockEl('div', { className: 'notice', text: t('phaseNotice').replace('{version}', services.version ? 'v' + services.version : '') }),
         dockEl('div', { className: 'notice', text: t('aboutText') }),
         hotReloadSvc && typeof hotReloadSvc.reloadHost === 'function'
           ? dockEl('div', { className: 'actions' }, [
             dockEl('button', {
               type: 'button',
               className: 'btn',
+              'data-setting': 'btnHotReloadHost',
               text: t('btnHotReloadHost'),
               onClick: async (event) => {
                 const button = event?.currentTarget
@@ -3080,9 +3189,12 @@ export function createStudioPanel(store, services = {}) {
     }
     backdrop.appendChild(dock)
     bindPlacement(dock, grip, cfg, t)
-    if (!shadow.activeElement) dock.focus({ preventScroll: true })
     const saved = savedScrollByTab[activeTab] || 0
     if (saved > 0) bodyEl.scrollTop = saved
+    if ((entering || hadStudioFocus || backdrop.dataset.side !== '1') && !document.querySelector(STUDIO_CHILD_MODAL)) {
+      const control = replacementControl(dock, previous) || dock
+      control.focus({ preventScroll: true })
+    }
   }
 
   let bodyThemeObs = null
@@ -3096,9 +3208,25 @@ export function createStudioPanel(store, services = {}) {
     }
     if (!bodyThemeObs && document.body && typeof MutationObserver === 'function') {
       try {
-        bodyThemeObs = new MutationObserver(() => {
+        bodyThemeObs = new MutationObserver((records) => {
           if (!isOpen || !backdrop) return
           syncBackdropAttrs()
+          // Keep the focused controls intact on theme changes.
+          if (activeTab === 'appearance' && records.some(r => r.attributeName === 'data-dsh-prism-ext-theme-yield')) {
+            const managed = document.documentElement.getAttribute('data-dsh-prism-ext-theme-yield') === '1'
+            const hint = backdrop.querySelector('[data-accent-hint]')
+            if (hint) hint.hidden = !managed
+            for (const swatch of backdrop.querySelectorAll('.acc-pill')) {
+              swatch.disabled = managed
+              swatch.setAttribute('aria-pressed', String(!managed && swatch.value === store.get().accentTone))
+            }
+          }
+          if (activeTab === 'appearance' && records.some(r => r.attributeName === 'data-ds-dark-theme')) {
+            const cfg = store.get()
+            backdrop.querySelector('.specimen')?.replaceWith(
+              buildSpecimenCard(cfg, backdrop.dataset.light === '1', createTranslator(cfg.language).t)
+            )
+          }
         })
         bodyThemeObs.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
         if (document.documentElement) {
@@ -3128,10 +3256,11 @@ export function createStudioPanel(store, services = {}) {
   }
 
   const close = () => {
-    const restore = isOpen && document.activeElement === host
+    if (!isOpen) return
+    const restore = document.activeElement === host
     isOpen = false
     syncThemeWatcher()
-    cssDraft = null
+    if (!keepCssDraft) cssDraft = null
     statusText = ''
     render()
     if (restore && returnFocus?.isConnected) returnFocus.focus?.({ preventScroll: true })
@@ -3144,10 +3273,25 @@ export function createStudioPanel(store, services = {}) {
   }
 
   const onKeyDown = (ev) => {
-    if (!isOpen || ev.defaultPrevented || ev.isComposing || ev.keyCode === 229 || ev.repeat || captureCancel) return
+    if (!isOpen || ev.defaultPrevented || ev.isComposing || ev.keyCode === 229 || captureCancel) return
     const target = ev.composedPath?.()[0] || ev.target
+    if (ev.key === 'Tab' && !ev.altKey && !ev.ctrlKey && !ev.metaKey &&
+        releaseModal && !document.querySelector(STUDIO_CHILD_MODAL)) {
+      const stops = [...backdrop.querySelectorAll('button, input, textarea, select, a[href], [tabindex]')]
+        .filter(el => el.tabIndex >= 0 && !el.disabled && !el.closest('[hidden], [inert], .dock-resize') &&
+          el.checkVisibility?.({ visibilityProperty: true }) !== false)
+      const first = stops[0]
+      const last = stops.at(-1)
+      if (!shadow.contains(target) || target === (ev.shiftKey ? first : last) || target.matches?.('.dock')) {
+        ev.preventDefault()
+        const next = ev.shiftKey ? last : first
+        next?.focus()
+      }
+      return
+    }
+    if (ev.repeat) return
     if (ev.key === 'Escape') {
-      if (document.querySelector('[data-ag-mascot-codex-modal="1"], [data-ag-mascot-tavern-modal="1"]')) return
+      if (document.querySelector(STUDIO_CHILD_MODAL)) return
       if (backdrop.dataset.side === '1' && !shadow.contains(target)) return
       ev.preventDefault()
       ev.stopPropagation()
@@ -3182,16 +3326,20 @@ export function createStudioPanel(store, services = {}) {
   })
 
   const dispose = () => {
+    const restore = isOpen && document.activeElement === host
     isOpen = false
     syncThemeWatcher()
     captureCancel?.()
     stopPlacement?.()
     stopCompanions?.()
+    releaseModal?.()
     unsub()
     document.removeEventListener('keydown', onKeyDown)
     window.removeEventListener('dsh-prism-wp-optics-change', onWpOpticsChange)
     if (statusTimer) clearTimeout(statusTimer)
     if (host && host.parentNode) host.parentNode.removeChild(host)
+    if (restore && returnFocus?.isConnected) returnFocus.focus?.({ preventScroll: true })
+    returnFocus = null
     host = null
     shadow = null
     backdrop = null

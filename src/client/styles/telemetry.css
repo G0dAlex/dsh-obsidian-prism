@@ -491,6 +491,18 @@ body:not([data-ds-dark-theme]) .op-pulse-rail[data-collapsed="1"] {
   cursor: pointer;
 }
 
+.op-pulse-vial-slot.is-static {
+  cursor: default;
+}
+
+.op-pulse-vial-slot.is-static::before {
+  content: "";
+  width: 14px;
+  height: 80%;
+  border-radius: 7px;
+  background: linear-gradient(to top, var(--op-accent, #669DF6) var(--op-pulse-level), var(--op-line-1, #7774) 0);
+}
+
 .op-pulse-vial-cv {
   display: block;
   width: 94px;

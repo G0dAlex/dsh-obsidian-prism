@@ -984,10 +984,11 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     if (!c || !c.isConnected || c.hidden || c.style?.display === 'none' || c.style?.visibility === 'hidden') return false
     if (c.closest?.('[hidden], [inert], [aria-hidden="true"], [role="dialog"], [data-content-phase="settling"], [data-phase="settling"]')) return false
     // DSH right sidebar keeps docked panes mounted off-screen (`visibility: hidden`) when collapsed
-    // (`[data-sidebar-right-panel]` without `[data-sidebar-right-open]`). Floating panes stay visible.
+    // (missing, `0` or `false` open flag). Floating panes stay visible.
     const rightPanel = c.closest?.('[data-sidebar-right-panel]')
     if (rightPanel && !c.closest?.('[data-dockkit-float]')) {
-      if (!rightPanel.hasAttribute?.('data-sidebar-right-open')) return false
+      const open = rightPanel.getAttribute('data-sidebar-right-open')
+      if (open === null || open === '0' || open === 'false') return false
     }
     if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
       try {
@@ -1184,7 +1185,7 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     if (!running) {
       try {
         running = Boolean(scope.querySelector?.(
-          '[data-chat-running], [data-streaming="true"], [data-streaming="1"], [data-running="true"], [data-dsh-prism-codex-state="running"], button[aria-label*="Stop"], button[aria-label*="停止"], button[aria-label*="取消生成"]'
+          '[data-chat-running]:not([data-chat-running="0"]):not([data-chat-running="false"]), [data-streaming="true"], [data-streaming="1"], [data-running="true"], [data-dsh-prism-codex-state="running"], button[aria-label*="Stop"], button[aria-label*="停止"], button[aria-label*="取消生成"]'
         ))
       } catch { /* ignore */ }
     }

@@ -416,11 +416,11 @@ html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"] 
  * an overlaid `::after` pseudo-element (instead of `inset box-shadow`, which
  * gets painted beneath full-height opaque sidebar children) so the hairline
  * stays visible above content without shifting layout width or blocking drags. */
-html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"]:not([data-sidebar-drawer]) > [class*="_sidebarCol"] {
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette]:not([data-dsh-prism-palette="host"], [data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"]:not([data-sidebar-drawer]) > [class*="_sidebarCol"] {
   position: relative;
 }
 
-html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"]:not([data-sidebar-drawer]) > [class*="_sidebarCol"]::after {
+html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette]:not([data-dsh-prism-palette="host"], [data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [class*="_frame"]:not([data-sidebar-drawer]) > [class*="_sidebarCol"]::after {
   content: "";
   position: absolute;
   top: 0;
@@ -433,7 +433,7 @@ html[data-windows-titlebar][data-dsh-prism="on"][data-dsh-prism-palette="obsidia
 }
 
 /* DSH reuses the hover fill for the current session. Keep selection distinct. */
-html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"][data-dsh-prism-palette="obsidian"][data-dsh-prism-borealis="off"]:not([data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-sidebar-list-area] [data-row-key][aria-selected="true"] {
+html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"][data-dsh-prism-palette]:not([data-dsh-prism-palette="host"], [data-dsh-prism-ext-theme-yield="1"], [data-dsh-prism-wallpaper="on"], [data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] [data-sidebar-list-area] [data-row-key]:is([aria-selected="true"], [data-active="true"], [aria-current="page"], [class*="_selected_"]) {
   background-color: rgba(255, 255, 255, 0.09);
 }
 

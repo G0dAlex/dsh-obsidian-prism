@@ -17,6 +17,7 @@
  * own mutations, signature-gated renders (never tearing down interactive controls
  * mid-click), and lossless teardown on `off` / `dispose()`.
  */
+import { detectModelBrand } from './model-picker.js'
 import { createTranslator } from '../../shared/i18n.js'
 import { extractSessionMetrics, formatCompactTokens } from './session-telemetry.js'
 
@@ -192,12 +193,10 @@ function hdShortDate(dateKey, lang) {
 }
 
 export function hdDetectModelCamp(id) {
-  const s = String(id || '').toLowerCase()
-  if (/gemini|neon|carbon|hydrogen|argon|helium|orchestrator|palm|bard/.test(s)) return 'gemini'
-  if (/claude|anthropic|opus|sonnet|haiku/.test(s)) return 'claude'
-  if (/gpt|openai|codex|chatgpt|\bo[134](?:-|\b)/.test(s)) return 'gpt'
-  if (/deepseek/.test(s)) return 'deepseek'
-  return 'other'
+  const brand = detectModelBrand(id)
+  // Keep the dashboard's existing palette names for OpenAI and unknown models.
+  if (brand === 'openai') return 'gpt'
+  return brand === 'spark' ? 'other' : brand
 }
 
 function hdHslToHex(hDeg, sPct, lPct) {

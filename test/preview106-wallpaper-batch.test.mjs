@@ -18,6 +18,6 @@ test('wallpaper library supports localized batch selection and deletion', () => 
   assert.match(studio, /removeManyFromLibrary\(\[\.\.\.selectedWallpaperIds\]\)/)
   assert.match(studio, /wpDeleteSelectedConfirm/)
   assert.match(wallpaper, /const removeManyFromLibrary = async \(ids\) =>/)
-  assert.match(wallpaper, /await idbDeleteKey\(`item:\$\{id\}`\)/)
+  assert.match(wallpaper, /store\.delete\(`item:\$\{id\}`\)/)
   assert.match(wallpaper, /removeManyFromLibrary,/)
 })

@@ -316,6 +316,21 @@ try {
   await wait(460)
   srPanelActive.setAttribute('data-sidebar-right-open', '')
 
+  // A docked panel may retain the open attribute on collapse. Disable motion
+  // here so the assertions test panel ownership, not transition time.
+  api.updateConfig({ motionLevel: 'off' })
+  for (const closed of ['0', 'false']) {
+    srPanelActive.setAttribute('data-sidebar-right-open', 'true')
+    inputEmbedded.dispatchEvent(new w.FocusEvent('focusin', { bubbles: true }))
+    assert.equal(stage().parentElement, cardEmbedded)
+    srPanelActive.setAttribute('data-sidebar-right-open', closed)
+    await flushMicro()
+    assert.equal(stage().parentElement, cardActive, 'Explicitly closed sidebar must release the mascot stage')
+    assert.equal(seatEmbedded.hasAttribute('data-ag-cs-crab-seat'), false)
+  }
+  srPanelActive.setAttribute('data-sidebar-right-open', '')
+  api.updateConfig({ motionLevel: 'standard' })
+
   // 3. Queued roof bar `hop-up` -> height delta -> `gravity-land` -> `roof-land`
   const queuedCard = d.createElement('div')
   queuedCard.setAttribute('data-testid', 'queued-messages-card')
@@ -399,6 +414,17 @@ try {
   for (const fn of sessionSubs) fn()
   assert.equal(isCodexUnlocked('camp_handoff'), true, 'Switching model camp/tier must unlock camp_handoff')
 
+  // Removing an idle DOM marker must not grant credit for a completed task.
+  for (const idle of ['0', 'false']) {
+    const marker = d.createElement('div')
+    marker.setAttribute('data-chat-running', idle)
+    paneActive.appendChild(marker)
+    await flushMicro()
+    marker.remove()
+    await flushMicro()
+    assert.equal(isCodexUnlocked('task_complete'), false, 'Idle chat markers must not trigger streamDone')
+  }
+
   // 4i. Stream completion -> unlocks `task_complete`
   sessionRows['sess-active'].running = true
   for (const fn of sessionSubs) fn()
@@ -450,19 +476,32 @@ try {
   }
   const catX = parseActorX(catEl)
   const clawdX = parseActorX(clawdEl)
-  // Drag Cat horizontally onto Clawd's head (`y = -25`) and release gently so `trySnapOntoTower` snaps Cat onto Clawd
-  catEl.dispatchEvent(mkPtr('pointerdown', { bubbles: true, button: 0, buttons: 1, pointerId: 1, clientX: 360 + catX, clientY: 700 }))
-  catEl.dispatchEvent(mkPtr('pointermove', { bubbles: true, button: 0, buttons: 1, pointerId: 1, clientX: 360 + clawdX, clientY: 675 }))
-  await wait(45)
-  catEl.dispatchEvent(mkPtr('pointerup', { bubbles: true, button: 0, buttons: 0, pointerId: 1, clientX: 360 + clawdX, clientY: 675 }))
-  assert.equal(isCodexUnlocked('tower_stack'), true, 'Dragging Cat onto Clawd must form tower_stack')
+  // The cat alternates between awake and asleep every 9 s. Keep the drag
+  // and all four taps within one awake interval, then test waking separately.
+  let clockMs = 8800
+  w.performance.now = () => clockMs
+  try {
+    // Drag Cat horizontally onto Clawd's head (`y = -25`) and release gently so `trySnapOntoTower` snaps Cat onto Clawd
+    catEl.dispatchEvent(mkPtr('pointerdown', { bubbles: true, button: 0, buttons: 1, pointerId: 1, clientX: 360 + catX, clientY: 700 }))
+    catEl.dispatchEvent(mkPtr('pointermove', { bubbles: true, button: 0, buttons: 1, pointerId: 1, clientX: 360 + clawdX, clientY: 675 }))
+    clockMs += 45
+    catEl.dispatchEvent(mkPtr('pointerup', { bubbles: true, button: 0, buttons: 0, pointerId: 1, clientX: 360 + clawdX, clientY: 675 }))
+    assert.equal(isCodexUnlocked('tower_stack'), true, 'Dragging Cat onto Clawd must form tower_stack')
 
-  // Rapid 4x click on stacked Cat awakens Prismatic Chroma Coat and unlocks secret `chroma_cat`!
-  for (let i = 0; i < 4; i += 1) {
-    catEl.dispatchEvent(mkPtr('pointerdown', { bubbles: true, button: 0, pointerId: 2 + i, clientX: 360 + clawdX, clientY: 675 }))
-    catEl.dispatchEvent(mkPtr('pointerup', { bubbles: true, button: 0, pointerId: 2 + i, clientX: 360 + clawdX, clientY: 675 }))
+    const tapCat = (pointerId) => {
+      const pos = { bubbles: true, button: 0, pointerId, clientX: 360 + clawdX, clientY: 675 }
+      catEl.dispatchEvent(mkPtr('pointerdown', pos))
+      catEl.dispatchEvent(mkPtr('pointerup', pos))
+    }
+    for (let i = 0; i < 4; i += 1) tapCat(2 + i)
+    assert.equal(isCodexUnlocked('chroma_cat'), true, 'Secret #chroma_cat must unlock naturally after tuned + forged + stacked 4x click!')
+    assert.equal(isCodexUnlocked('sleep_wake'), false)
+    clockMs = 9025
+    tapCat(6)
+    assert.equal(isCodexUnlocked('sleep_wake'), true, 'A tap in the sleep interval must wake the cat')
+  } finally {
+    delete w.performance.now
   }
-  assert.equal(isCodexUnlocked('chroma_cat'), true, 'Secret #chroma_cat must unlock naturally after tuned + forged + stacked 4x click!')
 
   // 6. Studio Panel `companions` tab: Swiss Status Bar, 5 Preset Cards, `mountDockSummaryCard`, Pixel Tavern, Quiet Disable Strip
   api.openStudio()

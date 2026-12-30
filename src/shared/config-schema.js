@@ -99,6 +99,24 @@ export const DEFAULT_CONFIG = Object.freeze(
   Object.fromEntries(Object.entries(CONFIG_SCHEMA).map(([k, spec]) => [k, spec.default]))
 )
 
+// Use the same grammar for recording, migration, import and key dispatch.
+// Shift alone still types text, so require a non-typing modifier.
+export function isPrismShortcut(value) {
+  if (typeof value !== 'string' || value.length > 40 || /[\r\n\0]/.test(value)) return false
+  const parts = value.toLowerCase().split('+').map(part => part.trim())
+  const key = parts.pop()
+  return parts.some(mod => ['ctrl', 'alt', 'meta'].includes(mod))
+    && parts.every(mod => ['ctrl', 'alt', 'shift', 'meta'].includes(mod))
+    && new Set(parts).size === parts.length
+    && /^(?:[^\s+]|f(?:[1-9]|1\d|2[0-4])|arrow(?:up|down|left|right)|home|end|pageup|pagedown|insert|delete|backspace|enter)$/.test(key)
+}
+
+export function prismBindingIdentity(combo) {
+  const parts = String(combo || '').toLowerCase().split('+').map(part => part.trim())
+  const key = parts.pop()
+  return [...['ctrl', 'alt', 'shift', 'meta'].filter(mod => parts.includes(mod)), key].join('+')
+}
+
 export function validateEntry(key, value) {
   if (!Object.prototype.hasOwnProperty.call(CONFIG_SCHEMA, key)) return false
   const spec = CONFIG_SCHEMA[key]
@@ -112,22 +130,34 @@ export function validateEntry(key, value) {
     if (spec.values.includes(value)) return true
     return /^r:(?:[ckdw][0-4](?:,[ckdw][0-4])*)?(?:\+m)?$/.test(value) && value.length <= 32
   }
+  if (key === 'panelShortcut' || key === 'toggleShortcut') return isPrismShortcut(value)
   if (spec.type === 'string') {
     return typeof value === 'string' && value.length > 0 && value.length <= (spec.maxLength || 64) && !/[\0\r\n]/.test(value)
   }
   return false
 }
 
+function coercePrismEntry(key, val) {
+  const spec = CONFIG_SCHEMA[key]
+  if (key === 'palette' && val === 'claude') return 'warm'
+  if (spec.type === 'enum' && typeof val === 'number') return String(val)
+  if (spec.type === 'integer' && typeof val === 'string' && /^-?\d+$/.test(val.trim())) return Number(val.trim())
+  return val
+}
+
 export function normalizeConfig(raw) {
   const out = { ...DEFAULT_CONFIG }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
-  for (const [key, spec] of Object.entries(CONFIG_SCHEMA)) {
-    if (!Object.prototype.hasOwnProperty.call(raw, key)) continue
-    let val = raw[key]
-    if (key === 'palette' && val === 'claude') val = 'warm'
-    if (spec.type === 'enum' && typeof val === 'number') val = String(val)
-    if (spec.type === 'integer' && typeof val === 'string' && /^-?\d+$/.test(val.trim())) val = Number(val.trim())
+  for (const key of Object.keys(CONFIG_SCHEMA)) {
+    if (!Object.hasOwn(raw, key)) continue
+    const val = coercePrismEntry(key, raw[key])
     if (validateEntry(key, val)) out[key] = val
+  }
+  // A legacy binding that falls back to the default can collide with the
+  // other action's custom binding. Keep both shortcuts usable on startup.
+  if (prismBindingIdentity(out.panelShortcut) === prismBindingIdentity(out.toggleShortcut)) {
+    out.panelShortcut = DEFAULT_CONFIG.panelShortcut
+    out.toggleShortcut = DEFAULT_CONFIG.toggleShortcut
   }
   return out
 }
@@ -141,16 +171,27 @@ export function exportConfigJson(config) {
   }, null, 2)
 }
 
-export function importConfigJson(text) {
-  if (typeof text !== 'string' || text.trim() === '') {
-    throw new Error('Empty configuration payload')
-  }
+export function importConfigJson(text, current = DEFAULT_CONFIG) {
+  if (typeof text !== 'string' || !text.trim()) throw new Error('Empty configuration payload')
   const parsed = JSON.parse(text)
-  const payload = parsed && typeof parsed === 'object' && parsed.config && typeof parsed.config === 'object'
-    ? parsed.config
-    : parsed
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+  const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+  if (!record(parsed)
+    || (Object.hasOwn(parsed, '$schema') && parsed.$schema !== 'dsh-obsidian-prism/config/v1')
+    || (Object.hasOwn(parsed, 'schemaVersion') && parsed.schemaVersion !== SCHEMA_VERSION)) {
+    throw new Error('Unsupported configuration format')
+  }
+  const wrapped = Object.hasOwn(parsed, 'config')
+  const payload = wrapped ? parsed.config : parsed
+  if (!record(payload) || (!wrapped && ('$schema' in parsed || 'schemaVersion' in parsed))) {
     throw new Error('Invalid configuration object')
   }
-  return normalizeConfig(payload)
+  const entries = Object.keys(CONFIG_SCHEMA).filter(key => Object.hasOwn(payload, key))
+  if (!entries.length) throw new Error('No recognized preferences')
+  const next = normalizeConfig(current)
+  for (const key of entries) {
+    const value = coercePrismEntry(key, payload[key])
+    if (!validateEntry(key, value)) throw new Error('Invalid preference: ' + key)
+    next[key] = value
+  }
+  return next
 }

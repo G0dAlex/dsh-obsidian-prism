@@ -1,3 +1,4 @@
+import { prismPaletteState } from './features/theme-gallery.js'
 /**
  * Native DSH `settings.general.item` slot rows for Prism Optical.
  * Uses `React.createElement` resolved once during client factory execution.
@@ -59,6 +60,7 @@ export function attachSettingsRows(ctx, React, store, studio) {
       h('div', { className: 'op-settings-text' },
         h('div', { className: 'op-settings-title' }, t('lblPalette')),
         h('div', { className: 'op-settings-desc' }, t('descPalette')),
+        h('div', { className: 'op-settings-desc' }, t('currentPalette').replace('{name}', t(prismPaletteState(cfg).name))),
       ),
       h('div', { className: 'op-segmented', role: 'group', 'aria-label': t('lblPalette') },
         opts.map(([id, label]) => h('button', {
@@ -74,6 +76,7 @@ export function attachSettingsRows(ctx, React, store, studio) {
 
   function LightPresetRow() {
     const cfg = usePrismState()
+    const palette = prismPaletteState(cfg)
     const { t } = createTranslator(cfg.language)
     const opts = [
       ['crystal', t('optLightCrystal')],
@@ -89,7 +92,8 @@ export function attachSettingsRows(ctx, React, store, studio) {
           key: id,
           type: 'button',
           className: 'op-seg-btn',
-          'aria-pressed': cfg.lightPreset === id ? 'true' : 'false',
+          disabled: palette.locked,
+          'aria-pressed': palette.light === id ? 'true' : 'false',
           onClick: () => store.update({ lightPreset: id }),
         }, label)),
       ),

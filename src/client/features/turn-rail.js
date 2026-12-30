@@ -13,6 +13,7 @@
 import { createTranslator } from '../../shared/i18n.js'
 import { bindPrismSearchKeys } from './search-keys.js'
 import { loadedQuestions } from './turn-outline.js'
+import { prismMotionQuery, prismMotionReduced } from './motion-engine.js'
 
 const TR_RAIL_ATTR = 'data-op-turn-rail'
 const TR_SPACED_ATTR = 'data-op-turn-rail-spaced'
@@ -175,15 +176,16 @@ export function createTurnRailController(store, options = {}) {
 
   const scrollToTurn = (target) => {
     if (!target || target.isConnected === false) return
+    const behavior = prismMotionReduced(store?.get?.(), prismMotionQuery(win)) ? 'instant' : 'smooth'
     const scroller = target.closest?.('[data-conversation-scroll]')
     const trRect = target.getBoundingClientRect?.()
     const srRect = scroller?.getBoundingClientRect?.()
     if (scroller && trRect && srRect && srRect.height > 0) {
       const top = Math.max(0, Math.round((scroller.scrollTop || 0) + (trRect.top - srRect.top) - 18))
-      if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top, behavior: 'smooth' })
+      if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top, behavior })
       else scroller.scrollTop = top
     } else {
-      target.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+      target.scrollIntoView?.({ block: 'start', behavior })
     }
     pulseSonar(target)
   }

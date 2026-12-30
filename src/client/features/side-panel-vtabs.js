@@ -10,6 +10,8 @@
  *   - Opt-in (`sidePanelVtabs: false` by default) with complete lossless teardown.
  */
 
+import { createTranslator } from '../../shared/i18n.js'
+
 const VTABS_ROOT = 'data-dsh-prism-vtabs'
 const VTABS_INDEX = 'data-dsh-prism-vtab-index'
 const VTABS_COMPACT = 'data-dsh-prism-vtabs-compact'
@@ -99,14 +101,16 @@ export function createSidePanelVtabsController(store, options = {}) {
         observer = new MutationObserver((records) => {
           if (destroyed) return
           for (let i = 0; i < records.length; i += 1) {
-            const t = records[i]?.target
+            const record = records[i]
+            const t = record.type === 'characterData' ? record.target.parentElement : record.target
+            if (record.type !== 'childList' && !t?.closest?.(`[${VTABS_ROOT}]`)) continue
             if (t?.getAttribute?.(VTABS_OWNED) === '1' || t?.closest?.(`[${VTABS_OWNED}="1"]`)) continue
             schedule()
             break
           }
         })
       }
-      observer.observe(target, { childList: true, subtree: true })
+      observer.observe(target, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-label'] })
       observing = true
     } catch { observer = null; observing = false }
   }
@@ -116,11 +120,22 @@ export function createSidePanelVtabsController(store, options = {}) {
     const effW = compactMode ? VTABS_MIN_W : railWidth
     list.setAttribute?.(VTABS_COMPACT, compactMode ? '1' : '0')
     list.style?.setProperty?.('--op-vtabs-width', `${effW}px`)
+    const { t } = createTranslator(store.get().language)
+    const sash = list.querySelector?.(`[${VTABS_OWNED}="1"].op-vtabs-sash`)
+    if (sash) {
+      sash.setAttribute('aria-label', t('vtabsResize'))
+      sash.setAttribute('title', t('vtabsResize'))
+      sash.setAttribute('aria-valuenow', String(effW))
+      sash.setAttribute('aria-valuetext', t('vtabsWidth').replace('{width}', String(effW)))
+    }
     const toggleBtn = list.querySelector?.(`[${VTABS_OWNED}="1"].op-vtabs-toggle`)
     if (toggleBtn) {
       toggleBtn.setAttribute('aria-pressed', compactMode ? 'true' : 'false')
-      toggleBtn.setAttribute('title', compactMode ? 'Expand vertical tabs' : 'Collapse to icon rail')
-      toggleBtn.textContent = compactMode ? '»' : '«'
+      const action = t(compactMode ? 'vtabsExpand' : 'vtabsCollapse')
+      toggleBtn.setAttribute('aria-label', action)
+      toggleBtn.setAttribute('title', action)
+      const glyph = compactMode ? '»' : '«'
+      if (toggleBtn.textContent !== glyph) toggleBtn.textContent = glyph
     }
   }
 
@@ -131,9 +146,6 @@ export function createSidePanelVtabsController(store, options = {}) {
       toggleBtn.type = 'button'
       toggleBtn.className = 'op-vtabs-toggle'
       toggleBtn.setAttribute(VTABS_OWNED, '1')
-      toggleBtn.setAttribute('aria-pressed', compactMode ? 'true' : 'false')
-      toggleBtn.setAttribute('title', compactMode ? 'Expand vertical tabs' : 'Collapse to icon rail')
-      toggleBtn.textContent = compactMode ? '»' : '«'
       toggleBtn.addEventListener('click', (ev) => {
         ev.preventDefault()
         ev.stopPropagation()
@@ -155,7 +167,8 @@ export function createSidePanelVtabsController(store, options = {}) {
       sash.setAttribute(VTABS_OWNED, '1')
       sash.setAttribute('role', 'separator')
       sash.setAttribute('aria-orientation', 'vertical')
-      sash.setAttribute('aria-label', 'Resize vertical tab rail')
+      sash.setAttribute('aria-valuemin', String(VTABS_MIN_W))
+      sash.setAttribute('aria-valuemax', String(VTABS_MAX_W))
       sash.setAttribute('tabindex', '0')
 
       const onPointerDown = (ev) => {
@@ -202,16 +215,41 @@ export function createSidePanelVtabsController(store, options = {}) {
 
       sash.addEventListener('pointerdown', onPointerDown)
       sash.addEventListener('keydown', (ev) => {
-        if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return
+        if (destroyed || !isActive() || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return
         ev.preventDefault()
-        compactMode = false
-        railWidth = vtabsClampWidth(railWidth + (ev.key === 'ArrowRight' ? 12 : -12))
+        const width = compactMode ? VTABS_MIN_W : railWidth
+        const next = vtabsClampWidth(width + (ev.key === 'ArrowRight' ? 12 : -12))
+        compactMode = next === VTABS_MIN_W
+        if (!compactMode) railWidth = next
         vtabsWrite(win?.localStorage, VTABS_WIDTH_KEY, railWidth)
-        vtabsWrite(win?.localStorage, VTABS_COMPACT_KEY, '0')
+        vtabsWrite(win?.localStorage, VTABS_COMPACT_KEY, compactMode ? '1' : '0')
         for (const l of ownedLists) syncListLayoutVars(l)
       })
       list.appendChild?.(sash)
     }
+  }
+
+  // Restore only titles we still own. The host can change a title while reusing a tab.
+  const releaseTab = (tab) => {
+    const owned = ownedTitles.get(tab)
+    if (owned && tab.getAttribute('title') === owned.label) {
+      if (owned.original === null) tab.removeAttribute('title')
+      else tab.setAttribute('title', owned.original)
+    }
+    ownedTitles.delete(tab)
+    tab.removeAttribute(VTABS_INDEX)
+    ownedTabs.delete(tab)
+  }
+  const releaseList = (list) => {
+    for (const child of Array.from(list.children || [])) {
+      if (child.getAttribute?.(VTABS_OWNED) !== '1') continue
+      if (child.hasAttribute('data-dragging')) cancelActiveDrag?.()
+      child.remove()
+    }
+    list.removeAttribute(VTABS_ROOT)
+    list.removeAttribute(VTABS_COMPACT)
+    list.style?.removeProperty?.('--op-vtabs-width')
+    ownedLists.delete(list)
   }
 
   const cleanup = () => {
@@ -219,26 +257,8 @@ export function createSidePanelVtabsController(store, options = {}) {
       try { cancelActiveDrag() } catch { /* ignore */ }
       cancelActiveDrag = null
     }
-    try {
-      for (const node of doc.querySelectorAll(`[${VTABS_OWNED}="1"]`)) node.remove()
-    } catch { /* optional DOM */ }
-    for (const [tab, prevTitle] of ownedTitles.entries()) {
-      try {
-        if (prevTitle === null) tab.removeAttribute('title')
-        else tab.setAttribute('title', prevTitle)
-      } catch { /* detached */ }
-    }
-    ownedTitles.clear()
-    for (const tab of ownedTabs) { try { tab.removeAttribute(VTABS_INDEX) } catch { /* detached */ } }
-    for (const list of ownedLists) {
-      try {
-        list.removeAttribute(VTABS_ROOT)
-        list.removeAttribute(VTABS_COMPACT)
-        list.style?.removeProperty?.('--op-vtabs-width')
-      } catch { /* detached */ }
-    }
-    ownedLists.clear()
-    ownedTabs.clear()
+    for (const tab of ownedTabs) releaseTab(tab)
+    for (const list of ownedLists) releaseList(list)
   }
 
   const scan = () => {
@@ -253,40 +273,28 @@ export function createSidePanelVtabsController(store, options = {}) {
       const candidates = Array.from(list.children || []).filter(isTab)
       if (!candidates.length) continue
       if (list.getAttribute?.(VTABS_ROOT) !== '1') list.setAttribute(VTABS_ROOT, '1')
-      syncListLayoutVars(list)
       mountRailControls(list)
+      syncListLayoutVars(list)
       liveLists.add(list)
       ownedLists.add(list)
       candidates.forEach((tab, index) => {
         const idx = String(index + 1)
         if (tab.getAttribute?.(VTABS_INDEX) !== idx) tab.setAttribute(VTABS_INDEX, idx)
-        if (!tab.getAttribute?.('title')) {
-          const label = String(tab.getAttribute?.('aria-label') || tab.textContent || '').replace(/\s+/g, ' ').trim()
-          if (label) {
-            if (!ownedTitles.has(tab)) ownedTitles.set(tab, null)
-            tab.setAttribute('title', label.slice(0, 64))
+        const title = tab.getAttribute('title')
+        const owned = ownedTitles.get(tab)
+        if (!title || title === owned?.label) {
+          const label = String(tab.getAttribute('aria-label') || tab.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 64)
+          if (label !== (title || '')) {
+            ownedTitles.set(tab, { original: owned ? owned.original : title, label })
+            tab.setAttribute('title', label)
           }
-        }
+        } else ownedTitles.delete(tab)
         liveTabs.add(tab)
         ownedTabs.add(tab)
       })
     }
-    for (const tab of [...ownedTabs]) {
-      if (!liveTabs.has(tab)) {
-        try { tab.removeAttribute(VTABS_INDEX) } catch { /* detached */ }
-        ownedTabs.delete(tab)
-      }
-    }
-    for (const list of [...ownedLists]) {
-      if (!liveLists.has(list)) {
-        try {
-          list.removeAttribute(VTABS_ROOT)
-          list.removeAttribute(VTABS_COMPACT)
-          list.style?.removeProperty?.('--op-vtabs-width')
-        } catch { /* detached */ }
-        ownedLists.delete(list)
-      }
-    }
+    for (const tab of ownedTabs) if (!liveTabs.has(tab)) releaseTab(tab)
+    for (const list of ownedLists) if (!liveLists.has(list)) releaseList(list)
     return liveLists.size
   }
   const schedule = () => {

@@ -926,7 +926,7 @@ const DSH_VIAL_CORE = (() => {
   function mountPhysicalWaterVial(canvas, options = {}) {
     const cssW = 96
     const cssH = 220
-    const reduceMotion = Boolean(options.reduceMotion)
+    let reduceMotion = Boolean(options.reduceMotion)
     let ctx2d = null
     let manualFill = clampFillVal(options.fill ?? 0.46)
     let useManualFill = false
@@ -1135,6 +1135,7 @@ const DSH_VIAL_CORE = (() => {
     let wakingCallback = false
 
     const notifyWake = () => {
+      if (!glState && !ctx2d) return
       dirtyRender = true
       if (wakingCallback || typeof options.onWake !== 'function') return
       wakingCallback = true
@@ -1196,7 +1197,7 @@ const DSH_VIAL_CORE = (() => {
       if (!glState) ensure2dFallback()
     }
 
-    const getRendererMode = () => (glState && !glContextLost ? 'webgl2' : '2d')
+    const getRendererMode = () => (glState && !glContextLost ? 'webgl2' : ctx2d ? '2d' : 'none')
     let lastPointer = null
     let elapsedTime = 0
     let settleClock = 0
@@ -1223,6 +1224,7 @@ const DSH_VIAL_CORE = (() => {
     }
 
     const onPointerMove = (evt) => {
+      if (reduceMotion) return
       const rect = readCanvasRect(false)
       if (!rect || !rect.width || !rect.height) return
       const rx = evt.clientX - rect.left
@@ -1239,6 +1241,7 @@ const DSH_VIAL_CORE = (() => {
     }
 
     const onPointerDown = (evt) => {
+      if (reduceMotion) return
       const rect = readCanvasRect(true)
       if (!rect || !rect.width || !rect.height) return
       const rx = evt.clientX - rect.left
@@ -1563,7 +1566,7 @@ const DSH_VIAL_CORE = (() => {
       if (!glState && !ctx2d) return
       const dt = Math.max(0.001, Math.min(MAX_FRAME_DT, Number(dtSec || 0.016)))
       const st = resolveEffectiveState()
-      phys.setStreaming(Boolean(st.streaming))
+      phys.setStreaming(Boolean(st.streaming && !reduceMotion))
       if (reduceMotion) {
         phys.snapFillNow(st.fill)
       } else {
@@ -1693,6 +1696,8 @@ const DSH_VIAL_CORE = (() => {
     const step = (dtSec) => stepInternal(dtSec, false)
 
     const isSettled = () => {
+      // There is no rendering work to schedule if neither backend is available.
+      if (!glState && !ctx2d) return true
       if (dirtyRender) return false
       const st = resolveEffectiveState()
       if (buildVisualSig(st) !== renderedSig) return false
@@ -1709,6 +1714,12 @@ const DSH_VIAL_CORE = (() => {
     return {
       step,
       isSettled,
+      getRendererMode,
+      setReducedMotion(reduced) {
+        reduceMotion = Boolean(reduced)
+        lastPointer = null
+        if (reduceMotion) stepInternal(0.016, true)
+      },
       setLevel(nextFill) {
         manualFill = clampFillVal(nextFill)
         useManualFill = true
