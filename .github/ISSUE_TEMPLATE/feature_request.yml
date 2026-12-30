@@ -1,42 +1,42 @@
-name: Feature Request / 功能建议
-description: Propose a new DSH optical UI capability, upstream port, or UX refinement / 建议新功能、上游特性移植或交互优化
+name: 功能建议 / Feature Request
+description: 建议新功能、上游特性移植或交互优化 / Propose a new DSH optical UI capability, upstream port, or UX refinement
 title: "[Feat] "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        > **Before You Propose / 提交建议前**
-        > - Please read [`docs/ROADMAP.md`](https://github.com/Lumid0uce/dsh-obsidian-prism/blob/main/docs/ROADMAP.md) first (especially **Non-Goals** and upstream parity status). / 请先查阅路线图与明确不做的边界（Non-Goals）。
+        > **提交建议前 / Before You Propose**
+        > - 请先查阅 [`docs/ROADMAP.md`](https://github.com/Lumid0uce/dsh-obsidian-prism/blob/main/docs/ROADMAP.md) 中的路线图与明确不做的边界（Non-Goals）。 / Please read the roadmap and Non-Goals first.
 
   - type: textarea
     id: problem
     attributes:
-      label: Problem & Motivation / 解决的痛点与动机
-      description: What workflow or visual issue in DSH does this solve? / 这项功能解决 DSH 中的什么真实体验或视觉痛点？
+      label: 解决的痛点与动机 / Problem & Motivation
+      description: 这项功能解决 DSH 中的什么真实体验或视觉痛点？ / What workflow or visual issue in DSH does this solve?
     validations:
       required: true
 
   - type: textarea
     id: proposed_solution
     attributes:
-      label: Proposed Design / 建议方案
-      description: Describe the expected interaction, toggleability, and how it stays lightweight when disabled. / 请描述期望的交互方式、开关控制，以及关闭时如何保持零额外负担。
+      label: 建议方案 / Proposed Design
+      description: 请描述期望的交互方式、开关控制，以及关闭时如何保持零额外负担。 / Describe the expected interaction, toggleability, and how it stays lightweight when disabled.
     validations:
       required: true
 
   - type: textarea
     id: compat_notes
     attributes:
-      label: Compatibility Notes / 兼容性补充
-      description: Optional notes on Dark/Light mode, Cyrene/third-party theme coexistence, or DSH 0.4.0+ slots. / 可选：深浅色模式、第三方主题共存或 DSH 新版插槽相关说明。
+      label: 兼容性补充 / Compatibility Notes
+      description: 可选：深浅色模式、昔涟/第三方主题共存或 DSH 0.4.0+ 插槽相关说明。 / Optional notes on Dark/Light mode, Cyrene/third-party theme coexistence, or DSH 0.4.0+ slots.
     validations:
       required: false
 
   - type: checkboxes
     id: checklist
     attributes:
-      label: Confirmation / 确认
+      label: 提交前确认 / Confirmation
       options:
-        - label: I have read `docs/ROADMAP.md` and confirmed this aligns with the project scope and zero-dependency / offline-first principles. / 我已阅读路线图，确认符合零外部依赖与纯本地离线原则。
+        - label: 我已阅读 `docs/ROADMAP.md`，确认符合零外部依赖与纯本地离线原则。 / I have read `docs/ROADMAP.md` and confirmed this aligns with zero-dependency and offline-first principles.
           required: true

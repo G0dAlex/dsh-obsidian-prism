@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Roadmap & Scope Boundaries / 路线图与边界说明
+  - name: 路线图与边界说明 / Roadmap & Scope Boundaries
     url: https://github.com/Lumid0uce/dsh-obsidian-prism/blob/main/docs/ROADMAP.md
-    about: Check supported scope, upstream parity status, and explicit Non-Goals before proposing large features. / 提交大功能提案前请先查阅路线图与 Non-Goals。
-  - name: Host Compatibility Matrix / DSH 宿主兼容矩阵
+    about: 提交大功能提案前请先查阅路线图与 Non-Goals。 / Check supported scope, upstream parity status, and explicit Non-Goals before proposing large features.
+  - name: DSH 宿主兼容矩阵 / Host Compatibility Matrix
     url: https://github.com/Lumid0uce/dsh-obsidian-prism/blob/main/docs/host-compat/matrix.md
-    about: Verified DSH 0.4.0-rc.1 / 0.3.x / 0.2.x contracts and Cyrene / Wallpaper Engine coexistence notes. / 查看各版本 DSH 与第三方插件兼容状态。
-  - name: Upstream Obsidian Prism (Antigravity) / 上游 Antigravity 原版仓库
+    about: 查看 DSH 0.4.0-rc.2 / 0.3.x / 0.2.3+ 与第三方插件兼容状态。 / Verified DSH 0.4.0-rc.2 / 0.3.x / 0.2.3+ contracts and third-party plugin coexistence notes.
+  - name: 上游 Antigravity 原版仓库 / Upstream Obsidian Prism (Antigravity)
     url: https://github.com/RMvdesi/obsidian-prism
-    about: Issues specific to Antigravity (not DeepSeek Harness) should be reported upstream. / 仅涉及 Antigravity 宿主的问题请前往上游仓库反馈。
+    about: 仅涉及 Antigravity 宿主的问题请前往上游仓库反馈。 / Issues specific to Antigravity (not DeepSeek Harness) should be reported upstream.

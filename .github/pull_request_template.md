@@ -1,14 +1,14 @@
-## Summary / 变更概述
+## 变更概述 / Summary
 - 
 
-## Related Issue / 关联 Issue
+## 关联 Issue / Related Issue
 - Closes #
 
-## Verification Checklist / 自检清单
-- [ ] Read [`docs/ROADMAP.md`](../docs/ROADMAP.md) and [`docs/host-compat/matrix.md`](../docs/host-compat/matrix.md) *(已核对路线图与宿主兼容矩阵)*
-- [ ] `npm run verify` (`npm run build && npm test`) passes completely with `0 fail` *(本地构建与全量测试全部通过)*
-- [ ] Maintained **0 external runtime dependencies**, **0 `:has(` CSS selectors**, **0 `innerHTML`**, and **0 top-level globals** in built `client.js` *(满足零外部依赖、零 `:has()`、零 `innerHTML` 与作用域隔离红线)*
-- [ ] Verified coexistence with DSH native themes (`host`) and third-party appearance plugins (e.g. Cyrene / Wallpaper Engine) *(已确认与宿主及第三方主题共存无冲突)*
-- [ ] Updated both `zh-CN` and `en` entries in `src/shared/i18n.js` if UI copy changed, and added regression tests in `test/` *(已补齐中英文文案与回归测试)*
-- [ ] No plaintext API keys, private relay URLs, personal local paths, or compiled binaries committed *(无密钥、私密路径或二进制残留)*
-- [ ] Preserved `GPL-3.0-only` license, `NOTICE`, and `THIRD_PARTY_NOTICES.md` attribution chains *(保留完整开源署名链)*
+## 自检清单 / Verification Checklist
+- [ ] 已查阅 [`docs/ROADMAP.md`](../docs/ROADMAP.md) 与 [`docs/host-compat/matrix.md`](../docs/host-compat/matrix.md) / Reviewed roadmap and host compatibility matrix
+- [ ] 本地运行 `npm run verify`（`npm run build && npm test`）全部通过（`0 fail`） / Local build and full test suite pass with `0 fail`
+- [ ] 满足 **0 运行时外部依赖**、**0 处 `:has()`**、**0 处 `innerHTML`** 与构建产物 `client.js` 零顶层全局声明红线 / Preserved zero runtime deps, zero `:has()`, zero `innerHTML`, and zero top-level globals
+- [ ] 已确认与 DSH 宿主主题（`host`）及第三方外观插件（如昔涟 / Wallpaper Engine）共存无冲突 / Verified coexistence with host and third-party appearance plugins
+- [ ] 若改动界面文案，已同步更新 `src/shared/i18n.js` 的 `zh-CN` 与 `en`，并补充 `test/` 回归测试 / Updated bilingual i18n strings and regression tests
+- [ ] 未提交任何明文 API Key、私有中转地址、个人本机路径或调试产物 / No secrets, private paths, or stray debug artifacts committed
+- [ ] 完整保留 `GPL-3.0-only` 协议、`NOTICE` 与 `THIRD_PARTY_NOTICES.md` 开源署名链 / Preserved `GPL-3.0-only`, `NOTICE`, and `THIRD_PARTY_NOTICES.md` attribution

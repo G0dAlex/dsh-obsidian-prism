@@ -1,95 +1,95 @@
-name: Bug Report / 缺陷反馈
-description: Report a rendering, motion, theme coexistence, or DSH host compatibility issue / 反馈渲染、动效、主题共存或 DSH 宿主兼容问题
+name: 缺陷反馈 / Bug Report
+description: 反馈渲染、动效、主题共存或 DSH 宿主兼容问题 / Report a rendering, motion, theme coexistence, or DSH host compatibility issue
 title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        > **Privacy Reminder / 隐私提醒**
-        > - **Never paste plaintext API keys, private relay URLs, personal tokens, or unredacted sensitive file paths.** / **切勿粘贴明文 API Key、私有中转地址、个人令牌或未脱敏敏感路径。**
-        > - Please check [`docs/host-compat/matrix.md`](https://github.com/Lumid0uce/dsh-obsidian-prism/blob/main/docs/host-compat/matrix.md) first to verify your DSH version. / 提交前可先对照宿主兼容矩阵确认 DSH 版本。
+        > **隐私提醒 / Privacy Reminder**
+        > - **切勿粘贴明文 API Key、私有中转地址、个人令牌或未脱敏的敏感路径。** / Never paste plaintext API keys, private relay URLs, personal tokens, or unredacted sensitive file paths.
+        > - 提交前可先对照 [`docs/host-compat/matrix.md`](https://github.com/Lumid0uce/dsh-obsidian-prism/blob/main/docs/host-compat/matrix.md) 确认你的 DSH 版本。 / Please check the host compatibility matrix first to verify your DSH version.
 
   - type: dropdown
     id: os
     attributes:
-      label: Operating System / 操作系统
+      label: 操作系统 / Operating System
       options:
         - Windows 11
         - Windows 10
         - macOS (Apple Silicon)
         - macOS (Intel)
         - Linux
-        - Other / 其他
+        - 其他 / Other
     validations:
       required: true
 
   - type: input
     id: dsh_version
     attributes:
-      label: DeepSeek Harness (DSH) Version / DSH 宿主版本
-      description: e.g. `0.4.0-rc.1`, `0.3.0`, `0.2.1-rc.5`
-      placeholder: "0.4.0-rc.1"
+      label: DSH 宿主版本 / DeepSeek Harness (DSH) Version
+      description: 例如 `0.4.0-rc.2`、`0.3.x`、`0.2.3` / e.g. `0.4.0-rc.2`, `0.3.x`, `0.2.3`
+      placeholder: "0.4.0-rc.2"
     validations:
       required: true
 
   - type: input
     id: plugin_version
     attributes:
-      label: dsh-obsidian-prism Version / 插件版本
-      description: Shown in Prism Dock header or `package.json` / Prism 面板顶部或 `package.json` 中的版本号
-      placeholder: "v1.1.0"
+      label: 插件版本 / dsh-obsidian-prism Version
+      description: Prism 控制中心顶部或 `package.json` 中的版本号 / Shown in Prism Dock header or `package.json`
+      placeholder: "v1.2.15"
     validations:
       required: true
 
   - type: dropdown
     id: active_theme
     attributes:
-      label: Active Palette / Studio & Coexisting Plugins / 当前主题与共存插件
+      label: 当前主题与共存插件 / Active Palette & Coexisting Plugins
       options:
-        - Host Native Theme (host / 跟随宿主)
-        - Classic Palette (Obsidian / Warm / Glacier / Alabaster)
-        - Borealis Ceramic Studio (Terracotta / Porcelain / Lilac Mint / Deep Night)
-        - With Cyrene / Wallpaper Engine / Third-Party Theme
-        - Other / Unsure
+        - 跟随宿主主题 / Host Native Theme (host)
+        - Classic 经典四色（深空黑曜 / 暖炭玄岩 / 白昼冷晶 / 暖白画册）/ Classic Palette (Obsidian / Warm / Crystal / Alabaster)
+        - Borealis 素烧陶瓷画室（陶土暖红 / 素白青瓷 / 丁香薄荷 / 深海静夜）/ Borealis Ceramic Studio
+        - 同时启用了昔涟 / Wallpaper Engine / 其他第三方主题 / With Cyrene, Wallpaper Engine, or Third-Party Theme
+        - 其他或不确定 / Other or Unsure
     validations:
       required: true
 
   - type: textarea
     id: repro_steps
     attributes:
-      label: Steps to Reproduce / 复现步骤
+      label: 复现步骤 / Steps to Reproduce
       placeholder: |
-        1. Open DSH Desktop ...
-        2. Toggle / click ...
-        3. Observe ...
+        1. 打开 DSH Desktop ... / Open DSH Desktop ...
+        2. 切换或点击 ... / Toggle or click ...
+        3. 观察到 ... / Observe ...
     validations:
       required: true
 
   - type: textarea
     id: expected_actual
     attributes:
-      label: Expected vs. Actual Behavior / 预期与实际表现
+      label: 预期与实际表现 / Expected vs. Actual Behavior
       placeholder: |
-        - Expected: ...
-        - Actual: ...
+        - 预期表现 / Expected: ...
+        - 实际表现 / Actual: ...
     validations:
       required: true
 
   - type: textarea
     id: logs_screenshots
     attributes:
-      label: Redacted Screenshots or Console Errors / 脱敏截图或控制台报错
-      description: Drag screenshots or paste redacted DevTools console errors here. / 可直接拖入截图或粘贴脱敏后的控制台报错。
+      label: 脱敏截图或控制台报错 / Redacted Screenshots or Console Errors
+      description: 可直接拖入截图，或粘贴脱敏后的 DevTools 控制台报错信息。 / Drag screenshots or paste redacted DevTools console errors here.
     validations:
       required: false
 
   - type: checkboxes
     id: checklist
     attributes:
-      label: Pre-submission Confirmation / 提交前确认
+      label: 提交前确认 / Pre-submission Confirmation
       options:
-        - label: I have checked existing Issues and confirmed this is not a duplicate. / 我已检索现有 Issue，确认非重复反馈。
+        - label: 我已检索现有 Issue，确认非重复反馈。 / I have checked existing Issues and confirmed this is not a duplicate.
           required: true
-        - label: I have verified this still reproduces on the latest release. / 我已在最新版本中复现此问题。
+        - label: 我已在最新版本中复现此问题。 / I have verified this still reproduces on the latest release.
           required: true
