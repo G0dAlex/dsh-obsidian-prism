@@ -332,6 +332,18 @@ function isNodeVisible(el) {
   return true
 }
 
+function isNodeComputedVisible(el) {
+  if (!isNodeVisible(el)) return false
+  try {
+    const view = el.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null)
+    if (view && typeof view.getComputedStyle === 'function' && typeof view.Element === 'function' && el instanceof view.Element) {
+      const cs = view.getComputedStyle(el)
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false
+    }
+  } catch { /* ignore non-DOM test mocks */ }
+  return true
+}
+
 /**
  * Resolve whether Clawd winter decor (Santa hat, shell/claw snow dust & warm scarf) is active.
  * `mascotWinter`: `'on'` | `'off'` | `'auto'` (default `'auto'`: Dec/Jan or host winter overlay).
@@ -546,19 +558,57 @@ export function findQueuedRoofAnchor(card) {
     return false
   }
 
-  const QUEUED_ROOF_SEL = '[data-queue-dock], [data-testid="queued-messages-card"], [data-queued-messages], [data-composer-queue], [data-pending-steering]'
+  const QUEUED_ROOF_SEL = '[data-testid="todo-panel"], [data-queue-dock], [data-testid="queued-messages-card"], [data-queued-messages], [data-composer-queue], [data-pending-steering]'
   const DSH_QUEUE_DOCK_SEL = '[data-slot="conversation.input.dock"], [class*="_dock"]:not([data-composer-dock])'
+  const cardHasMeasuredRect = Boolean(readNodeRect(card) || Number(card.offsetHeight) > 0)
+
+  const isAntigravityHiddenTodo = (target) => {
+    if (!target?.matches?.('[data-testid="todo-panel"]')) return false
+    const html = target.ownerDocument?.documentElement
+    if (html && html.getAttribute?.('data-dsh-prism') === 'on' && html.getAttribute?.('data-dsh-prism-todo-mode') === 'antigravity') {
+      return true
+    }
+    return false
+  }
 
   const measureCandidate = (el) => {
-    if (!el || el === card || isOwnPluginEl(el) || isIgnoredRoofSibling(el) || !isNodeVisible(el)) return null
-    const explicit = Boolean(el.matches?.(QUEUED_ROOF_SEL) || el.querySelector?.(QUEUED_ROOF_SEL))
-    const queueDock = !explicit && Boolean(el.matches?.(DSH_QUEUE_DOCK_SEL) || el.querySelector?.('[class*="_panel"] [class*="_pendingRow"], [class*="_dock"] [class*="_row"]'))
-    if (!explicit && !queueDock) return null
-    const target = (explicit && el.querySelector?.(QUEUED_ROOF_SEL)) || el
-    if (!isNodeVisible(target) || isOwnPluginEl(target) || isIgnoredRoofSibling(target)) return null
-    const h = Math.round(Number(target.offsetHeight) || Number(readNodeRect(target)?.height) || 0)
-    if (h > 1) return { anchor: target, height: h, attachHeight }
-    if (explicit) return { anchor: target, height: 48, attachHeight }
+    if (!el || el === card || isOwnPluginEl(el) || isIgnoredRoofSibling(el) || !isNodeComputedVisible(el)) return null
+
+    // Collect explicit roof candidates in DOM order (topmost visible roof wins: e.g. visible todo-panel above queue-dock;
+    // when todo-panel is hidden via CSS display:none in antigravity mode, skip it and fall through to queue-dock or card).
+    const explicitCandidates = []
+    if (el.matches?.(QUEUED_ROOF_SEL)) explicitCandidates.push(el)
+    if (typeof el.querySelectorAll === 'function') {
+      const nested = el.querySelectorAll(QUEUED_ROOF_SEL)
+      for (let i = 0; i < nested.length; i += 1) {
+        if (nested[i] !== el) explicitCandidates.push(nested[i])
+      }
+    } else if (typeof el.querySelector === 'function') {
+      const nested = el.querySelector(QUEUED_ROOF_SEL)
+      if (nested && nested !== el) explicitCandidates.push(nested)
+    }
+
+    for (let i = 0; i < explicitCandidates.length; i += 1) {
+      const target = explicitCandidates[i]
+      if (!isNodeComputedVisible(target) || isOwnPluginEl(target) || isIgnoredRoofSibling(target) || isAntigravityHiddenTodo(target)) {
+        continue
+      }
+      const h = Math.round(Number(target.offsetHeight) || Number(readNodeRect(target)?.height) || 0)
+      if (h > 1) return { anchor: target, height: h, attachHeight }
+      if (target.matches?.('[data-testid="todo-panel"]')) {
+        // Ignore 0px-height todo-panel when layout measurements are available (real browser or mocked rects)
+        if (cardHasMeasuredRect) continue
+        return { anchor: target, height: 48, attachHeight }
+      }
+      return { anchor: target, height: 48, attachHeight }
+    }
+
+    if (explicitCandidates.length > 0) return null
+
+    const queueDock = Boolean(el.matches?.(DSH_QUEUE_DOCK_SEL) || el.querySelector?.('[class*="_panel"] [class*="_pendingRow"], [class*="_dock"] [class*="_row"]'))
+    if (!queueDock) return null
+    const h = Math.round(Number(el.offsetHeight) || Number(readNodeRect(el)?.height) || 0)
+    if (h > 1) return { anchor: el, height: h, attachHeight }
     return null
   }
 
@@ -592,6 +642,19 @@ export function findQueuedRoofAnchor(card) {
     for (let i = stopIdx - 1; i >= 0; i -= 1) {
       const hit = measureCandidate(seatKids[i])
       if (hit) return hit
+    }
+
+    // 3. Also inspect preceding siblings of `[data-composer-seat]` inside the composer bar container
+    const seatParent = seat.parentElement
+    if (seatParent && seatParent !== card.ownerDocument?.body) {
+      const spKids = Array.from(seatParent.children || [])
+      const seatIdx = spKids.indexOf(seat)
+      for (let i = seatIdx - 1; i >= 0; i -= 1) {
+        const sib = spKids[i]
+        if (sib?.matches?.('[data-conversation-scroll], [data-chat-turn], [data-slot="conversation.view"], [data-slot="conversation.session"]')) break
+        const hit = measureCandidate(sib)
+        if (hit) return hit
+      }
     }
   }
 
@@ -846,7 +909,40 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
   }
   let pollTimer = 0
   let domObs = null
+  let htmlTodoModeObs = null
+  let roofResizeObs = null
+  let observedRoofEl = null
   let domSyncTimer = 0
+  const disconnectRoofResizeObs = () => {
+    if (roofResizeObs) {
+      try { roofResizeObs.disconnect() } catch { /* ignore */ }
+      roofResizeObs = null
+    }
+    observedRoofEl = null
+  }
+  const syncRoofResizeObs = (roofTarget) => {
+    if (!roofTarget || destroyed || !isEnabled()) {
+      disconnectRoofResizeObs()
+      return
+    }
+    if (observedRoofEl === roofTarget && roofResizeObs) return
+    disconnectRoofResizeObs()
+    if (typeof ResizeObserver !== 'function') return
+    try {
+      observedRoofEl = roofTarget
+      roofResizeObs = new ResizeObserver(() => {
+        if (destroyed || isDocBgHidden() || !isEnabled()) return
+        const nextH = Math.round(Number(roofTarget.offsetHeight) || Number(readNodeRect(roofTarget)?.height) || 0)
+        if (nextH !== lastQueuedRoofH) {
+          clearDomSync()
+          syncStage()
+        }
+      })
+      roofResizeObs.observe(roofTarget)
+    } catch {
+      disconnectRoofResizeObs()
+    }
+  }
   const isDocBgHidden = () => Boolean(document.hidden && document.visibilityState !== 'prerender')
   const scheduleDomSync = () => {
     if (destroyed || domSyncTimer || isDocBgHidden() || blurred || !isEnabled()) return
@@ -1265,6 +1361,8 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
   const unmountStage = () => {
     clearPoll()
     if (domObs) { try { domObs.disconnect() } catch { /* ignore */ } domObs = null }
+    if (htmlTodoModeObs) { try { htmlTodoModeObs.disconnect() } catch { /* ignore */ } htmlTodoModeObs = null }
+    disconnectRoofResizeObs()
     clearDomSync()
     if (stageEl) {
       try { hopMod?.cancelForStage?.(stageEl) } catch { /* ignore */ }
@@ -1541,6 +1639,7 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     }
 
     if (nextAnchorKind === 'queued' && roofH > 0) lastQueuedRoofH = roofH
+    syncRoofResizeObs(nextAnchorKind === 'queued' ? queuedCrabAnchor : null)
     if (card) {
       lastAttachRoofH = attachH
       lastCardRef = card
@@ -1663,11 +1762,12 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
           if (Array.isArray(records) && records.length > 0 && records.every(isOwnMascotMutation)) return
           // Synchronously react to structural panel/phase attribute flips, composer-roof/overlay changes,
           // and popover/status cards without waking on streaming text chunks.
-          const URGENT_MASCOT_SEL = `#${PULSE_POPOVER_ID}, [data-trigger-menu], [data-composer-overlay], [data-composer-seat], [data-composer-card], [data-changed-files], [data-chat-running], [data-model-menu], [data-op-mp-enhanced], [role="listbox"], [data-testid="slash-command-menu"], .op-pe-menu, .wcu-composer-menu`
+          const URGENT_MASCOT_SEL = `#${PULSE_POPOVER_ID}, [data-testid="todo-panel"], [data-trigger-menu], [data-composer-overlay], [data-composer-seat], [data-composer-card], [data-changed-files], [data-chat-running], [data-model-menu], [data-op-mp-enhanced], [role="listbox"], [data-testid="slash-command-menu"], .op-pe-menu, .wcu-composer-menu`
           const isUrgentMascotNode = (n) => {
             if (!n || n.nodeType !== 1) return false
             if (
               n.id === PULSE_POPOVER_ID ||
+              n.getAttribute?.('data-testid') === 'todo-panel' ||
               n.hasAttribute?.('data-trigger-menu') ||
               n.hasAttribute?.('data-composer-overlay') ||
               n.hasAttribute?.('data-composer-seat') ||
@@ -1737,6 +1837,20 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
           attributeFilter: ['data-sidebar-right-open', 'hidden', 'data-content-phase'],
         })
       } catch { domObs = null }
+    }
+
+    if (!htmlTodoModeObs && typeof MutationObserver === 'function' && document.documentElement) {
+      try {
+        htmlTodoModeObs = new MutationObserver(() => {
+          if (destroyed || isDocBgHidden() || !isEnabled()) return
+          clearDomSync()
+          syncStage()
+        })
+        htmlTodoModeObs.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ['data-dsh-prism-todo-mode'],
+        })
+      } catch { htmlTodoModeObs = null }
     }
 
     schedulePoll()

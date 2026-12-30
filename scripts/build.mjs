@@ -109,6 +109,7 @@ function buildClient() {
     'src/client/styles/telemetry.css',
     'src/client/styles/context-annotations.css',
     'src/client/styles/wallpaper-optics.css',
+    'src/client/styles/todo-inline.css',
     'src/client/styles/settings-ui.css',
     'src/client/styles/controls.css',
   ]
@@ -155,6 +156,7 @@ function buildClient() {
     'src/client/features/omni-preview.js',
     'src/client/features/side-stage.js',
     'src/client/features/codex-flow.js',
+    'src/client/features/todo-inline.js',
     'src/client/features/theme-gallery.js',
     'src/client/features/side-panel-vtabs.js',
     'src/client/features/prompt-enhancer.js',

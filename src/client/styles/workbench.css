@@ -658,7 +658,8 @@ body:not([data-ds-dark-theme]) .op-dt-fn { color: #1d4ed8; }
   padding: 0 1px;
 }
 
-/* CodexFlow Consecutive Step Aggregation, Failure Guard & Inline Media Gallery */
+/* CodexFlow Consecutive Step Aggregation, Antigravity Minimalist Thinking Flow,
+ * Failure Guard, Collapsible Process Image Filmstrip & Multi-Image Frosted Lightbox */
 [data-op-cf-collapsed="1"] {
   display: none !important;
 }
@@ -675,7 +676,7 @@ body:not([data-ds-dark-theme]) .op-dt-fn { color: #1d4ed8; }
   color: var(--op-ink-2, inherit);
   font: 500 11.5px/1.4 var(--op-font-sans, system-ui, sans-serif);
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color var(--op-motion-fast, 140ms) ease, border-color var(--op-motion-fast, 140ms) ease, color var(--op-motion-fast, 140ms) ease;
 }
 .op-cf-summary-pill:hover {
   border-color: var(--op-accent, #669DF6);
@@ -694,22 +695,435 @@ body:not([data-ds-dark-theme]) .op-cf-error-guard {
   color: #b45309;
   background: rgba(245, 158, 11, 0.12);
 }
+
+/* --------------------------------------------------------------------------
+ * Antigravity Minimalist Thinking & Execution Flow (`thinkingFlowStyle: "antigravity"`)
+ * Preserves 100% of native DSH SVG icons (`[class*="_leading"]`, `StateDot`,
+ * `IconChecklistOutlineRegular`, chevrons) while removing nested box clutter.
+ * -------------------------------------------------------------------------- */
+@keyframes op-cf-think-fade {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes op-cf-live-icon-pulse {
+  0%, 100% { opacity: 1; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--op-accent, #669DF6) 55%, transparent)); }
+  50% { opacity: 0.68; filter: drop-shadow(0 0 7px color-mix(in srgb, var(--op-accent, #669DF6) 75%, transparent)); }
+}
+
+/* 1. Boxless Turn Process Phase Header (`button[data-turn-process]`) */
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] button[data-turn-process] {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 2px 6px 6px 2px !important;
+  border-radius: var(--op-radius-sm, 8px) !important;
+  color: var(--op-ink-2, var(--dsw-alias-label-secondary));
+  transition: color var(--op-motion-fast, 140ms) ease, background-color var(--op-motion-fast, 140ms) ease;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] button[data-turn-process]:hover:not(:disabled) {
+  background: var(--op-hover, rgba(255, 255, 255, 0.045)) !important;
+  color: var(--op-ink-1, var(--dsw-alias-label-primary));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] button[data-turn-process][data-op-cf-turn-meta]::after {
+  content: attr(data-op-cf-turn-meta);
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--op-ink-3, var(--dsw-alias-label-tertiary));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 2. Boxless Reasoning Rows (`[data-variant="think"]`) — preserves DSH native icon */
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"] {
+  border: 0;
+  background: transparent;
+  margin: 2px 0;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"] [data-disclosure-header] {
+  background: transparent !important;
+  border-radius: var(--op-radius-sm, 8px);
+  padding: 2px 6px;
+  margin: 0 -6px;
+  transition: background-color var(--op-motion-fast, 140ms) ease;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"] [data-disclosure-header]:hover {
+  background: var(--op-hover, rgba(255, 255, 255, 0.045)) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"] [data-disclosure-row] {
+  gap: 6px;
+  color: var(--op-ink-2, var(--dsw-alias-label-secondary));
+}
+
+/* Compact collapsed thinking row: suppress truncated raw thought preview & separator
+ * so `[DSH思考图标] 思考  [思考了 1 秒]` stays snugly left-aligned without stretching.
+ * Full thought body remains visible whenever `[data-expanded]` or live streaming. */
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"]:not([data-expanded]):not([data-op-cf-think-live="1"]) [data-disclosure-header] {
+  width: fit-content;
+  max-width: 100%;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"]:not([data-expanded]):not([data-op-cf-think-live="1"]) [data-disclosure-row] {
+  flex: 0 1 auto;
+  width: fit-content;
+  max-width: 100%;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"]:not([data-expanded]):not([data-op-cf-think-live="1"]) [data-disclosure-header] [class*="_separator"],
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"]:not([data-expanded]):not([data-op-cf-think-live="1"]) [data-disclosure-header] [class*="_summary"] {
+  display: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"][data-op-cf-think-live="1"] [data-disclosure-row] [class*="_leading"] {
+  color: var(--op-accent, #669DF6);
+  animation: op-cf-live-icon-pulse 1.8s ease-in-out infinite;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"][data-cyrene="on"] [data-variant="think"][data-op-cf-think-live="1"] [data-disclosure-row] [class*="_leading"] {
+  color: var(--cy-accent, var(--op-accent, #669DF6));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"] [data-disclosure-row][data-op-cf-think-badge]::after {
+  content: attr(data-op-cf-think-badge);
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  color: var(--op-ink-3, var(--dsw-alias-label-tertiary));
+  background: color-mix(in srgb, var(--op-surface-2, rgba(255, 255, 255, 0.06)) 72%, transparent);
+  border: 1px solid var(--op-line-1, rgba(220, 230, 255, 0.08));
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-shadow: none;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"][data-op-cf-think-live="1"] [data-disclosure-row][data-op-cf-think-badge]::after {
+  color: var(--op-accent, #669DF6);
+  background: var(--op-accent-soft, rgba(102, 157, 246, 0.13));
+  border-color: color-mix(in srgb, var(--op-accent, #669DF6) 32%, transparent);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"] [class*="_thinkBody"] {
+  margin: 4px 0 6px 7px;
+  padding: 4px 0 4px 14px;
+  border-left: 1.5px solid var(--op-line-2, rgba(220, 230, 255, 0.14));
+  color: var(--op-ink-2, var(--dsw-alias-label-secondary));
+  animation: op-cf-think-fade var(--op-motion-pop, 190ms) var(--op-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"][data-op-cf-think-live="1"] [class*="_thinkBody"] {
+  border-left-color: color-mix(in srgb, var(--op-accent, #669DF6) 46%, var(--op-line-2, transparent));
+}
+
+/* 3. Boxless Single-Line Tool Rows (`[data-tool]`, `[data-program-call]`) — preserves DSH native icon */
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-tool],
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-program-call] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  margin: 1px 0;
+  border-radius: var(--op-radius-sm, 8px);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool], [data-program-call]) [data-disclosure-header] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px;
+  margin: 0 -6px;
+  border-radius: var(--op-radius-sm, 8px);
+  transition: background-color var(--op-motion-fast, 140ms) ease;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool], [data-program-call]) [data-disclosure-header]:hover {
+  background: var(--op-hover, rgba(255, 255, 255, 0.048));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool], [data-program-call])[data-op-cf-tool-state="running"] [data-disclosure-row] [class*="_leading"] {
+  color: var(--op-accent, #669DF6);
+}
+
+/* File chip polish on native DSH file links inside tool rows */
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool], [data-program-call]) [class*="_fileTargetLink"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-family: var(--op-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  background: color-mix(in srgb, var(--op-surface-2, rgba(255, 255, 255, 0.07)) 82%, transparent);
+  border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.14));
+  color: var(--op-ink-1, var(--dsw-alias-label-primary));
+  transition: border-color var(--op-motion-fast, 140ms) ease, background-color var(--op-motion-fast, 140ms) ease;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool], [data-program-call]) [class*="_fileTargetLink"]:hover {
+  border-color: color-mix(in srgb, var(--op-accent, #669DF6) 52%, transparent);
+  background: var(--op-accent-soft, rgba(102, 157, 246, 0.14));
+}
+
+/* Delicate 1px hairline completion notice bar (background / subagent / task finished) */
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool], [data-program-call])[data-op-cf-tool-notice="1"] [data-disclosure-header] {
+  border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.13));
+  background: color-mix(in srgb, var(--op-surface-1, rgba(20, 22, 30, 0.45)) 42%, transparent);
+  padding: 3px 10px;
+  margin: 3px 0;
+}
+
+/* Auto-expanded error tool row highlight — frosted dark-wine shell with bright coral-rose
+ * contrast and translucent nested `输出` / `ioCard` / `ToolDetails` / `TerminalBlock` body */
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) {
+  padding: 6px 10px 8px;
+  margin: 5px 0;
+  border-radius: var(--op-radius-md, 10px) !important;
+  border: 1px solid rgba(248, 113, 113, 0.34) !important;
+  border-left: 2.5px solid #FB7185 !important;
+  background-color: rgba(28, 12, 18, 0.72) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 228, 230, 0.08),
+    0 6px 18px -8px rgba(10, 4, 8, 0.56) !important;
+  --dsw-alias-markdown-code-block: rgba(16, 8, 14, 0.56);
+  --dsw-alias-state-error-primary: #FCA5A5;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) {
+  backdrop-filter: blur(12px) saturate(126%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(126%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) [data-disclosure-header] {
+  margin: 0;
+  padding: 2px 2px;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) [data-disclosure-header]:hover {
+  background: rgba(251, 113, 133, 0.10);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) :is([data-disclosure-row], [class*="_title"], [class*="_leading"]) {
+  color: #FFE4E6 !important;
+  text-shadow: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) :is([class*="_summary"], [class*="_errorSummary"], [class*="_description"]) {
+  color: #FCA5A5 !important;
+  text-shadow: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) [class*="_sep"] {
+  background: rgba(253, 164, 175, 0.56) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) :is([class*="_ioCard"], [class*="_bodyWrap"] > [class*="_root"], [class*="_detailsBodyWrap"] > [class*="_root"], [class*="_terminalBody"], [class*="_codeBody"]) {
+  background: rgba(16, 8, 14, 0.56) !important;
+  background-color: rgba(16, 8, 14, 0.56) !important;
+  border: 1px solid rgba(248, 113, 113, 0.22) !important;
+  border-radius: 8px !important;
+  color: #FECACA !important;
+  margin: 6px 0 2px 0 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 228, 230, 0.05) !important;
+  text-shadow: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) :is([class*="_ioLabel"], [class*="_caption"], [class*="_field"] dt) {
+  color: rgba(253, 164, 175, 0.78) !important;
+  text-shadow: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) :is([class*="_ioText"], [class*="_ioText"][data-error], [class*="_text"], [class*="_field"] dd, [class*="_output"], [class*="_line"], pre) {
+  color: #FECACA !important;
+  text-shadow: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) [class*="_ioDivider"] {
+  background: rgba(248, 113, 113, 0.22) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] :is([data-tool], [data-program-call]) [data-disclosure-row][data-op-cf-error-label]::after {
+  content: attr(data-op-cf-error-label);
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  font-size: 11px;
+  font-weight: 600;
+  color: #FDA4AF;
+  background: rgba(244, 63, 94, 0.24);
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-shadow: none;
+}
+
+/* Light-mode crimson-on-rose frosted error tool row & nested output box */
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] body:not([data-ds-dark-theme]) :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) {
+  background-color: rgba(255, 241, 242, 0.86) !important;
+  border: 1px solid rgba(225, 29, 72, 0.26) !important;
+  border-left: 2.5px solid #E11D48 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 4px 14px -6px rgba(159, 18, 57, 0.14) !important;
+  --dsw-alias-markdown-code-block: rgba(255, 228, 230, 0.62);
+  --dsw-alias-state-error-primary: #BE123C;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] body:not([data-ds-dark-theme]) :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) :is([data-disclosure-row], [class*="_title"], [class*="_leading"]) {
+  color: #881337 !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] body:not([data-ds-dark-theme]) :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) :is([class*="_summary"], [class*="_errorSummary"], [class*="_description"]) {
+  color: #BE123C !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] body:not([data-ds-dark-theme]) :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) [class*="_sep"] {
+  background: rgba(190, 18, 60, 0.45) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] body:not([data-ds-dark-theme]) :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) :is([class*="_ioCard"], [class*="_bodyWrap"] > [class*="_root"], [class*="_detailsBodyWrap"] > [class*="_root"], [class*="_terminalBody"], [class*="_codeBody"]) {
+  background: rgba(255, 228, 230, 0.62) !important;
+  background-color: rgba(255, 228, 230, 0.62) !important;
+  border: 1px solid rgba(225, 29, 72, 0.22) !important;
+  color: #9F1239 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] body:not([data-ds-dark-theme]) :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) :is([class*="_ioLabel"], [class*="_caption"], [class*="_field"] dt) {
+  color: rgba(159, 18, 57, 0.74) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] body:not([data-ds-dark-theme]) :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) :is([class*="_ioText"], [class*="_ioText"][data-error], [class*="_text"], [class*="_field"] dd, [class*="_output"], [class*="_line"], pre) {
+  color: #881337 !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] body:not([data-ds-dark-theme]) :is([data-tool][data-state="error"], [data-tool][data-error="true"], [data-program-call][data-state="error"], [data-tool][data-op-cf-tool-state="error"], [data-program-call][data-op-cf-tool-state="error"]) [class*="_ioDivider"] {
+  background: rgba(225, 29, 72, 0.18) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] body:not([data-ds-dark-theme]) :is([data-tool], [data-program-call]) [data-disclosure-row][data-op-cf-error-label]::after {
+  color: #BE123C;
+  background: rgba(225, 29, 72, 0.12);
+  border-color: rgba(225, 29, 72, 0.34);
+}
+
+/* Right-aligned compact mini thumbnail on image-bearing tool headers */
+.op-cf-row-thumb {
+  appearance: none;
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0;
+  width: 48px;
+  height: 28px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.18));
+  background: rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  transition: transform var(--op-motion-fast, 140ms) var(--op-ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1)), border-color var(--op-motion-fast, 140ms) ease;
+}
+.op-cf-row-thumb:hover {
+  transform: scale(1.06);
+  border-color: var(--op-accent, #669DF6);
+}
+.op-cf-row-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 4. Frosted Plan Card (`[data-plan-card]`)
+ * (`section[data-testid="todo-panel"]` styling lives in dedicated `todo-inline.css`.) */
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-plan-card] {
+  border-radius: var(--op-radius-lg, 14px);
+  border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.14));
+  background: color-mix(in srgb, var(--op-popover, var(--dsw-specific-menu)) 82%, transparent);
+  box-shadow: inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.10)), var(--op-shadow-2, var(--dsw-elevation-panel));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) [data-plan-card] {
+  backdrop-filter: var(--op-blur-float, blur(20px) saturate(138%));
+  -webkit-backdrop-filter: var(--op-blur-float, blur(20px) saturate(138%));
+}
+
+/* 5. Collapsible Process Image Filmstrip (`过程图片 · N 张 ^`) + `··· +M` Overflow Card */
 .op-cf-gallery {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+.op-cf-gallery-head {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
-  margin: 8px 0 4px;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.16));
+  background: color-mix(in srgb, var(--op-surface-1, rgba(20, 22, 30, 0.72)) 76%, transparent);
+  color: var(--op-ink-2, inherit);
+  font: 500 12px/1.35 var(--op-font-sans, system-ui, sans-serif);
+  cursor: pointer;
+  transition: border-color var(--op-motion-fast, 140ms) ease, background-color var(--op-motion-fast, 140ms) ease, color var(--op-motion-fast, 140ms) ease;
+}
+.op-cf-gallery-head:hover {
+  border-color: color-mix(in srgb, var(--op-accent, #669DF6) 46%, transparent);
+  color: var(--op-ink-1, inherit);
+}
+.op-cf-gallery-chev {
+  transition: transform var(--op-motion-fast, 140ms) var(--op-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+.op-cf-gallery[data-collapsed="1"] .op-cf-gallery-chev {
+  transform: rotate(180deg);
+}
+.op-cf-gallery[data-collapsed="1"] .op-cf-gallery-strip {
+  display: none;
+}
+.op-cf-gallery-strip {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0;
+  scrollbar-width: none;
+}
+.op-cf-gallery-strip::-webkit-scrollbar {
+  display: none;
 }
 .op-cf-gallery-thumb {
   appearance: none;
+  flex: 0 0 auto;
   padding: 0;
   width: 72px;
   height: 52px;
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.16));
-  background: rgba(0, 0, 0, 0.25);
+  background: rgba(0, 0, 0, 0.28);
   cursor: pointer;
+  transition: transform var(--op-motion-fast, 140ms) var(--op-ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1)), border-color var(--op-motion-fast, 140ms) ease;
+}
+.op-cf-gallery-ag .op-cf-gallery-thumb {
+  width: 116px;
+  height: 66px;
+}
+.op-cf-gallery-thumb:hover {
+  transform: translateY(-1px) scale(1.02);
+  border-color: var(--op-accent, #669DF6);
 }
 .op-cf-gallery-thumb img {
   width: 100%;
@@ -717,28 +1131,112 @@ body:not([data-ds-dark-theme]) .op-cf-error-guard {
   object-fit: cover;
   display: block;
 }
+.op-cf-gallery-more {
+  appearance: none;
+  flex: 0 0 auto;
+  min-width: 68px;
+  height: 66px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.18));
+  background: color-mix(in srgb, var(--op-surface-2, rgba(28, 30, 40, 0.72)) 78%, transparent);
+  color: var(--op-ink-1, #F2F2F5);
+  font: 600 12.5px/1 var(--op-font-mono, ui-monospace, monospace);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color var(--op-motion-fast, 140ms) ease, background-color var(--op-motion-fast, 140ms) ease;
+}
+.op-cf-gallery-more:hover {
+  border-color: var(--op-accent, #669DF6);
+  background: var(--op-accent-soft, rgba(102, 157, 246, 0.16));
+}
+
+/* 6. Upgraded Multi-Image Frosted Lightbox */
 .op-cf-lightbox {
   position: fixed;
   inset: 0;
   z-index: 2147483120;
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 24px 20px;
+  background: rgba(6, 8, 14, 0.78);
+  backdrop-filter: var(--op-blur-modal, blur(26px) saturate(140%));
+  -webkit-backdrop-filter: var(--op-blur-modal, blur(26px) saturate(140%));
+}
+.op-cf-lightbox-bar {
+  width: 100%;
+  max-width: 1200px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #F2F2F5;
+  font: 500 13px/1.4 var(--op-font-sans, system-ui, sans-serif);
+}
+.op-cf-lightbox-caption {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.op-cf-lightbox-counter {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-family: var(--op-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.op-cf-lightbox-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: rgba(6, 8, 12, 0.72);
-  backdrop-filter: var(--op-backdrop-blur, blur(8px));
-  -webkit-backdrop-filter: var(--op-backdrop-blur, blur(8px));
+  gap: 16px;
 }
 .op-cf-lightbox-img {
-  max-width: min(92vw, 1200px);
-  max-height: 86vh;
+  max-width: min(84vw, 1140px);
+  max-height: 74vh;
   border-radius: 12px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+  object-fit: contain;
+}
+.op-cf-lightbox-nav {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  background: rgba(20, 22, 30, 0.78);
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.op-cf-lightbox-nav:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: var(--op-accent, #669DF6);
 }
 .op-cf-lightbox-close {
-  position: fixed;
-  top: 18px;
-  right: 20px;
+  appearance: none;
+  flex: 0 0 auto;
   width: 34px;
   height: 34px;
   border-radius: 999px;
@@ -747,7 +1245,63 @@ body:not([data-ds-dark-theme]) .op-cf-error-guard {
   background: rgba(20, 22, 28, 0.85);
   color: #fff;
   font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+}
+.op-cf-lightbox-rail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(92vw, 960px);
+  overflow-x: auto;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(16, 18, 26, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  scrollbar-width: none;
+}
+.op-cf-lightbox-rail::-webkit-scrollbar {
+  display: none;
+}
+.op-cf-lightbox-thumb {
+  appearance: none;
+  flex: 0 0 auto;
+  padding: 0;
+  width: 60px;
+  height: 38px;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1.5px solid transparent;
+  opacity: 0.62;
+  background: rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  transition: opacity 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.op-cf-lightbox-thumb[data-active="1"] {
+  opacity: 1;
+  border-color: var(--op-accent, #669DF6);
+  transform: scale(1.05);
+}
+.op-cf-lightbox-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Reduced motion & motion-off gates */
+html[data-dsh-prism="on"][data-dsh-prism-motion="off"] [data-variant="think"] [class*="_thinkBody"],
+html[data-dsh-prism="on"][data-dsh-prism-motion="off"] [data-variant="think"][data-op-cf-think-live="1"] [data-disclosure-row] [class*="_leading"],
+html[data-dsh-prism="on"][data-dsh-prism-battery-saver="1"] [data-variant="think"][data-op-cf-think-live="1"] [data-disclosure-row] [class*="_leading"] {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-dsh-prism="on"] [data-variant="think"] [class*="_thinkBody"],
+  html[data-dsh-prism="on"] [data-variant="think"][data-op-cf-think-live="1"] [data-disclosure-row] [class*="_leading"] {
+    animation: none !important;
+  }
 }
 
 /* Enhanced Side-Panel Vertical Tabs Rail, Compact Icon Mode & Sash Splitter */

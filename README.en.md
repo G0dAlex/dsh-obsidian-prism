@@ -14,7 +14,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 
 <p>
   <a href="https://github.com/Lumid0uce/dsh-obsidian-prism/releases"><img src="https://img.shields.io/github/v/release/Lumid0uce/dsh-obsidian-prism?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-1.2.15-0f172a?style=flat-square" alt="Version 1.2.15" />
+  <img src="https://img.shields.io/badge/Version-1.2.16-0f172a?style=flat-square" alt="Version 1.2.16" />
   <img src="https://img.shields.io/badge/DSH-0.2.3%2B%20%7C%200.3.x%20%7C%200.4.0--rc.2-1e293b?style=flat-square" alt="DSH Compatibility" />
   <img src="https://img.shields.io/badge/Dependencies-0%20Runtime-10b981?style=flat-square" alt="Zero Runtime Dependencies" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
@@ -139,10 +139,10 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 
 ### Option A: Install from GitHub Release Tarball (Recommended)
 
-The command below installs [v1.2.15](https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.15). You can also paste the `.tgz` URL into the DSH Desktop plugin manager. Option B tracks `main`, which may differ from this release.
+The command below installs [v1.2.16](https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.16). You can also paste the `.tgz` URL into the DSH Desktop plugin manager. Option B tracks `main`, which may differ from this release.
 
 ```bash
-dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.2.15/dsh-obsidian-prism-1.2.15.tgz
+dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.2.16/dsh-obsidian-prism-1.2.16.tgz
 ```
 
 ### Option B: Install from GitHub `main` or Local Checkout
@@ -190,7 +190,7 @@ Press `Ctrl+R` in DSH to hot-reload client changes; use **Prism Dock → System 
 
 ```bash
 npm run build      # Compile zero-dep index.js and client.js from src/
-npm test           # Run 337 tests without installing dependencies
+npm test           # Run 354 tests without installing dependencies
 npm run verify     # Run npm run build followed by npm test
 npm run test:dom   # Optional DOM tests; run npm install first for jsdom
 npm pack           # Create distributable .tgz plugin tarball
@@ -237,9 +237,9 @@ For machine-readable citation metadata, see [`CITATION.cff`](./CITATION.cff).
   author       = {Lumid0uce and RMvdesi (Upstream)},
   title        = {{Prism Optical for DSH: Community GPL-3.0 Port of Obsidian Prism for DeepSeek Harness}},
   year         = {2026},
-  version      = {1.2.15},
+  version      = {1.2.16},
   license      = {GPL-3.0-only},
-  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.15}
+  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.16}
 }
 ```
 

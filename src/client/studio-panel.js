@@ -2658,6 +2658,26 @@ export function createStudioPanel(store, services = {}) {
           renderToggle(t('lblChatFileChips'), t('descChatFileChips'), cfg.chatFileChips !== false, (v) => store.update({ chatFileChips: v })),
           renderToggle(t('lblSideStage'), t('descSideStage'), cfg.sideStage !== false, (v) => store.update({ sideStage: v })),
           renderToggle(t('lblCodexFlow'), t('descCodexFlow'), cfg.codexFlow !== false, (v) => store.update({ codexFlow: v })),
+          renderSegmented(
+            t('lblThinkingFlowStyle'),
+            t('descThinkingFlowStyle'),
+            cfg.thinkingFlowStyle || 'antigravity',
+            [
+              ['antigravity', t('optFlowAntigravity')],
+              ['native', t('optFlowNative')],
+            ],
+            (v) => store.update({ thinkingFlowStyle: v })
+          ),
+          renderSegmented(
+            t('lblTodoDisplayMode'),
+            t('descTodoDisplayMode'),
+            cfg.todoDisplayMode || 'antigravity',
+            [
+              ['antigravity', t('optTodoAntigravity')],
+              ['native', t('optTodoNative')],
+            ],
+            (v) => store.update({ todoDisplayMode: v })
+          ),
           renderToggle(t('lblSidePanelVtabs'), t('descSidePanelVtabs'), cfg.sidePanelVtabs === true, (v) => store.update({ sidePanelVtabs: v })),
           renderToggle(t('lblCodeFold'), t('descCodeFold'), cfg.codeFold, (v) => store.update({ codeFold: v })),
           renderToggle(t('lblSingleTildeGuard'), t('descSingleTildeGuard'), cfg.singleTildeGuard !== false, (v) => store.update({ singleTildeGuard: v })),

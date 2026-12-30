@@ -56,6 +56,8 @@ const HTML_ATTRS = [
   'data-dsh-prism-overlay-scroll',
   'data-dsh-prism-ag-header',
   'data-dsh-prism-file-chips',
+  'data-dsh-prism-flow-style',
+  'data-dsh-prism-todo-mode',
   'data-dsh-prism-conflict-mode',
   'data-dsh-prism-ext-theme',
   'data-dsh-prism-ext-theme-yield',
@@ -128,6 +130,7 @@ export function syncHtmlAttributes(cfg) {
   setAttrIfChanged(root, 'data-dsh-prism', active ? 'on' : 'off')
   if (!active) {
     removeAttrIfPresent(root, 'data-dsh-prism-hero-active')
+    removeAttrIfPresent(root, 'data-dsh-prism-todo-mode')
     return
   }
   setAttrIfChanged(root, 'data-dsh-prism-palette', cfg.palette)
@@ -163,6 +166,8 @@ export function syncHtmlAttributes(cfg) {
   setAttrIfChanged(root, 'data-dsh-prism-overlay-scroll', cfg.overlayScrollbar !== false ? '1' : '0')
   setAttrIfChanged(root, 'data-dsh-prism-ag-header', cfg.antigravityHeader !== false ? '1' : '0')
   setAttrIfChanged(root, 'data-dsh-prism-file-chips', cfg.chatFileChips !== false ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-flow-style', cfg.codexFlow !== false ? (cfg.thinkingFlowStyle || 'antigravity') : 'native')
+  setAttrIfChanged(root, 'data-dsh-prism-todo-mode', cfg.todoDisplayMode === 'native' ? 'native' : 'antigravity')
   setAttrIfChanged(root, 'data-dsh-prism-conflict-mode', cfg.conflictMode || 'smart')
   setAttrIfChanged(root, 'data-dsh-prism-chrome', cfg.chromeMatch)
 }

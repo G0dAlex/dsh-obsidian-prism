@@ -27,6 +27,7 @@ import { createNonGitDiffController } from './features/non-git-diff.js'
 import { createOmniPreviewController } from './features/omni-preview.js'
 import { createSideStageController } from './features/side-stage.js'
 import { createCodexFlowController } from './features/codex-flow.js'
+import { createTodoInlineController } from './features/todo-inline.js'
 import { createSidePanelVtabsController } from './features/side-panel-vtabs.js'
 import { createPromptEnhancerController } from './features/prompt-enhancer.js'
 import { createPromptHintsController } from './features/prompt-hints.js'
@@ -147,6 +148,7 @@ export function createClientPlugin(React, bundledCss, version, buildHash = (type
           const omniPreview = createOmniPreviewController(ctx, store)
           const sideStage = createSideStageController(store)
           const codexFlow = createCodexFlowController(store)
+          const todoInline = createTodoInlineController(store, ctx, React)
           const sidePanelVtabs = createSidePanelVtabsController(store)
           const promptEnhancer = createPromptEnhancerController(store, { ctx })
           const promptHints = createPromptHintsController(store)
@@ -237,6 +239,7 @@ export function createClientPlugin(React, bundledCss, version, buildHash = (type
             try { nonGitDiff.dispose() } catch { /* ignore */ }
             try { omniPreview.dispose() } catch { /* ignore */ }
             try { sideStage.dispose() } catch { /* ignore */ }
+            try { todoInline.dispose() } catch { /* ignore */ }
             try { codexFlow.dispose() } catch { /* ignore */ }
             try { sidePanelVtabs.dispose() } catch { /* ignore */ }
             try { promptEnhancer.dispose() } catch { /* ignore */ }

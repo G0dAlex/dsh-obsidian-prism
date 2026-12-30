@@ -298,6 +298,11 @@ try {
   await flushAsync()
   assert.equal(openedResources.length, 6, 'Confirmed missing file must NOT pop open a broken red error tab')
   assert.equal(codeMissing.getAttribute('data-op-chip-missing'), '1')
+  const missingToast = d.getElementById('dsh-prism-chip-toast')
+  assert.ok(missingToast, 'Confirmed missing file must show visible #dsh-prism-chip-toast feedback')
+  assert.equal(missingToast.getAttribute('role'), 'status')
+  assert.equal(missingToast.getAttribute('data-visible'), '1')
+  assert.ok(missingToast.textContent.includes('nonexistent-demo-file.js'))
 
   // 8. Keyboard `Enter` activation, `~/...` expansion, turn directory hint resolution, & `file://` anchor preview
   const listCallsBeforeCached = listCalls
@@ -336,10 +341,11 @@ try {
   assert.equal(openedResources.length, 10, 'Non-collapsed text selection must suppress preview open')
   sel.removeAllRanges()
 
-  // 9. Toggling off disconnects observer/listeners and strips every attribute losslessly
+  // 10. Toggling off disconnects observer/listeners and strips every attribute and toast losslessly
   cfg.chatFileChips = false
   notifyStore(cfg)
   assert.equal(controller.getDebugState().observing, false)
+  assert.equal(d.getElementById('dsh-prism-chip-toast'), null)
   assert.equal(
     d.querySelectorAll('[data-op-file-chip], [data-op-gh-chip], [data-op-chip-wrapper], [data-op-chip-clickable], [data-op-chip-tabindex]').length,
     0,
@@ -354,6 +360,7 @@ try {
 
   controller.dispose()
   assert.equal(controller.getDebugState().observing, false)
+  assert.equal(d.getElementById('dsh-prism-chip-toast'), null)
   assert.equal(
     d.querySelectorAll('[data-op-file-chip], [data-op-gh-chip], [data-op-chip-wrapper], [data-op-chip-clickable], [data-op-chip-tabindex]').length,
     0,
@@ -361,4 +368,164 @@ try {
 } finally {
   controller?.dispose()
   w.close()
+}
+
+// ── Regression Scenario B: Cross-workspace DSH desktop profile (`pnpm-workspace.yaml` & `package.json`),
+//    compacted session, non-C:\Users cwd (`E:\Deepseek Ordinary Work`), `remote.$host.home`,
+//    throwing `openResource()` when `mounted` is undefined -> `openResourceIn` + collapsed sidebar expand,
+//    and independent late `ctx.inject(['remote:workspaceFiles'])` without `remote:fileReferences` ──
+{
+  const { window: w2 } = new JSDOM(`<!doctype html><body>
+    <div data-conversation-content data-conversation-session="sess-plugin-update">
+      <article class="GRA1Wq_markdown" data-message-bubble>
+        <p>
+          更新已完成：<code>dsh-purge-community</code> 已安装到 desktop profile。
+          原因：<code id="profile-pnpm">pnpm-workspace.yaml</code> 里有一条 override，而 <code id="profile-pkg">package.json</code> 里写的已经是 1.9.3。
+          历史压缩引用：<code id="compact-file">compact-note.md</code>，缺失示例：<code id="profile-missing">ghost.yaml</code>。
+        </p>
+      </article>
+    </div>
+  </body>`, { runScripts: 'outside-only', url: 'https://example.invalid/' })
+  const d2 = w2.document
+  let ctrl2 = null
+  try {
+    const openedIn = []
+    let expanded = false
+    let lateWfCb = null
+    let searchCalls2 = 0
+    const existing2 = new Set([
+      'c:/users/demo/.dsh/profiles/desktop/pnpm-workspace.yaml',
+      'c:/users/demo/.dsh/profiles/desktop/package.json',
+      'c:/users/demo/.dsh/profiles/desktop/node_modules/dsh-purge-community/package.json',
+      'd:/archive/notes/compact-note.md',
+    ])
+    const lateWorkspaceFiles = {
+      async stat(_sid, loc) {
+        const norm = String(loc?.path || '').replace(/\\/g, '/').toLowerCase()
+        return existing2.has(norm) ? { ok: true, value: { size: 512 } } : { ok: false, error: { code: 'workspace-file/not-found' } }
+      },
+      // Simulate a stalled ripgrep search on a huge workspace that ignores `signal` for pnpm-workspace.yaml!
+      // Step 1.5B fast directRoots stat resolves desktop profile files immediately without ever stalling on search!
+      search(_sid, _loc, req) {
+        searchCalls2 += 1
+        if (req?.query === 'pnpm-workspace.yaml') return new Promise(() => {})
+        return Promise.resolve({ ok: true, value: { matches: [], truncated: false, incomplete: false } })
+      },
+    }
+    const binding2 = { sessionId: 'sess-plugin-update' }
+    const ctx2 = {
+      get(name) {
+        if (name === 'sidebarRight') {
+          return {
+            // DSH 0.4.0-rc.2: mounted is undefined -> openResource() throws require() error!
+            mounted: { getSnapshot: () => undefined },
+            openTabs: { getSnapshot: () => [] },
+            isExpanded: () => expanded,
+            toggleExpanded: () => { expanded = !expanded },
+            openResource() { throw new Error('sidebarRight: no session surface is mounted') },
+            openResourceIn(sid, url, opts) { openedIn.push({ sid, url, opts }) },
+          }
+        }
+        if (name === 'sessions') {
+          return {
+            list: { getSnapshot: () => ({ byId: { 'sess-plugin-update': { id: 'sess-plugin-update', cwd: 'E:\\Deepseek Ordinary Work' } } }) },
+            binding: (sid) => (sid === 'sess-plugin-update' ? binding2 : undefined),
+          }
+        }
+        if (name === 'uiConversation') {
+          return {
+            binding: (b) => b === binding2 ? {
+              target: (t) => t === 'chat' ? {
+                getSnapshot: () => ({
+                  nodes: {
+                    values: () => [
+                      {
+                        kind: 'manual-compaction',
+                        data: {
+                          compaction: { summary: 'Archived reference: D:\\archive\\notes\\compact-note.md' },
+                        },
+                      },
+                    ],
+                  },
+                }),
+              } : null,
+            } : null,
+          }
+        }
+        if (name === 'connection') {
+          return { generation: { getSnapshot: () => ({ host: { home: 'C:\\Users\\demo' } }) } }
+        }
+        // Notice: `remote:workspaceFiles` is NOT available yet at boot, and `remote:fileReferences` NEVER mounts!
+        return undefined
+      },
+      inject(deps, cb) {
+        if (deps.length === 1 && deps[0] === 'remote:workspaceFiles') {
+          lateWfCb = cb
+          return () => { lateWfCb = null }
+        }
+        return () => {}
+      },
+    }
+    const store2 = { get: () => ({ enabled: true, chatFileChips: true, language: 'zh-CN' }), subscribe: () => () => {} }
+    let factory2 = null
+    w2.__ModuleLoader__ = { load(def) { factory2 = def.factory } }
+    w2.eval(source.replace(
+      'return createClientPlugin(React, BUNDLED_CSS, VERSION)',
+      'return { createChatFileChipsController }'
+    ))
+    ctrl2 = factory2(() => null).createChatFileChipsController(store2, { document: d2, ctx: ctx2 })
+
+    // Mount only `remote:workspaceFiles` late (without `remote:fileReferences`)
+    assert.ok(lateWfCb, 'Controller must inject remote:workspaceFiles independently of remote:fileReferences')
+    lateWfCb({ get: (k) => (k === 'remote:workspaceFiles' ? lateWorkspaceFiles : undefined) })
+
+    // 1. Clicking `pnpm-workspace.yaml` resolves fast to `~/.dsh/profiles/desktop/pnpm-workspace.yaml` via openResourceIn
+    //    + expands sidebar, without waiting on the stalled `workspaceFiles.search`!
+    d2.getElementById('profile-pnpm').click()
+    await flushAsync()
+    assert.equal(openedIn.length, 1)
+    assert.equal(searchCalls2, 0, 'Desktop profile directRoots stat must resolve without calling hanging search')
+    assert.equal(openedIn[0].sid, 'sess-plugin-update')
+    assert.equal(
+      openedIn[0].url,
+      'dsh-resource://file/session/sess-plugin-update/C:/Users/demo/.dsh/profiles/desktop/pnpm-workspace.yaml',
+    )
+    assert.equal(expanded, true, 'Collapsed right sidebar must be expanded when opening a chip preview')
+
+    // 2. Clicking sibling `package.json` in a desktop profile turn resolves to `~/.dsh/profiles/desktop/package.json`
+    //    (NOT `node_modules/dsh-purge-community/package.json`) with 0 search calls
+    d2.getElementById('profile-pkg').click()
+    await flushAsync()
+    assert.equal(openedIn.length, 2)
+    assert.equal(searchCalls2, 0)
+    assert.equal(
+      openedIn[1].url,
+      'dsh-resource://file/session/sess-plugin-update/C:/Users/demo/.dsh/profiles/desktop/package.json',
+    )
+
+    // 3. Compacted session node (`manual-compaction`) path resolves cleanly via fast memoryHints.files stat (0 search calls)
+    d2.getElementById('compact-file').click()
+    await flushAsync()
+    assert.equal(openedIn.length, 3)
+    assert.equal(searchCalls2, 0)
+    assert.equal(
+      openedIn[2].url,
+      'dsh-resource://file/session/sess-plugin-update/D:/archive/notes/compact-note.md',
+    )
+
+    // 4. Missing file shows localized Chinese toast + missing attribute instead of dead silence
+    const ghostEl = d2.getElementById('profile-missing')
+    ghostEl.click()
+    await flushAsync()
+    assert.equal(openedIn.length, 3)
+    assert.equal(ghostEl.getAttribute('data-op-chip-missing'), '1')
+    const zhToast = d2.getElementById('dsh-prism-chip-toast')
+    assert.ok(zhToast && zhToast.textContent.includes('未找到文件：ghost.yaml'))
+
+    ctrl2.dispose()
+    assert.equal(d2.getElementById('dsh-prism-chip-toast'), null)
+  } finally {
+    ctrl2?.dispose()
+    w2.close()
+  }
 }

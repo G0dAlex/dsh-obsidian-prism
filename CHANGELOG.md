@@ -2,6 +2,22 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.16] - 2026-12-30 (Antigravity 极简思考轨迹、对话内嵌任务卡双模式与文件芯片秒开优化)
+
+- **Antigravity 极简思考与执行轨迹（`codex-flow.js`, `workbench.css`, `wallpaper-optics.css`, `config-schema.js`, `studio-panel.js`, `i18n.js`, `test/thinking-flow.test.mjs`）**：
+  - 在 Prism Studio → **工作台** 新增「思考与执行轨迹样式」（`thinkingFlowStyle`），默认启用 `Antigravity 极简轨迹`，随时可一键切回 `DSH 原生卡片`，完整保留 100% DSH 原生 SVG 图标且零 React DOM 节点搬运。
+  - **流式思考智能展开与紧凑收拢**：实时思考自动展开并显示中文计时徽章 `正在思考 · N 秒`，思考结束后自动定格为 `思考了 N 秒` 并收拢为极简单行 `[DSH图标] 思考 [思考了 N 秒]`（隐藏 DSH 截断英文原句预览），同时在 `MutationObserver` 同步阶段即时捕获 `<160ms` 短思考时长；只要手动点击过展开/收起即尊重用户意图。
+  - **报错工具行高亮与壁纸可读性精修**：工具或程序调用失败时自动展开并打上 `执行失败` 中文徽章，深色壁纸下采用高对比浅珊瑚红文字配酒红半透磨砂外壳，并将嵌套的纯黑 `输出`（`_ioCard` / `ToolDetails`）同步改造成半透磨砂玻璃；亮壁纸下整体提亮思考、工具、步骤头与上下文注入行的前景亮度与柔阴影；新增可折叠 `过程图片 · N 张 ^` 横向缩略图条、行内右侧迷你缩略图与多图磨砂灯箱。
+- **任务清单双模式：Antigravity 对话内嵌 ⇄ DSH 原生底部停靠 + 桌宠锚点修复（`todo-inline.js`, `todo-inline.css`, `pixel-mascots.js`, `test/todo-inline.test.mjs`）**：
+  - 在 Prism Studio → **工作台** 新增独立开关「任务清单显示形式」（`todoDisplayMode`），支持随时在 `Antigravity 对话内嵌`（默认）与 `DSH 原生底部停靠` 之间切换。
+  - **对话内嵌模式**：通过 DSH 官方 `conversation.input.dock` 槽位挂载无头桥接组件实时订阅 `useProjection('todos')`（即使原生面板默认折叠也能 100% 同步），在 AI 轮次头部旁挂出可点击进度胶囊 `[ ○ N/M 步 ]` / `[ ✓ N/N 步 ]`（进行中自动展开磨砂清单卡、全部完成后自动收成紧凑胶囊、支持手动切换并保留同会话多轮快照），同时纯 CSS 隐藏底部重复的原生 `TodoPanel`。
+  - **原生底部模式融合与桌宠让位**：消除原生底部 `TodoPanel` 玻璃断层与宽度缩水问题（与输入框拉齐透明度/壁纸提色/宽度并增加 `8px` 呼吸间距，修复进行中脉冲光环左边缘裁切）；修复 `pixel-mascots.js` 的 `findQueuedRoofAnchor`，纳入 `[data-testid="todo-panel"]` 屋顶锚点与 `ResizeObserver` 动态重排，确保原生模式下桌宠稳稳站上任务卡顶边绝不压字。
+- **对话文件芯片点击失灵修复与秒开优化（`chat-file-chips.js`, `chat-file-chips.css`, `test/chat-file-chips.test.mjs`, `test/chat-file-chips-dom.mjs`）**：
+  - 修复文件芯片点击无反应与跨工作区（如 `~/.dsh/profiles/desktop`）及 `/compact` 压缩节点解析失败、壁纸暗色 `!important` 覆盖悬停/失效态以及 `sidebarRight.openResource()` 异常未捕获问题，并新增轻量级提示吐司 `#dsh-prism-chip-toast`。
+  - 重排 `resolveViaRemote()` 探测顺序，将 `memoryHints.files` / `memoryHints.dirs` 与高置信跨工作区根目录的并发 O(1) `stat` 探测提前至全库 `workspaceFiles.search`（ripgrep）与 `fileReferences.list` 之前，并增强工具行 `[class*="_fileTargetLink"]` 与结构化参数路径提取，彻底消除点击已读取文件（如 `IMG optics.webp`）时 2–3 秒转圈。
+- **社区与安全文档中英双语规范化（`.github/`）**：
+  - 重整 `.github/CODE_OF_CONDUCT.md`、`.github/CONTRIBUTING.md`、`.github/SECURITY.md` 与 Issue/PR 模板为清晰的简体中文 + English 分区结构。
+
 ## [1.2.15] - 2026-12-30 (全局 UI 材质动效统一、遥测水瓶自适应配色、全仓深度性能优化与 README 宣传画廊)
 
 - **上下文药水瓶与遥测浮卡（`#dsh-prism-pulse-popover`）全局配色与磨砂质感统一（`telemetry.css`, `wallpaper-optics.css`, `vial-core.js`, `session-telemetry.js`）**：

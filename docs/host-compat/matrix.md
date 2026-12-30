@@ -1,6 +1,6 @@
 # DeepSeek Harness (DSH) Host Compatibility Matrix
 
-Verified compatibility status of **`dsh-obsidian-prism` (`v1.2.15+`)** across DeepSeek Harness desktop & web host releases. Every check below is verified directly against live DSH host bundles (`app.asar` / Cordis slots / CSS token sheets) and enforced by automated tests in `npm run verify`.
+Verified compatibility status of **`dsh-obsidian-prism` (`v1.2.16+`)** across DeepSeek Harness desktop & web host releases. Every check below is verified directly against live DSH host bundles (`app.asar` / Cordis slots / CSS token sheets) and enforced by automated tests in `npm run verify`.
 
 | DSH Host Version | Status | Compatibility Gate (`engines.dsh`) | Key Verified Contracts & Adaptations |
 | :--- | :--- | :--- | :--- |

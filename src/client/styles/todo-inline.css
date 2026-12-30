@@ -1,0 +1,419 @@
+/* ============================================================================
+ * Prism Optical for DSH — Task Checklist Modes (`todo-inline.css`)
+ *
+ * Loaded immediately after `wallpaper-optics.css` so both display modes own
+ * crisp glass parity cleanly across Dark/Light & Wallpaper/Non-Wallpaper:
+ *
+ *   Mode A (`data-dsh-prism-todo-mode="antigravity"`):
+ *     - Hides DSH's native bottom `section[data-testid="todo-panel"]` while keeping
+ *       `[data-slot="conversation.input.dock"]` mounted so our React projection bridge
+ *       receives live updates.
+ *     - Styles `.op-ti-pill` (inline progress capsule beside `button[data-turn-process]`)
+ *       and `.op-ti-card` (frosted collapsible checklist card above step trajectory).
+ *
+ *   Mode B (`data-dsh-prism-todo-mode="native"`):
+ *     - Harmonizes DSH's native bottom `section[data-testid="todo-panel"]` with exact
+ *       `[data-composer-card]` glass tint/opacity/specular rim, aligned composer width
+ *       with an 8px breathing gap, and zero pulse-halo clipping on `in_progress` glyphs.
+ *
+ * Hard gates: zero relational pseudo-class selectors, zero undefined `--op-*` variables, explicit
+ * `corner-shape: round !important;` on every circular / pill element.
+ * ========================================================================== */
+
+@keyframes op-ti-pulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--op-amber, #FBBC04) 48%, transparent),
+      0 0 8px color-mix(in srgb, var(--op-amber, #FBBC04) 26%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--op-amber, #FBBC04) 22%, transparent),
+      0 0 12px color-mix(in srgb, var(--op-amber, #FBBC04) 40%, transparent);
+  }
+}
+
+/* ==========================================================================
+ * MODE A — Antigravity In-Chat Collapsible Task Checklist
+ * ========================================================================== */
+
+/* Hide DSH's native bottom todo panel visually without hiding `[data-slot="conversation.input.dock"]` */
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="antigravity"] section[data-testid="todo-panel"] {
+  display: none !important;
+}
+
+/* Dedicated turn-process header wrapper (`data-chat-flow-kind="turn-process"`):
+ * inline row so `.op-ti-pill` sits right beside `已完成，用时 Xm ∨` and `.op-ti-card`
+ * breaks cleanly onto the full-width row below. */
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="antigravity"] [data-op-ti-header-row="1"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="antigravity"] [data-op-ti-header-row="1"] > button[data-turn-process] {
+  width: auto !important;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="antigravity"] [data-op-ti-header-row="1"] > .op-ti-card {
+  flex: 0 0 100%;
+  width: 100%;
+}
+
+/* Inline button fallback when `button[data-turn-process]` shares parent with turn body */
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="antigravity"] button[data-turn-process][data-op-ti-inline-btn="1"] {
+  display: inline-flex !important;
+  width: auto !important;
+  vertical-align: middle;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="antigravity"] button[data-turn-process][data-op-ti-inline-btn="1"] + .op-ti-pill {
+  margin-left: 10px;
+  vertical-align: middle;
+}
+
+/* 1. Inline Progress Pill Button (`.op-ti-pill`) */
+.op-ti-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin: 0;
+  padding: 3px 10px 3px 8px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.14));
+  background-color: color-mix(in srgb, var(--op-popover, rgba(23, 24, 30, 0.88)) 80%, transparent);
+  color: var(--op-ink-1, var(--dsw-alias-label-primary));
+  font-family: var(--op-font-sans, system-ui, sans-serif);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  box-shadow:
+    inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.10)),
+    var(--op-shadow-1, 0 2px 6px rgba(0, 0, 0, 0.24));
+  transition:
+    background-color var(--op-motion-fast, 140ms) ease,
+    border-color var(--op-motion-fast, 140ms) ease,
+    color var(--op-motion-fast, 140ms) ease,
+    box-shadow var(--op-motion-fast, 140ms) ease;
+}
+
+.op-ti-pill:hover {
+  border-color: var(--op-line-3, rgba(220, 230, 255, 0.24));
+  background-color: color-mix(in srgb, var(--op-surface-2, #1C1C22) 86%, transparent);
+}
+
+.op-ti-pill:focus-visible {
+  outline: 2px solid var(--op-accent, #669DF6);
+  outline-offset: 2px;
+}
+
+body:not([data-ds-dark-theme]) .op-ti-pill {
+  background-color: color-mix(in srgb, var(--op-popover, #FFFFFF) 92%, transparent);
+  border-color: var(--op-line-2, rgba(15, 23, 42, 0.14));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    var(--op-shadow-1, 0 1px 3px rgba(15, 23, 42, 0.08));
+}
+
+body:not([data-ds-dark-theme]) .op-ti-pill:hover {
+  background-color: color-mix(in srgb, var(--op-surface-1, #FFFFFF) 98%, transparent);
+  border-color: var(--op-line-3, rgba(15, 23, 42, 0.22));
+}
+
+.op-ti-pill-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  corner-shape: round !important;
+  color: var(--op-ink-3, var(--dsw-alias-label-tertiary));
+}
+
+.op-ti-pill[data-op-ti-state="running"] .op-ti-pill-icon {
+  color: var(--op-amber, #FBBC04);
+  animation: op-ti-pulse 2.2s ease-in-out infinite;
+}
+
+.op-ti-pill[data-op-ti-state="done"] .op-ti-pill-icon {
+  color: color-mix(in srgb, var(--op-amber, #FBBC04) 88%, #D97706);
+}
+
+body:not([data-ds-dark-theme]) .op-ti-pill[data-op-ti-state="running"] .op-ti-pill-icon,
+body:not([data-ds-dark-theme]) .op-ti-pill[data-op-ti-state="done"] .op-ti-pill-icon {
+  color: #D97706;
+}
+
+.op-ti-pill-label {
+  line-height: 1.2;
+}
+
+/* 2. Collapsible Frosted Checklist Card (`.op-ti-card`) */
+.op-ti-card {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  margin: 0;
+  transition:
+    grid-template-rows var(--op-motion-pop, 190ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity var(--op-motion-fast, 140ms) var(--op-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    margin var(--op-motion-pop, 190ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)),
+    visibility 0ms linear var(--op-motion-pop, 190ms);
+}
+
+.op-ti-card[data-op-ti-open="1"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  margin: 8px 0 10px;
+  transition:
+    grid-template-rows var(--op-motion-pop, 190ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity var(--op-motion-pop, 190ms) var(--op-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    margin var(--op-motion-pop, 190ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)),
+    visibility 0ms linear 0ms;
+}
+
+.op-ti-card-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.op-ti-card-surface {
+  border-radius: var(--op-radius-md, 12px);
+  border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.14));
+  background-color: color-mix(in srgb, var(--op-popover, rgba(23, 24, 30, 0.90)) 80%, transparent);
+  padding: 10px 14px;
+  box-shadow:
+    inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.10)),
+    var(--op-shadow-2, 0 8px 22px -6px rgba(0, 0, 0, 0.42));
+}
+
+body:not([data-ds-dark-theme]) .op-ti-card-surface {
+  background-color: color-mix(in srgb, var(--op-popover, #FFFFFF) 92%, transparent);
+  border-color: var(--op-line-2, rgba(15, 23, 42, 0.13));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    var(--op-shadow-2, 0 6px 18px -4px rgba(15, 23, 42, 0.10));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) .op-ti-pill,
+html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) .op-ti-card-surface {
+  backdrop-filter: var(--op-blur-float, blur(20px) saturate(138%));
+  -webkit-backdrop-filter: var(--op-blur-float, blur(20px) saturate(138%));
+}
+
+.op-ti-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+}
+
+.op-ti-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  font-family: var(--op-font-sans, system-ui, sans-serif);
+  font-size: 13px;
+  line-height: 1.48;
+  color: var(--op-ink-2, var(--dsw-alias-label-secondary));
+}
+
+.op-ti-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 50%;
+  corner-shape: round !important;
+  color: var(--op-ink-3, var(--dsw-alias-label-tertiary));
+}
+
+.op-ti-item-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.op-ti-item[data-status="in_progress"] {
+  color: var(--op-ink-1, var(--dsw-alias-label-primary));
+  font-weight: 500;
+}
+
+.op-ti-item[data-status="in_progress"] .op-ti-item-icon {
+  color: var(--op-amber, #FBBC04);
+  animation: op-ti-pulse 2.2s ease-in-out infinite;
+}
+
+.op-ti-item[data-status="pending"] {
+  color: var(--op-ink-3, var(--dsw-alias-label-tertiary));
+}
+
+.op-ti-item[data-status="completed"] {
+  color: var(--op-ink-2, var(--dsw-alias-label-secondary));
+  opacity: 0.78;
+}
+
+.op-ti-item[data-status="completed"] .op-ti-item-icon {
+  color: color-mix(in srgb, var(--op-amber, #FBBC04) 86%, #D97706);
+}
+
+body:not([data-ds-dark-theme]) .op-ti-item[data-status="in_progress"] .op-ti-item-icon,
+body:not([data-ds-dark-theme]) .op-ti-item[data-status="completed"] .op-ti-item-icon {
+  color: #D97706;
+}
+
+/* Mode A Wallpaper Glass Parity — Dark Wallpaper */
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="antigravity"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] .op-ti-pill,
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="antigravity"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] .op-ti-card-surface {
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 38), clamp(0.46, calc(var(--op-wp-glass-input-a, 0.62) - 0.10), 0.60)) !important;
+  background-image: linear-gradient(172deg, rgba(255, 255, 255, 0.085) 0%, rgba(var(--op-wp-prism-0-rgb, 180, 150, 230), 0.07) 42%, rgba(var(--op-wp-glass-rgb, 24, 20, 38), 0.05) 100%) !important;
+  border-color: rgba(var(--op-wp-prism-0-rgb, 180, 150, 230), 0.24) !important;
+  box-shadow:
+    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)),
+    0 10px 26px -10px rgba(0, 0, 0, 0.44) !important;
+  text-shadow: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="antigravity"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] .op-ti-pill:hover {
+  background-color: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.66) !important;
+  border-color: rgba(var(--op-wp-prism-0-rgb, 180, 150, 230), 0.42) !important;
+}
+
+/* Mode A Wallpaper Glass Parity — Light Wallpaper */
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="antigravity"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) .op-ti-pill,
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="antigravity"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) .op-ti-card-surface {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.78) !important;
+  background-image: linear-gradient(176deg, rgba(255, 255, 255, 0.72), rgba(var(--op-wp-prism-0-rgb, 102, 157, 246), 0.06) 44%, transparent) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 8px 22px -10px rgba(15, 23, 42, 0.16) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="antigravity"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) .op-ti-pill:hover {
+  background-color: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.90) !important;
+  border-color: rgba(var(--op-wp-brand-rgb, 37, 99, 235), 0.30) !important;
+}
+
+/* ==========================================================================
+ * MODE B — Harmonized DSH Native Bottom Todo Dock
+ * ========================================================================== */
+
+/* 1 & 2. Aligned Composer Width + 8px Breathing Gap + Non-Wallpaper Composer Glass Parity */
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="native"] section[data-testid="todo-panel"] {
+  width: calc(100% - var(--dsh-composer-side-clearance, 0px) * 2) !important;
+  max-width: var(--dsh-composer-card-max-width, 100%) !important;
+  margin: 0 auto 8px !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--op-line-2, rgba(218, 228, 255, 0.14)) !important;
+  background-color: color-mix(in srgb, var(--op-surface-1, #141418) 80%, transparent) !important;
+  background-image: linear-gradient(176deg, rgba(255, 255, 255, 0.055), rgba(160, 185, 245, 0.02) 36%, rgba(10, 11, 16, 0.12)) !important;
+  box-shadow:
+    inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.16)),
+    0 10px 28px -12px rgba(0, 0, 0, 0.56),
+    0 2px 6px rgba(0, 0, 0, 0.28) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="native"] body:not([data-ds-dark-theme]) section[data-testid="todo-panel"] {
+  background-color: color-mix(in srgb, var(--op-surface-1, #FFFFFF) 92%, transparent) !important;
+  background-image: linear-gradient(178deg, rgba(255, 255, 255, 0.94), rgba(246, 249, 255, 0.62) 55%, rgba(240, 245, 252, 0.42)) !important;
+  border-color: var(--op-line-2, rgba(15, 23, 42, 0.12)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 10px 28px -12px rgba(30, 58, 138, 0.14),
+    0 2px 6px rgba(15, 23, 42, 0.06) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="native"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) section[data-testid="todo-panel"] {
+  backdrop-filter: var(--op-blur-float, blur(20px) saturate(138%)) !important;
+  -webkit-backdrop-filter: var(--op-blur-float, blur(20px) saturate(138%)) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="native"][data-dsh-prism-glass="0"] section[data-testid="todo-panel"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Mode B Wallpaper Active — Exact `[data-composer-card]` Glass Parity (beats wallpaper-optics.css) */
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="native"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] section[data-testid="todo-panel"],
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="native"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-flow-style="antigravity"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] section[data-testid="todo-panel"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 26, 20, 40), clamp(0.46, calc(var(--op-wp-glass-input-a, 0.62) - 0.10), 0.60)) !important;
+  background-image: linear-gradient(172deg, rgba(255, 255, 255, 0.095) 0%, rgba(var(--op-wp-prism-0-rgb, 180, 150, 230), 0.09) 38%, rgba(var(--op-wp-glass-rgb, 26, 20, 40), 0.06) 100%) !important;
+  border: 1px solid rgba(var(--op-wp-prism-0-rgb, 180, 150, 230), 0.26) !important;
+  box-shadow:
+    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)),
+    0 12px 30px -12px rgba(0, 0, 0, 0.44) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="native"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) section[data-testid="todo-panel"],
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="native"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-flow-style="antigravity"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) section[data-testid="todo-panel"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.80) !important;
+  background-image: linear-gradient(176deg, rgba(255, 255, 255, 0.72), rgba(var(--op-wp-prism-0-rgb, 102, 157, 246), 0.06) 44%, transparent) !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 10px 26px -12px rgba(15, 23, 42, 0.16) !important;
+}
+
+/* 3. Zero pulse-halo clipping on left edge + crisp amber pulsing ring */
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="native"] section[data-testid="todo-panel"] ul[class*="_list"] {
+  padding: 4px 2px 4px 6px !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-todo-mode="native"] section[data-testid="todo-panel"] li[data-status="in_progress"] [class*="_glyph"] {
+  border-radius: 50%;
+  corner-shape: round !important;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--op-amber, #FBBC04) 48%, transparent),
+    0 0 8px color-mix(in srgb, var(--op-amber, #FBBC04) 26%, transparent);
+  animation: op-ti-pulse 2.2s ease-in-out infinite;
+}
+
+/* Reduced Motion / Motion-Off / Battery-Saver Gates */
+html[data-dsh-prism="on"][data-dsh-prism-motion="off"] .op-ti-pill[data-op-ti-state="running"] .op-ti-pill-icon,
+html[data-dsh-prism="on"][data-dsh-prism-motion="off"] .op-ti-item[data-status="in_progress"] .op-ti-item-icon,
+html[data-dsh-prism="on"][data-dsh-prism-motion="off"] section[data-testid="todo-panel"] li[data-status="in_progress"] [class*="_glyph"],
+html[data-dsh-prism="on"][data-dsh-prism-battery-saver="1"] .op-ti-pill[data-op-ti-state="running"] .op-ti-pill-icon,
+html[data-dsh-prism="on"][data-dsh-prism-battery-saver="1"] .op-ti-item[data-status="in_progress"] .op-ti-item-icon,
+html[data-dsh-prism="on"][data-dsh-prism-battery-saver="1"] section[data-testid="todo-panel"] li[data-status="in_progress"] [class*="_glyph"] {
+  animation: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-motion="off"] .op-ti-card,
+html[data-dsh-prism="on"][data-dsh-prism-battery-saver="1"] .op-ti-card {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .op-ti-pill[data-op-ti-state="running"] .op-ti-pill-icon,
+  .op-ti-item[data-status="in_progress"] .op-ti-item-icon,
+  html[data-dsh-prism="on"] section[data-testid="todo-panel"] li[data-status="in_progress"] [class*="_glyph"] {
+    animation: none !important;
+  }
+  .op-ti-card,
+  .op-ti-pill {
+    transition: none !important;
+  }
+}
