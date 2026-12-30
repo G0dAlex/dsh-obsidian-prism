@@ -180,13 +180,13 @@ html[data-dsh-prism="on"][data-dsh-prism-perm-tone="duotone"] body:not([data-ds-
   transform: translate(1.1px, -1.1px);
 }
 
-html[data-dsh-prism-motion="off"] .op-anim-icon * {
+html[data-dsh-prism-motion="off"] .op-anim-icon :is(g, path, rect, circle) {
   transition: none !important;
   transform: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .op-anim-icon * {
+  .op-anim-icon :is(g, path, rect, circle) {
     transition: none !important;
     transform: none !important;
   }

@@ -12,8 +12,24 @@
 
 html[data-dsh-prism="on"] {
   --op-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --op-ease-decel: cubic-bezier(0.22, 1, 0.36, 1);
+  --op-ease-accel: cubic-bezier(0.4, 0, 1, 1);
   --op-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --op-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* Unified global motion cadence (shared by Prism surfaces & native DSH UI) */
+  --op-motion-fast: 140ms;
+  --op-motion-pop: 190ms;
+  --op-motion-modal: 240ms;
+  --op-motion-exit: 150ms;
+  --op-motion-shift: 6px;
+  --op-motion-scale: 0.976;
+
+  /* Unified 3-tier optical frosted glass material tokens */
+  --op-blur-chrome: blur(18px) saturate(126%);
+  --op-blur-float: blur(20px) saturate(138%);
+  --op-blur-modal: blur(26px) saturate(140%);
+  --op-backdrop-blur: blur(8px);
 
   --op-prism-cobalt: #4285F4;
   --op-prism-iris: #9B72CB;
@@ -46,7 +62,60 @@ html[data-dsh-prism="on"] {
   --op-cobalt: var(--op-prism-cobalt);
 }
 
+/* Motion intensity tiers & instant zero-motion / glass-off overrides */
+html[data-dsh-prism="on"][data-dsh-prism-motion="subtle"] {
+  --op-motion-fast: 110ms;
+  --op-motion-pop: 140ms;
+  --op-motion-modal: 180ms;
+  --op-motion-exit: 110ms;
+  --op-motion-shift: 4px;
+  --op-motion-scale: 0.988;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-motion="expressive"] {
+  --op-motion-fast: 160ms;
+  --op-motion-pop: 230ms;
+  --op-motion-modal: 280ms;
+  --op-motion-exit: 170ms;
+  --op-motion-shift: 8px;
+  --op-motion-scale: 0.964;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-motion="off"],
+html[data-dsh-prism="on"][data-dsh-prism-battery-saver="1"] {
+  --op-motion-fast: 0ms;
+  --op-motion-pop: 0ms;
+  --op-motion-modal: 0ms;
+  --op-motion-exit: 0ms;
+  --op-motion-shift: 0px;
+  --op-motion-scale: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-dsh-prism="on"],
+  html[data-dsh-prism="on"][data-dsh-prism-motion] {
+    --op-motion-fast: 0ms;
+    --op-motion-pop: 0ms;
+    --op-motion-modal: 0ms;
+    --op-motion-exit: 0ms;
+    --op-motion-shift: 0px;
+    --op-motion-scale: 1;
+  }
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-glass="0"],
+html[data-dsh-prism="on"][data-dsh-prism-ext-glass="1"] {
+  --op-blur-chrome: none;
+  --op-blur-float: none;
+  --op-blur-modal: none;
+  --op-backdrop-blur: none;
+}
+
 html[data-dsh-prism="on"] body {
+  /* Synchronize DSH native transition & mask blur tokens with Prism optical vocabulary */
+  --ds-transition-duration: var(--op-motion-fast);
+  --ds-ease-in-out: var(--op-ease-decel);
+  --dsw-mask-blur: var(--op-backdrop-blur);
   /* Shared by light-DOM controls and Studio's shadow root. These are minimum
    * heights, not line heights. Localised labels can wrap at high zoom. */
   --op-control-sm: 24px;

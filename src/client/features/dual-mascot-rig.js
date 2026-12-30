@@ -92,7 +92,7 @@ export function initDualMascotRig(root = typeof globalThis !== "undefined" ? glo
   };
   const HABITAT_LIGHT_CSS = (() => {
     const H = '.ag-v2-habitat-prop', L = H + '[data-habitat-light]', W = H + '[data-habitat-light="warm"]', P = H + '[data-habitat-light="prism"]';
-    const LT = 'html[data-ag-cs-theme="light"]', Z = 'html:is([data-ag-cs-perf-mode="performance"],[data-ag-cs-perf-mode="eco"],[data-ag-cs-motion="off"],[data-ag-cs-win-blur="1"],[data-ag-pp-open="1"])';
+    const LT = 'html[data-ag-cs-theme="light"]', Z = 'html:is([data-ag-cs-perf-mode="performance"],[data-ag-cs-perf-mode="eco"],[data-dsh-prism-battery-saver="1"],[data-ag-cs-motion="off"],[data-ag-cs-win-blur="1"],[data-ag-pp-open="1"])';
     const cv = (k, o = 0) => '--ag-prism-hc0:' + RIM_PALS[k][o] + ';--ag-prism-hc1:' + RIM_PALS[k][o + 1];
     const rg = (c, a) => 'rgba(var(--ag-prism-hc' + c + '),' + (a === 0 ? '0' : 'var(--ag-prism-' + a + ')') + ')';
     return (
@@ -1871,6 +1871,7 @@ export function initDualMascotRig(root = typeof globalThis !== "undefined" ? glo
           const nw = cr && typeof cr.width === 'number' ? round(cr.width) : 0;
           const dprChanged = syncStageDpr();
           if (nw > 0) {
+            sbHostRect = null;
             const prevW = cachedHostWidth || 720;
             hasMeasuredHostWidth = true;
             cachedHostWidth = nw;
@@ -3335,24 +3336,26 @@ export function initDualMascotRig(root = typeof globalThis !== "undefined" ? glo
       setOptA(hostEl, 'data-ag-mascot-sb-yield', sbYield, '1');
       if (sbYield) releaseAllDrags();
     };
+    let sbHostRect = null, sbHostRectAt = 0, sbPtrRaf = 0, sbPtrX = 0, sbPtrY = 0;
     const isPtOverScrollBottom = (x, y) => {
       if (disposed || !hostEl || !isFin(x) || !isFin(y)) return false;
-      if (!sbYield && isFn(hostEl.getBoundingClientRect)) {
-        try {
-          const hr = hostEl.getBoundingClientRect();
-          if (hr && hr.width > 0 && hr.height > 0 && (x < hr.left - 24 || x > hr.right + 24 || y < hr.top - 48 || y > hr.bottom + 24)) return false;
-        } catch {}
+      const nowT = nowMs();
+      if (!sbHostRect || nowT - sbHostRectAt > 300) {
+        sbHostRectAt = nowT;
+        try { sbHostRect = isFn(hostEl.getBoundingClientRect) ? hostEl.getBoundingClientRect() : null; } catch { sbHostRect = null; }
       }
+      if (!sbYield && sbHostRect && sbHostRect.width > 0 && sbHostRect.height > 0 && (x < sbHostRect.left - 24 || x > sbHostRect.right + 24 || y < sbHostRect.top - 48 || y > sbHostRect.bottom + 24)) return false;
       const scope = hostEl.closest?.('[data-conversation-content],[data-testid="conversation-view"],[data-tiling-pane],[data-side-panel-body]') || doc;
       const btns = scope?.querySelectorAll?.('.agy-scroll-bottom, [class*="_toBottom"]:not([class*="_toBottomSlot"])');
       if (!btns?.length) return false;
       for (const b of btns) {
         if (!b || b.hidden || b.getAttribute?.('aria-hidden') === 'true') continue;
         try {
+          const br = b.getBoundingClientRect?.();
+          if (!br || br.width <= 1 || br.height <= 1 || x < br.left - 4 || x > br.right + 4 || y < br.top - 4 || y > br.bottom + 4) continue;
           const cs = win?.getComputedStyle?.(b);
           if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none' || (isFin(parseFloat(cs.opacity)) && parseFloat(cs.opacity) <= 0.05))) continue;
-          const br = b.getBoundingClientRect?.();
-          if (br && br.width > 1 && br.height > 1 && x >= br.left - 4 && x <= br.right + 4 && y >= br.top - 4 && y <= br.bottom + 4) return true;
+          return true;
         } catch {}
       }
       return false;
@@ -4057,8 +4060,27 @@ export function initDualMascotRig(root = typeof globalThis !== "undefined" ? glo
       if (yieldMode !== 'peek' && !sbYield && (dozing || nowMs() - lastActivityAt >= 1000)) markActivity();
     };
     regEvs(hostEl, [['pointerenter', onApproach, { passive: true }], ['pointermove', onApproach, { passive: true }]]);
-    const onSbPointer = (evt) => { if (!disposed) setSbYield(isPtOverScrollBottom(evt?.clientX, evt?.clientY)); };
-    const clearSbYield = () => { if (!disposed) setSbYield(false); };
+    const flushSbPointer = () => { sbPtrRaf = 0; if (!disposed) setSbYield(isPtOverScrollBottom(sbPtrX, sbPtrY)); };
+    const onSbPointer = (evt) => {
+      if (disposed || !evt) return;
+      sbPtrX = evt.clientX; sbPtrY = evt.clientY;
+      if (evt.type === 'pointerdown') { sbHostRect = null; flushSbPointer(); return; }
+      if (sbYield) {
+        if (sbPtrRaf && cAF) { cAF(sbPtrRaf); sbPtrRaf = 0; }
+        flushSbPointer();
+        return;
+      }
+      if (sbHostRect && sbHostRect.width > 0 && sbHostRect.height > 0 && (nowMs() - sbHostRectAt <= 300) &&
+          (sbPtrX < sbHostRect.left - 24 || sbPtrX > sbHostRect.right + 24 || sbPtrY < sbHostRect.top - 48 || sbPtrY > sbHostRect.bottom + 24)) {
+        return;
+      }
+      if (!sbPtrRaf) sbPtrRaf = rAF(flushSbPointer);
+    };
+    const clearSbYield = () => {
+      sbHostRect = null;
+      if (sbPtrRaf && cAF) { cAF(sbPtrRaf); sbPtrRaf = 0; }
+      if (!disposed) setSbYield(false);
+    };
     regEvs(doc, [['pointermove', onSbPointer, { passive: true }], ['pointerdown', onSbPointer, { passive: true }], ['pointerleave', clearSbYield, { passive: true }]]);
     regEvs(win, [['blur', clearSbYield, { passive: true }]]);
     const onVisibilityChange = () => { if (!disposed) { if (isDocHidden()) { setSbYield(false); releaseAllDrags(); } syncVis(); } };
@@ -4098,6 +4120,7 @@ export function initDualMascotRig(root = typeof globalThis !== "undefined" ? glo
     const stVec = () => [popoverRightWidth, camp, streaming, streamTier, hasError, yieldMode, leapOffsetY, miniPileEnabled, quadEnabled, orchestrator, reducedMotion, mascotSpec, leftReserveWidth, rightReserveWidth, winter];
     return {
       setState(next = {}) {
+        sbHostRect = null;
         const prev = stVec(), { camp: c, streaming: st, streamTier: tr, hasError: er, yieldMode: ym, leapOffsetY: ly, popoverRightWidth: pw, leftReserveWidth: lw, rightReserveWidth: rw, orchestrator: or, reducedMotion: rm, mascot: ms, quadEnabled: qe, miniPileEnabled: mp, winter: wn } = next;
         if (c !== undefined) camp = normalizeCamp(c);
         if (st !== undefined) streaming = !!st;
@@ -4306,8 +4329,8 @@ export function initDualMascotRig(root = typeof globalThis !== "undefined" ? glo
         syncMascotDragRootAttr();
         if (tickTimer !== null) { clearInterval(tickTimer); tickTimer = null; }
         currentTickMs = 0;
-        for (const id of [dragRafId, typeRaf, resizeRaf]) if (id && cAF) try { cAF(id); } catch {}
-        dragRafId = typeRaf = resizeRaf = 0; dragRafPending = false;
+        for (const id of [dragRafId, typeRaf, resizeRaf, sbPtrRaf]) if (id && cAF) try { cAF(id); } catch {}
+        dragRafId = typeRaf = resizeRaf = sbPtrRaf = 0; dragRafPending = false; sbHostRect = null;
         clearTimeout(pauseTimer); clearTimeout(theaterTimer);
         pendingTimers.forEach((t) => clearTimeout(t)); pendingTimers.clear();
         try { reducedMq?.removeEventListener?.('change', onReducedChange) ?? reducedMq?.removeListener?.(onReducedChange); } catch {}

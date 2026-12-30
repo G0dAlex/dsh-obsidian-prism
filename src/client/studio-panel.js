@@ -71,15 +71,14 @@ const SHADOW_CSS = `
   inset: 0;
   z-index: 2147483000;
   background: var(--st-backdrop);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity var(--op-motion-modal, 240ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)), visibility 0ms linear var(--op-motion-modal, 240ms);
 }
 .backdrop[data-light="1"] {
   --st-dock-bg: color-mix(in srgb, var(--op-popover, #FFFFFF) 92%, #F6F8FC);
@@ -152,7 +151,9 @@ const SHADOW_CSS = `
 }
 .backdrop[data-open="1"] {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  transition: opacity var(--op-motion-modal, 240ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)), visibility 0ms linear 0ms;
 }
 /* This container only receives programmatic focus on open. Its controls
  * have their own rings, including the keyboard-accessible resize grip. */
@@ -173,12 +174,12 @@ const SHADOW_CSS = `
   grid-template-columns: 180px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
-  transform: translateY(10px) scale(0.985);
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), background-color 240ms ease, border-color 240ms ease;
+  transform: translateY(10px) scale(0.978);
+  transition: transform var(--op-motion-modal, 240ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)), background-color 240ms ease, border-color 240ms ease;
 }
 .backdrop[data-glass="1"] .dock {
-  backdrop-filter: blur(26px) saturate(138%);
-  -webkit-backdrop-filter: blur(26px) saturate(138%);
+  backdrop-filter: var(--op-blur-modal, blur(26px) saturate(140%));
+  -webkit-backdrop-filter: var(--op-blur-modal, blur(26px) saturate(140%));
 }
 .dock::before {
   content: "";
@@ -197,7 +198,7 @@ const SHADOW_CSS = `
 
 @starting-style {
   .backdrop[data-open="1"] { opacity: 0; }
-  .backdrop[data-open="1"][data-entering] .dock { transform: translateY(10px) scale(0.985); }
+  .backdrop[data-open="1"][data-entering] .dock { transform: translateY(10px) scale(0.978); }
 }
 
 /* Left Swiss Navigation Rail */
@@ -909,10 +910,6 @@ const SHADOW_CSS = `
   box-shadow: inset 0 1px 0 var(--st-rim), 0 18px 40px -10px rgba(0, 0, 0, 0.52);
   font-size: 12px;
 }
-.backdrop[data-glass="1"] .search-hits {
-  backdrop-filter: blur(22px) saturate(135%);
-  -webkit-backdrop-filter: blur(22px) saturate(135%);
-}
 .search-hits button {
   display: flex;
   justify-content: space-between;
@@ -1478,6 +1475,33 @@ const SHADOW_CSS = `
   .dock :focus-visible { outline: 2px dashed CanvasText; outline-offset: 2px; }
   .wp-apply:focus-visible { outline-offset: -3px; }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .backdrop:not([data-motion="off"]) :is(.btn, .nav-btn, .close-btn, .seg button, .acc-pill, .prism-codex-btn):not(:disabled) {
+    transition:
+      scale 240ms var(--op-ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1)),
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease,
+      box-shadow 140ms ease;
+  }
+  .backdrop:not([data-motion="off"]) :is(.btn, .nav-btn, .close-btn, .seg button, .acc-pill, .prism-codex-btn):not(:disabled):active {
+    scale: 0.94;
+    transition-duration: 65ms;
+    transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+  .backdrop:not([data-motion="off"]) :is(.wp-card, .mascot-preset-card):not(:disabled) {
+    transition:
+      scale 220ms var(--op-ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1)),
+      border-color 140ms ease,
+      background-color 140ms ease,
+      box-shadow 140ms ease;
+  }
+  .backdrop:not([data-motion="off"]) :is(.wp-card, .mascot-preset-card):not(:disabled):active {
+    scale: 0.985;
+    transition-duration: 65ms;
+    transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+}
 .backdrop[data-motion="off"], .backdrop[data-motion="off"] *,
 .backdrop[data-motion="off"] *::before, .backdrop[data-motion="off"] *::after {
   transition: none !important;
@@ -1694,7 +1718,7 @@ export function createStudioPanel(store, services = {}) {
       setModal(dock, true)
       const reveal = () => revealNav(dock)
       reveal()
-      window.addEventListener('resize', reveal)
+      window.addEventListener('resize', reveal, { passive: true })
       stopPlacement = () => {
         window.removeEventListener('resize', reveal)
         stopPlacement = null
@@ -1711,6 +1735,10 @@ export function createStudioPanel(store, services = {}) {
       const inset = (parseFloat(style.paddingTop) || 12) + (parseFloat(style.paddingBottom) || 12)
       const height = Math.max(0, Math.min(window.innerHeight, composer?.top > 0 ? composer.top : Infinity) - inset)
       const size = dockPlacement(width, window.innerWidth, height, !!sidebar)
+      if (drag) {
+        drag.height = height
+        drag.hasSidebar = !!sidebar
+      }
       backdrop.setAttribute('data-side', size ? '1' : '0')
       dock.style.setProperty('--panel-w', size + 'px')
       dock.style.setProperty('--panel-h', height + 'px')
@@ -1721,11 +1749,37 @@ export function createStudioPanel(store, services = {}) {
       revealNav(dock)
     }
     let drag = null
-    const resize = value => { width = Math.max(400, Math.min(560, Math.round(value))); update() }
+    const applyWidth = (nextWidth, height, hasSidebar) => {
+      const size = dockPlacement(nextWidth, window.innerWidth, height, hasSidebar)
+      backdrop.setAttribute('data-side', size ? '1' : '0')
+      dock.style.setProperty('--panel-w', size + 'px')
+      dock.style.setProperty('--panel-h', height + 'px')
+      grip.setAttribute('aria-valuenow', String(size || nextWidth))
+      const hint = dock.querySelector('.placement-notice')
+      if (hint) hint.textContent = size ? '' : t('dockFallback')
+      setModal(dock, !size)
+      revealNav(dock)
+    }
+    const resize = value => {
+      width = Math.max(400, Math.min(560, Math.round(value)))
+      if (drag) applyWidth(width, drag.height, drag.hasSidebar)
+      else update()
+    }
     grip.onpointerdown = e => {
       if (e.button !== 0 || drag || !grip.isConnected) return
       try { grip.setPointerCapture(e.pointerId) } catch { return }
-      drag = { id: e.pointerId, startWidth: width, edge: e.clientX + dock.getBoundingClientRect().width }
+      const sidebar = document.querySelector('[data-sidebar-right-open]:not([data-sidebar-right-open="false"]):not([data-sidebar-right-open="0"])')
+      const composer = document.querySelector('[data-composer-card]')?.getBoundingClientRect()
+      const style = window.getComputedStyle(backdrop)
+      const inset = (parseFloat(style.paddingTop) || 12) + (parseFloat(style.paddingBottom) || 12)
+      const height = Math.max(0, Math.min(window.innerHeight, composer?.top > 0 ? composer.top : Infinity) - inset)
+      drag = {
+        id: e.pointerId,
+        startWidth: width,
+        edge: e.clientX + dock.getBoundingClientRect().width,
+        height,
+        hasSidebar: !!sidebar,
+      }
     }
     grip.onpointermove = e => {
       if (drag && drag.id === e.pointerId) resize(drag.edge - e.clientX)
@@ -1755,7 +1809,7 @@ export function createStudioPanel(store, services = {}) {
     const composer = document.querySelector('[data-composer-card]')
     if (composer) ro?.observe(composer)
     ro?.observe(backdrop)
-    window.addEventListener('resize', update)
+    window.addEventListener('resize', update, { passive: true })
     update()
     stopPlacement = () => {
       drag = null
@@ -2009,7 +2063,6 @@ export function createStudioPanel(store, services = {}) {
       cfg?.glassSurfaces !== false
       && root?.getAttribute('data-dsh-prism-ext-glass') !== '1'
     )
-    backdrop.setAttribute('data-motion', cfg.motionLevel)
     backdrop.setAttribute('data-open', isOpen ? '1' : '0')
     backdrop.setAttribute('data-light', isLight ? '1' : '0')
     backdrop.setAttribute('data-motion', cfg.motionLevel === 'off' || document.documentElement.getAttribute('data-dsh-prism-battery-saver') === '1' ? 'off' : 'on')
@@ -3289,6 +3342,7 @@ export function createStudioPanel(store, services = {}) {
               'data-dsh-prism-ext-glass',
               'data-dsh-prism-ext-wallpaper',
               'data-dsh-prism-ext-theme-yield',
+              'data-dsh-prism-battery-saver',
             ],
           })
         }

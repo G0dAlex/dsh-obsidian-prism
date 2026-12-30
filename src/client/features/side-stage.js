@@ -168,7 +168,23 @@ export function createSideStageController(store, options = {}) {
     const target = doc.body || doc.documentElement
     if (!target) return
     try {
-      if (!observer) observer = new MutationObserver(schedule)
+      if (!observer) {
+        observer = new MutationObserver((records) => {
+          if (destroyed || timer !== null) return
+          for (let i = 0; i < records.length; i += 1) {
+            const added = records[i]?.addedNodes
+            if (!added) continue
+            for (let j = 0; j < added.length; j += 1) {
+              const n = added[j]
+              if (n && n.nodeType === 1 && (n.getAttribute?.('data-dsh-prism-inline-diff-panel') === '1'
+                || (n.childElementCount > 0 && n.querySelector?.('[data-dsh-prism-inline-diff-panel="1"]')))) {
+                schedule()
+                return
+              }
+            }
+          }
+        })
+      }
       observer.observe(target, { childList: true, subtree: true })
       observing = true
     } catch { observer = null; observing = false }

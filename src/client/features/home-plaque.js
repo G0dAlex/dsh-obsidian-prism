@@ -322,8 +322,50 @@ export function createHomePlaqueController(store, wallpaperSvc) {
     }
     if (!mutObs && typeof MutationObserver === 'function') {
       const target = document.getElementById('root') || document.body
-      mutObs = new MutationObserver(() => schedule())
-      try { mutObs.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-phase', 'data-content-phase', 'hidden', 'aria-hidden'] }) } catch { /* ignore */ }
+      mutObs = new MutationObserver((records) => {
+        if (disposed || rafId) return
+        const mounted = Boolean(plaqueEl && plaqueEl.isConnected)
+        for (let i = 0; i < records.length; i += 1) {
+          const rec = records[i]
+          if (rec.type === 'attributes') { schedule(); return }
+          const tgt = rec.target
+          if (tgt && tgt.nodeType === 1 && tgt.closest?.('[data-phase="hero"], [data-content-phase="hero"]')) {
+            schedule()
+            return
+          }
+          if (tgt && tgt.nodeType === 1 && tgt.closest?.('[data-conversation-scroll]')) continue
+          if (!mounted) {
+            const added = rec.addedNodes
+            if (added) {
+              for (let j = 0; j < added.length; j += 1) {
+                const n = added[j]
+                if (n && n.nodeType === 1 && (n.hasAttribute?.('data-phase') || n.hasAttribute?.('data-content-phase')
+                  || n.hasAttribute?.('data-conversation-scroll')
+                  || (n.childElementCount > 0 && n.querySelector?.('[data-phase="hero"], [data-content-phase="hero"], [data-conversation-scroll]')))) {
+                  schedule()
+                  return
+                }
+              }
+            }
+            const removed = rec.removedNodes
+            if (removed) {
+              for (let j = 0; j < removed.length; j += 1) {
+                const n = removed[j]
+                if (n && n.nodeType === 1 && (n.hasAttribute?.('data-global-panel') || n.hasAttribute?.('data-conversation-content')
+                  || n.hasAttribute?.('data-conversation-scroll')
+                  || (n.childElementCount > 0 && n.querySelector?.('[data-global-panel], [data-conversation-content], [data-conversation-scroll]')))) {
+                  schedule()
+                  return
+                }
+              }
+            }
+            continue
+          }
+          schedule()
+          return
+        }
+      })
+      try { mutObs.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-phase', 'data-content-phase', 'hidden', 'aria-hidden', 'inert'] }) } catch { /* ignore */ }
     }
   }
 

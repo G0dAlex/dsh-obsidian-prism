@@ -195,16 +195,38 @@ export function createCodexFlowController(store, options = {}) {
       if (!observer) {
         observer = new MutationObserver(records => {
           if (destroyed) return
-          for (const record of records) {
+          const mayAffectFlow = (n) => {
+            if (!n || n.nodeType !== 1 || isOwnedNode(n)) return false
+            if (n.tagName === 'IMG' || n.matches?.(FLOW_SELECTOR) || n.hasAttribute?.('data-chat-turn')) return true
+            if (n.childElementCount > 0 && (n.querySelector?.(FLOW_SELECTOR) || n.querySelector?.('img'))) return true
+            return false
+          }
+          for (let i = 0; i < records.length; i += 1) {
+            const record = records[i]
             if (isOwnedNode(record.target)) continue
             if (record.type === 'attributes') { schedule(); break }
             if (record.type === 'childList') {
-              const added = record.addedNodes ? [...record.addedNodes] : []
-              const removed = record.removedNodes ? [...record.removedNodes] : []
-              if (!added.length && !removed.length) continue
-              if (added.every(isOwnedNode) && removed.every(isOwnedNode)) continue
-              schedule()
-              break
+              let hit = false
+              const added = record.addedNodes
+              if (added) {
+                for (let j = 0; j < added.length; j += 1) {
+                  if (mayAffectFlow(added[j])) { hit = true; break }
+                }
+              }
+              if (!hit && record.removedNodes && record.removedNodes.length > 0) {
+                const checkRemoved = owned.size > 0
+                  || Boolean(record.target?.matches?.(FLOW_SELECTOR))
+                  || Boolean(doc.querySelector?.('.op-cf-gallery'))
+                if (checkRemoved) {
+                  for (let j = 0; j < record.removedNodes.length; j += 1) {
+                    const rn = record.removedNodes[j]
+                    if (!rn || rn.nodeType !== 1) continue
+                    if (!isOwnedNode(rn)) { hit = true; break }
+                    if (rn.getAttribute?.(CF_OWNED_ATTR) === '1' && record.target?.isConnected) { hit = true; break }
+                  }
+                }
+              }
+              if (hit) { schedule(); break }
             }
           }
         })
@@ -466,7 +488,7 @@ export function createCodexFlowController(store, options = {}) {
   }
   const schedule = () => {
     if (destroyed || !isActive()) { stopObserving(); cleanup(); return }
-    if (timer === null) timer = setTimeout(() => { timer = null; scan() }, 100)
+    if (timer === null) timer = setTimeout(() => { timer = null; scan() }, 160)
   }
   const syncMode = () => {
     if (destroyed) return

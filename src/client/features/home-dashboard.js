@@ -1049,6 +1049,12 @@ export function createHomeDashboardController(store, ctx) {
   let rafId = 0
   let lastCardSig = ''
   let lastHeroRef = null
+  let lastPosTop = ''
+  let lastPosLeft = ''
+  let lastPosWidth = ''
+  let lastPosMaxH = ''
+  let lastCardVis = ''
+  let lastCardYield = ''
 
   const getService = (name) => {
     try {
@@ -1219,6 +1225,12 @@ export function createHomeDashboardController(store, ctx) {
     cancelPanelAnim()
     hideHeatTip()
     lastCardSig = ''
+    lastPosTop = ''
+    lastPosLeft = ''
+    lastPosWidth = ''
+    lastPosMaxH = ''
+    lastCardVis = ''
+    lastCardYield = ''
     modelsFocusCtl = null
     if (feedbackTimer) { clearTimeout(feedbackTimer); feedbackTimer = 0 }
     if (cardEl && cardEl.parentNode) cardEl.parentNode.removeChild(cardEl)
@@ -1227,12 +1239,18 @@ export function createHomeDashboardController(store, ctx) {
     heatTipEl = null
   }
 
+  let lastTrackedSessionId = null
   const bindDataSubscriptions = () => {
     if (!unsubSessions) {
       try {
         const s = getService('sessions')
         if (s && s.list && typeof s.list.subscribe === 'function') {
-          unsubSessions = s.list.subscribe(() => scheduleUpdate())
+          unsubSessions = s.list.subscribe(() => {
+            const curId = s.active?.getSnapshot?.() ?? s.currentId ?? null
+            const switched = curId !== lastTrackedSessionId
+            lastTrackedSessionId = curId
+            if (wasHero || switched) scheduleUpdate()
+          })
         }
       } catch { /* ignore */ }
     }
@@ -1240,7 +1258,7 @@ export function createHomeDashboardController(store, ctx) {
       try {
         const w = getService('workspaces')
         if (w && w.list && typeof w.list.subscribe === 'function') {
-          unsubWorkspaces = w.list.subscribe(() => scheduleUpdate())
+          unsubWorkspaces = w.list.subscribe(() => { if (wasHero) scheduleUpdate() })
         }
       } catch { /* ignore */ }
     }
@@ -1270,14 +1288,58 @@ export function createHomeDashboardController(store, ctx) {
     const rect = computeHomeDashboardRect({ scrollRect, headlineRect, bodyRect, columnRect }, mode, isExpanded)
 
     if (!rect.visible) {
-      cardEl.setAttribute('data-visible', '0')
+      if (lastCardVis !== '0') {
+        cardEl.setAttribute('data-visible', '0')
+        lastCardVis = '0'
+      }
+      if (lastCardYield !== '0') {
+        cardEl.removeAttribute('data-op-hd-yield')
+        lastCardYield = '0'
+      }
       return
     }
-    cardEl.style.setProperty('--op-hd-top', `${rect.top}px`)
-    cardEl.style.setProperty('--op-hd-left', `${rect.left}px`)
-    cardEl.style.setProperty('--op-hd-width', `${rect.width}px`)
-    cardEl.style.setProperty('--op-hd-max-h', `${rect.maxHeight}px`)
-    cardEl.setAttribute('data-visible', '1')
+
+    // Read trigger-menu & card height BEFORE mutating inline styles to avoid write-then-read layout thrash
+    let shouldYield = false
+    try {
+      const triggerMenu = typeof hero.scrollEl.querySelector === 'function'
+        ? hero.scrollEl.querySelector('[data-trigger-menu]')
+        : null
+      if (
+        triggerMenu
+        && !triggerMenu.hidden
+        && triggerMenu.getAttribute?.('aria-hidden') !== 'true'
+        && typeof triggerMenu.getBoundingClientRect === 'function'
+      ) {
+        const mr = triggerMenu.getBoundingClientRect()
+        if (mr && mr.height > 0 && mr.width > 0) {
+          const cr = typeof cardEl.getBoundingClientRect === 'function' ? cardEl.getBoundingClientRect() : null
+          const cardBottom = (cr && cr.height > 0)
+            ? Math.min(rect.top + cr.height, rect.top + rect.maxHeight)
+            : (rect.top + rect.maxHeight)
+          if (mr.top < cardBottom + 4) shouldYield = true
+        }
+      }
+    } catch { /* ignore */ }
+
+    const nextTop = `${rect.top}px`
+    const nextLeft = `${rect.left}px`
+    const nextWidth = `${rect.width}px`
+    const nextMaxH = `${rect.maxHeight}px`
+    if (nextTop !== lastPosTop) { cardEl.style.setProperty('--op-hd-top', nextTop); lastPosTop = nextTop }
+    if (nextLeft !== lastPosLeft) { cardEl.style.setProperty('--op-hd-left', nextLeft); lastPosLeft = nextLeft }
+    if (nextWidth !== lastPosWidth) { cardEl.style.setProperty('--op-hd-width', nextWidth); lastPosWidth = nextWidth }
+    if (nextMaxH !== lastPosMaxH) { cardEl.style.setProperty('--op-hd-max-h', nextMaxH); lastPosMaxH = nextMaxH }
+    if (lastCardVis !== '1') {
+      cardEl.setAttribute('data-visible', '1')
+      lastCardVis = '1'
+    }
+    const nextYield = shouldYield ? '1' : '0'
+    if (nextYield !== lastCardYield) {
+      if (shouldYield) cardEl.setAttribute('data-op-hd-yield', '1')
+      else cardEl.removeAttribute('data-op-hd-yield')
+      lastCardYield = nextYield
+    }
   }
 
   const toggleExpandAnimated = () => {
@@ -2139,7 +2201,16 @@ export function createHomeDashboardController(store, ctx) {
       wasHero = false
       setHeroAttr(false)
       hideHeatTip()
-      if (cardEl) cardEl.setAttribute('data-visible', '0')
+      if (cardEl) {
+        if (lastCardVis !== '0') {
+          cardEl.setAttribute('data-visible', '0')
+          lastCardVis = '0'
+        }
+        if (lastCardYield !== '0') {
+          cardEl.removeAttribute('data-op-hd-yield')
+          lastCardYield = '0'
+        }
+      }
       if (resizeObs && observedScrollEl) {
         try { resizeObs.unobserve(observedScrollEl) } catch { /* ignore */ }
         observedScrollEl = null
@@ -2201,18 +2272,54 @@ export function createHomeDashboardController(store, ctx) {
     bindDataSubscriptions()
 
     if (typeof MutationObserver === 'function' && document.body) {
-      const isOwnMutation = (records) => {
+      const mayAffectHero = (records) => {
         if (!Array.isArray(records) || records.length === 0) return false
-        return records.every((rec) => {
+        for (let i = 0; i < records.length; i += 1) {
+          const rec = records[i]
           const target = rec && rec.target
-          if (!target) return true
-          if (cardEl && (target === cardEl || (typeof cardEl.contains === 'function' && cardEl.contains(target)))) return true
-          return false
-        })
+          if (!target) continue
+          if (cardEl && (target === cardEl || (typeof cardEl.contains === 'function' && cardEl.contains(target)))) continue
+          if (rec.type === 'attributes') {
+            if (!wasHero && rec.attributeName === 'data-ds-dark-theme') continue
+            return true
+          }
+          if (!wasHero) {
+            if (target.nodeType === 1 && target.closest?.('[data-phase="hero"], [data-content-phase="hero"]')) return true
+            // While in an active chat conversation, ignore streaming mutations inside the non-hero scrollport
+            if (target.nodeType === 1 && target.closest?.('[data-conversation-scroll]')) continue
+            const added = rec.addedNodes
+            if (added && added.length > 0) {
+              for (let j = 0; j < added.length; j += 1) {
+                const n = added[j]
+                if (!n || n.nodeType !== 1) continue
+                if (n.hasAttribute?.('data-phase') || n.hasAttribute?.('data-content-phase')
+                  || n.hasAttribute?.('data-conversation-scroll')
+                  || (n.childElementCount > 0 && n.querySelector?.('[data-phase="hero"], [data-content-phase="hero"], [data-conversation-scroll]'))) {
+                  return true
+                }
+              }
+            }
+            const removed = rec.removedNodes
+            if (removed && removed.length > 0) {
+              for (let j = 0; j < removed.length; j += 1) {
+                const n = removed[j]
+                if (!n || n.nodeType !== 1) continue
+                if (n.hasAttribute?.('data-global-panel') || n.hasAttribute?.('data-conversation-content')
+                  || n.hasAttribute?.('data-conversation-scroll')
+                  || (n.childElementCount > 0 && n.querySelector?.('[data-global-panel], [data-conversation-content], [data-conversation-scroll]'))) {
+                  return true
+                }
+              }
+            }
+            continue
+          }
+          return true
+        }
+        return false
       }
       mutObs = new MutationObserver((records) => {
-        if (isOwnMutation(records)) return
-        scheduleUpdate()
+        if (disposed) return
+        if (mayAffectHero(records)) scheduleUpdate()
       })
       const obsTarget = (typeof document.getElementById === 'function' && document.getElementById('root')) || document.body
       try {
@@ -2220,7 +2327,7 @@ export function createHomeDashboardController(store, ctx) {
           childList: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ['data-phase', 'data-content-phase', 'hidden', 'aria-hidden', 'data-ds-dark-theme'],
+          attributeFilter: ['data-phase', 'data-content-phase', 'hidden', 'aria-hidden', 'inert', 'data-ds-dark-theme'],
         })
         if (obsTarget !== document.body && document.body) {
           mutObs.observe(document.body, {
@@ -2236,7 +2343,7 @@ export function createHomeDashboardController(store, ctx) {
     }
 
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      window.addEventListener('resize', onWindowResize)
+      window.addEventListener('resize', onWindowResize, { passive: true })
     }
     document.addEventListener('keydown', onDocKeyDown)
 

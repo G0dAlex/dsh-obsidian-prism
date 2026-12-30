@@ -80,6 +80,7 @@
   gap: 8px;
   padding: 10px 12px;
   box-sizing: border-box;
+  contain: layout style;
   border-radius: 12px;
   border: 1px solid var(--op-line-2, rgba(220, 230, 255, 0.12));
   background: color-mix(in srgb, var(--op-popover, rgba(16, 18, 24, 0.86)) 88%, transparent);
@@ -91,6 +92,8 @@
   font-size: 11.5px;
   user-select: none;
   pointer-events: auto;
+  transform-origin: bottom left;
+  animation: op-pop-up var(--op-motion-pop, 190ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
 }
 
 #dsh-prism-wp-plaque[hidden] {
@@ -98,8 +101,8 @@
 }
 
 html[data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) #dsh-prism-wp-plaque {
-  backdrop-filter: blur(16px) saturate(135%);
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  backdrop-filter: var(--op-blur-float, blur(20px) saturate(138%));
+  -webkit-backdrop-filter: var(--op-blur-float, blur(20px) saturate(138%));
 }
 
 html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) #dsh-prism-wp-plaque {

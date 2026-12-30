@@ -73,25 +73,26 @@ export function tagAntigravityHeaderUtilities(doc, enabled) {
       utilities = parent.querySelector?.('[class*="headerUtilities"]') || null
     }
     if (!utilities) continue
+    const hasAttr = (node, name) => (typeof node.hasAttribute === 'function' ? node.hasAttribute(name) : node.getAttribute?.(name) != null)
     if (!enabled) {
-      utilities.removeAttribute('data-op-ag-utilities')
+      if (hasAttr(utilities, 'data-op-ag-utilities')) utilities.removeAttribute('data-op-ag-utilities')
       const tagged = utilities.querySelectorAll?.('[data-op-ag-extra],[data-op-ag-role]') || []
       for (const el of tagged) {
-        el.removeAttribute('data-op-ag-extra')
-        el.removeAttribute('data-op-ag-role')
+        if (hasAttr(el, 'data-op-ag-extra')) el.removeAttribute('data-op-ag-extra')
+        if (hasAttr(el, 'data-op-ag-role')) el.removeAttribute('data-op-ag-role')
       }
       continue
     }
-    utilities.setAttribute('data-op-ag-utilities', '1')
+    if (utilities.getAttribute?.('data-op-ag-utilities') !== '1') utilities.setAttribute('data-op-ag-utilities', '1')
     const slotWrap = utilities.querySelector?.('[data-slot="conversation.session.header.utilities"]')
     const tagItem = (el) => {
       const role = agHeaderPrismRole(el)
       if (role) {
-        el.removeAttribute('data-op-ag-extra')
-        el.setAttribute('data-op-ag-role', role)
+        if (hasAttr(el, 'data-op-ag-extra')) el.removeAttribute('data-op-ag-extra')
+        if (el.getAttribute?.('data-op-ag-role') !== role) el.setAttribute('data-op-ag-role', role)
       } else {
-        el.removeAttribute('data-op-ag-role')
-        el.setAttribute('data-op-ag-extra', '1')
+        if (hasAttr(el, 'data-op-ag-role')) el.removeAttribute('data-op-ag-role')
+        if (el.getAttribute?.('data-op-ag-extra') !== '1') el.setAttribute('data-op-ag-extra', '1')
         hostCount += 1
       }
     }
@@ -337,11 +338,14 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     }
     if (!observer && typeof MutationObserver === 'function') {
       observer = new MutationObserver((records) => {
-        for (const r of records) {
-          if (r.type === 'childList' && (r.addedNodes.length || r.removedNodes.length)) {
-            scheduleSync()
-            return
-          }
+        if (disposed || syncRaf) return
+        for (let i = 0; i < records.length; i += 1) {
+          const r = records[i]
+          if (r.type !== 'childList' || (!r.addedNodes.length && !r.removedNodes.length)) continue
+          const tgt = r.target
+          if (tgt && tgt.nodeType === 1 && tgt.closest?.('[data-conversation-scroll], [data-sidebar-list-area]')) continue
+          scheduleSync()
+          return
         }
       })
       try { observer.observe(document.body, { childList: true, subtree: true }) } catch { /* ignore */ }

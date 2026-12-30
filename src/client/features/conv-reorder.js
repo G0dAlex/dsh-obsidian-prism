@@ -313,6 +313,7 @@ export function createConvReorderController(store, opts = {}) {
     if (!target) return
     rootObs = new MO(() => {
       if (disposed || busy || !enabled || rootCheckRaf) return
+      if (observedList && observedList.isConnected) return
       rootCheckRaf = rAF(() => {
         rootCheckRaf = 0
         if (disposed || busy || !enabled) return
@@ -430,7 +431,26 @@ export function createConvReorderController(store, opts = {}) {
     if (drag?.src) drag.src.removeAttribute(CR_DRG_ATTR)
   }
 
+  let dragListenersBound = false
+  const bindDragListeners = () => {
+    if (dragListenersBound || !win?.addEventListener) return
+    dragListenersBound = true
+    win.addEventListener('pointermove', onPointerMove, false)
+    win.addEventListener('pointerup', onPointerUp, false)
+    win.addEventListener('pointercancel', cancelDrag, false)
+    win.addEventListener('blur', cancelDrag, false)
+  }
+  const unbindDragListeners = () => {
+    if (!dragListenersBound || !win?.removeEventListener) return
+    dragListenersBound = false
+    win.removeEventListener('pointermove', onPointerMove, false)
+    win.removeEventListener('pointerup', onPointerUp, false)
+    win.removeEventListener('pointercancel', cancelDrag, false)
+    win.removeEventListener('blur', cancelDrag, false)
+  }
+
   const cancelDrag = () => {
+    unbindDragListeners()
     clearVisuals()
     drag = null
   }
@@ -533,6 +553,7 @@ export function createConvReorderController(store, opts = {}) {
           drop: null,
           cache: null,
         }
+        bindDragListeners()
         return
       }
     }
@@ -560,6 +581,7 @@ export function createConvReorderController(store, opts = {}) {
     }
     const d = drag
     const dp = d.drop
+    unbindDragListeners()
     clearVisuals()
     drag = null
     if (!d.active) return
@@ -630,10 +652,6 @@ export function createConvReorderController(store, opts = {}) {
     enabled = true
     state = readStorage()
     doc.addEventListener('pointerdown', onPointerDown, false)
-    win?.addEventListener?.('pointermove', onPointerMove, false)
-    win?.addEventListener?.('pointerup', onPointerUp, false)
-    win?.addEventListener?.('pointercancel', cancelDrag, false)
-    win?.addEventListener?.('blur', cancelDrag, false)
     win?.addEventListener?.('click', onClickCapture, true)
     doc.addEventListener('keydown', onKeyDown, true)
     bindRootObserver()
@@ -656,10 +674,6 @@ export function createConvReorderController(store, opts = {}) {
       observedList = null
     }
     doc.removeEventListener('pointerdown', onPointerDown, false)
-    win?.removeEventListener?.('pointermove', onPointerMove, false)
-    win?.removeEventListener?.('pointerup', onPointerUp, false)
-    win?.removeEventListener?.('pointercancel', cancelDrag, false)
-    win?.removeEventListener?.('blur', cancelDrag, false)
     win?.removeEventListener?.('click', onClickCapture, true)
     doc.removeEventListener('keydown', onKeyDown, true)
     restoreAll()

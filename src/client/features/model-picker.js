@@ -631,6 +631,7 @@ export function createSessionModelPickerBridge({
   let scanRaf = 0
   let posRaf = 0
   let dragRaf = 0
+  let listSwitchTimer = 0
   let activeMenu = null
   let activeTrigger = null
   // A fallback belongs to one opening of one portal. A directory update or
@@ -1004,6 +1005,10 @@ export function createSessionModelPickerBridge({
       cancelAnimationFrame(posRaf)
       posRaf = 0
     }
+    if (listSwitchTimer) {
+      try { clearTimeout(listSwitchTimer) } catch { /* ignore */ }
+      listSwitchTimer = 0
+    }
     if (panelRoot && panelRoot.parentNode) {
       try { panelRoot.parentNode.removeChild(panelRoot) } catch { /* ignore */ }
     }
@@ -1023,6 +1028,8 @@ export function createSessionModelPickerBridge({
       try {
         activeMenu.removeAttribute('data-op-mp-enhanced')
         activeMenu.removeAttribute('data-op-mp-team-toggling')
+        activeMenu.removeAttribute('data-op-mp-side')
+        activeMenu.removeAttribute('data-op-mp-dragging')
         if (savedMenuStyle && activeMenu.style) {
           activeMenu.style.top = savedMenuStyle.top
           activeMenu.style.bottom = savedMenuStyle.bottom
@@ -1075,6 +1082,10 @@ export function createSessionModelPickerBridge({
       const availAbove = Math.max(220, Math.floor(tr.top - margin - gap))
       const cappedMax = Math.min(600, availAbove)
       menu.style.maxHeight = `${cappedMax}px`
+      const resolvedSide = mr.height > 0 && mr.top >= tr.bottom - 4 ? 'below' : 'above'
+      if (typeof menu.setAttribute === 'function' && menu.getAttribute('data-op-mp-side') !== resolvedSide) {
+        menu.setAttribute('data-op-mp-side', resolvedSide)
+      }
       // DSH 0.3.0+ uses native CSS Anchor Positioning (`position-anchor: var(--dsh-model-anchor)` +
       // `bottom: calc(anchor(top) + 8px); align-self: safe end`). Never clobber `top`/`bottom`
       // on anchored menus so the popover stays glued 8px above the trigger during live search!
@@ -1084,6 +1095,7 @@ export function createSessionModelPickerBridge({
         const nextTop = Math.max(margin, Math.round(tr.top - actualHeight - gap))
         menu.style.top = `${nextTop}px`
         menu.style.bottom = 'auto'
+        if (typeof menu.setAttribute === 'function') menu.setAttribute('data-op-mp-side', 'above')
       }
     } catch { /* non-fatal */ }
   }
@@ -2237,6 +2249,7 @@ export function createSessionModelPickerBridge({
       detachDragListeners()
       effSection.removeAttribute('data-dragging')
       track.removeAttribute('data-dragging')
+      if (menu && typeof menu.removeAttribute === 'function') menu.removeAttribute('data-op-mp-dragging')
       view.starLastPaintAt = 0
       try { track.releasePointerCapture(pid) } catch { /* ignore */ }
       commitEffortIndex(finalIdx, true)
@@ -2273,6 +2286,7 @@ export function createSessionModelPickerBridge({
       }
       effSection.setAttribute('data-dragging', '1')
       track.setAttribute('data-dragging', '1')
+      if (menu && typeof menu.setAttribute === 'function') menu.setAttribute('data-op-mp-dragging', '1')
       attachDragListeners()
       if (grabbedThumb) {
         view.animState.x = p
@@ -2692,6 +2706,19 @@ export function createSessionModelPickerBridge({
           btn.setAttribute('role', 'tab')
           btn.setAttribute('data-provider-tab', id)
           btn.textContent = label
+          const pulseListSwitch = () => {
+            if (isReducedMotion() || !view.list || !view.list.classList) return
+            try {
+              if (listSwitchTimer) clearTimeout(listSwitchTimer)
+              view.list.classList.remove('is-switching')
+              void view.list.offsetWidth
+              view.list.classList.add('is-switching')
+              listSwitchTimer = setTimeout(() => {
+                listSwitchTimer = 0
+                try { view.list?.classList?.remove('is-switching') } catch { /* ignore */ }
+              }, 190)
+            } catch { /* ignore */ }
+          }
           btn.addEventListener('click', (ev) => {
             ev.preventDefault()
             ev.stopPropagation()
@@ -2703,6 +2730,7 @@ export function createSessionModelPickerBridge({
             writeModelProviderPreference(win?.localStorage, activeProviderFilter)
             view.syncProviderPills()
             view.populateModelList()
+            pulseListSwitch()
           })
           btn.addEventListener('keydown', (ev) => {
             const key = ev.key
@@ -2723,6 +2751,7 @@ export function createSessionModelPickerBridge({
             writeModelProviderPreference(win?.localStorage, activeProviderFilter)
             view.syncProviderPills()
             view.populateModelList()
+            pulseListSwitch()
             if (target.btn && typeof target.btn.focus === 'function') {
               try { target.btn.focus({ preventScroll: true }) } catch { target.btn.focus() }
             }
@@ -2873,6 +2902,19 @@ export function createSessionModelPickerBridge({
           maxHeight: menu.style.maxHeight || '',
         }
         : null
+      // Resolve opening side synchronously BEFORE setting data-op-mp-enhanced="1" so menus opening below
+      // the trigger start directly with op-pop-down instead of double-flashing op-pop-up -> op-pop-down.
+      let initialSide = 'above'
+      try {
+        if (openSeat && typeof openSeat.getBoundingClientRect === 'function' && typeof menu.getBoundingClientRect === 'function') {
+          const tr = openSeat.getBoundingClientRect()
+          const mr = menu.getBoundingClientRect()
+          if (tr && mr && tr.top > 0 && mr.height > 0 && mr.top >= tr.bottom - 4 && isCssAnchoredModelMenu(menu)) {
+            initialSide = 'below'
+          }
+        }
+      } catch { /* fallback above */ }
+      menu.setAttribute('data-op-mp-side', initialSide)
       menu.setAttribute('data-op-mp-enhanced', '1')
       hideNativeMenuRows(menu, useExternalSlider)
       dirAccess.load()
@@ -2934,7 +2976,7 @@ export function createSessionModelPickerBridge({
     if (typeof node.hasAttribute === 'function' && node.hasAttribute('data-model-menu')) return true
     const role = typeof node.getAttribute === 'function' ? node.getAttribute('role') : null
     if (role === 'menu' || role === 'group' || role === 'menuitem' || role === 'menuitemradio') return true
-    if (typeof node.querySelector === 'function' && node.querySelector('[data-model-menu], [role="menu"], [role="group"]')) return true
+    if (node.childElementCount > 0 && typeof node.querySelector === 'function' && node.querySelector('[data-model-menu], [role="menu"], [role="group"]')) return true
     return false
   }
 
@@ -2954,12 +2996,17 @@ export function createSessionModelPickerBridge({
     try {
       if (!observer) {
         observer = new MutationObserver((mutations) => {
+          if (disposed || scanRaf) return
           for (let i = 0; i < mutations.length; i += 1) {
             const m = mutations[i]
             if (panelRoot && m.target && panelRoot.contains(m.target)) continue
             if (m.type === 'attributes') {
               const attr = m.attributeName
               if (attr === 'aria-expanded' || attr === 'aria-controls') {
+                const target = m.target
+                if (!activeMenu && target?.nodeType === 1 && target.closest?.('[data-conversation-scroll]') && !target.closest?.('[data-composer-card], [data-composer-seat]')) {
+                  continue
+                }
                 scheduleScan()
                 return
               }
@@ -2982,6 +3029,9 @@ export function createSessionModelPickerBridge({
               if (activeMenu && (m.target === activeMenu || !activeMenu.isConnected)) {
                 scheduleScan()
                 return
+              }
+              if (!activeMenu && m.target?.nodeType === 1 && m.target.closest?.('[data-conversation-scroll]') && !m.target.closest?.('[data-composer-card], [data-composer-seat]')) {
+                continue
               }
               for (let j = 0; j < m.addedNodes.length; j += 1) {
                 if (isRelevantMenuNode(m.addedNodes[j])) {

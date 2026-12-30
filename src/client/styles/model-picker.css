@@ -1,7 +1,7 @@
 /* ============================================================================
  * Prism Optical for DSH — Unified Obsidian Prism Model Selector & Effort Slider
- * Zero-blur high-contrast smoked obsidian glass surface (avoids Chromium
- * backdrop-filter stall during 120fps slider drag & starfield flow).
+ * Unified frosted optical glass at rest (matching `+`/`/`/`@` menus & composer)
+ * with automatic blur suspension during active 120fps slider drag (`data-op-mp-dragging="1"`).
  * Strictly scoped under `html[data-dsh-prism="on"]`, zero `:has()`.
  * ========================================================================== */
 
@@ -18,12 +18,8 @@ html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] [role="group"][data-o
   min-width: 288px !important;
   max-width: 344px !important;
   padding: 8px !important;
-  border-radius: var(--op-radius-lg, 13px) !important;
-  background-color: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--op-surface-1, var(--dsw-alias-bg-layer-1, #14161e)) 84%, #0d0e13) 97%,
-    transparent
-  ) !important;
+  border-radius: var(--dsw-radius-panel, var(--op-radius-lg, 14px)) !important;
+  background-color: color-mix(in srgb, var(--op-surface-1, var(--dsw-alias-bg-layer-1, #14161e)) 84%, transparent) !important;
   background-image:
     radial-gradient(110% 48px at 50% 0, rgba(168, 200, 255, 0.065), transparent 72%),
     var(--op-menu-sheen, linear-gradient(180deg, rgba(182, 206, 255, 0.045), rgba(255, 255, 255, 0.012) 22%, transparent 54%)) !important;
@@ -31,31 +27,75 @@ html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] [role="group"][data-o
   box-shadow:
     inset 0 1px 0 var(--op-specular, rgba(235, 243, 255, 0.15)),
     inset 0 0 0 1px rgba(255, 255, 255, 0.03),
-    0 20px 46px -14px rgba(0, 0, 0, 0.76),
-    0 2px 10px -2px rgba(0, 0, 0, 0.45) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+    0 20px 46px -14px rgba(0, 0, 0, 0.72),
+    0 2px 10px -2px rgba(0, 0, 0, 0.40) !important;
+  backdrop-filter: var(--op-blur-float, blur(20px) saturate(138%)) !important;
+  -webkit-backdrop-filter: var(--op-blur-float, blur(20px) saturate(138%)) !important;
   overflow: hidden !important;
   box-sizing: border-box !important;
+  transform-origin: bottom center;
 }
 
-/* Wallpaper Adaptive Optics resonance for model popover (zero backdrop-filter for 120fps drag) */
+/* Direction-aware optical opening animation for the bottom model selector
+ * Excludes DSH MenuSurface dismiss/replace phases so native exit fade & unmount are never blocked. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"]:not([data-dsh-prism-motion="off"]):not([data-dsh-prism-battery-saver="1"]) [data-model-menu][data-op-mp-enhanced="1"]:not([data-menu-phase="dismiss"]):not([data-menu-phase="replace"]),
+  html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"]:not([data-dsh-prism-motion="off"]):not([data-dsh-prism-battery-saver="1"]) [role="menu"][data-op-mp-enhanced="1"]:not([data-menu-phase="dismiss"]):not([data-menu-phase="replace"]),
+  html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"]:not([data-dsh-prism-motion="off"]):not([data-dsh-prism-battery-saver="1"]) [role="group"][data-op-mp-enhanced="1"]:not([data-menu-phase="dismiss"]):not([data-menu-phase="replace"]) {
+    animation: op-pop-up var(--op-motion-pop, 190ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+  }
+
+  html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"]:not([data-dsh-prism-motion="off"]):not([data-dsh-prism-battery-saver="1"]) [data-model-menu][data-op-mp-enhanced="1"][data-op-mp-side="below"]:not([data-menu-phase="dismiss"]):not([data-menu-phase="replace"]),
+  html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"]:not([data-dsh-prism-motion="off"]):not([data-dsh-prism-battery-saver="1"]) [role="menu"][data-op-mp-enhanced="1"][data-op-mp-side="below"]:not([data-menu-phase="dismiss"]):not([data-menu-phase="replace"]),
+  html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"]:not([data-dsh-prism-motion="off"]):not([data-dsh-prism-battery-saver="1"]) [role="group"][data-op-mp-enhanced="1"][data-op-mp-side="below"]:not([data-menu-phase="dismiss"]):not([data-menu-phase="replace"]) {
+    transform-origin: top center;
+    animation: op-pop-down var(--op-motion-pop, 190ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+  }
+
+  html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"]:not([data-dsh-prism-motion="off"]):not([data-dsh-prism-battery-saver="1"]) .op-mp-list.is-switching {
+    animation: op-mp-list-in var(--op-motion-fast, 140ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+  }
+}
+
+/* Suspend backdrop-filter ONLY during active 120fps slider drag or when glass is off/yielded */
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] [data-model-menu][data-op-mp-enhanced="1"][data-op-mp-dragging="1"],
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] [role="menu"][data-op-mp-enhanced="1"][data-op-mp-dragging="1"],
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] [role="group"][data-op-mp-enhanced="1"][data-op-mp-dragging="1"],
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-glass="0"] [data-model-menu][data-op-mp-enhanced="1"],
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-glass="0"] [role="menu"][data-op-mp-enhanced="1"],
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-glass="0"] [role="group"][data-op-mp-enhanced="1"],
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-ext-glass="1"] [data-model-menu][data-op-mp-enhanced="1"],
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-ext-glass="1"] [role="menu"][data-op-mp-enhanced="1"],
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-ext-glass="1"] [role="group"][data-op-mp-enhanced="1"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: color-mix(in srgb, var(--op-surface-1, var(--dsw-alias-bg-layer-1, #14161e)) 96%, #0d0e13) !important;
+}
+
+/* Wallpaper Adaptive Optics resonance for model popover — matches composer & `+` menu 1:1 */
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-model-menu][data-op-mp-enhanced="1"],
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [role="menu"][data-op-mp-enhanced="1"],
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [role="group"][data-op-mp-enhanced="1"] {
-  background-color: rgba(var(--op-wp-glass-rgb, 20, 22, 30), 0.91) !important;
+  border-radius: 14px !important;
+  background-color: rgba(var(--op-wp-glass-rgb, 26, 20, 40), clamp(0.62, calc(var(--op-wp-glass-input-a, 0.66) + 0.04), 0.78)) !important;
   background-image:
     radial-gradient(115% 56px at 50% 0, rgba(var(--op-wp-prism-0-rgb, 102, 157, 246), 0.14), transparent 72%),
-    linear-gradient(180deg, rgba(var(--op-wp-prism-0-rgb, 102, 157, 246), 0.06), transparent 42%) !important;
-  border-color: rgba(var(--op-wp-prism-0-rgb, 102, 157, 246), 0.30) !important;
+    linear-gradient(172deg, rgba(255, 255, 255, 0.08) 0%, rgba(var(--op-wp-prism-0-rgb, 102, 157, 246), 0.06) 40%, rgba(var(--op-wp-glass-rgb, 26, 20, 40), 0.08) 100%) !important;
+  border-color: rgba(var(--op-wp-prism-0-rgb, 102, 157, 246), 0.28) !important;
   box-shadow:
     inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)),
-    0 20px 46px -14px rgba(0, 0, 0, 0.68),
-    0 2px 10px -2px rgba(0, 0, 0, 0.38) !important;
+    0 20px 46px -14px rgba(0, 0, 0, 0.60),
+    0 2px 10px -2px rgba(0, 0, 0, 0.34) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-model-menu][data-op-mp-enhanced="1"][data-op-mp-dragging="1"],
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [role="menu"][data-op-mp-enhanced="1"][data-op-mp-dragging="1"],
+html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [role="group"][data-op-mp-enhanced="1"][data-op-mp-dragging="1"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 20, 22, 30), 0.92) !important;
 }
 
 /* CRITICAL (DSH MenuSurface): hide DSH's inner `_material` div (`blur(40px) saturate(150%)`)
-   so Chromium never runs a full-menu 40px Gaussian backdrop readback during 120fps slider drag! */
+   so Chromium never double-blurs or runs a 40px Gaussian backdrop readback during 120fps slider drag! */
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] [data-model-menu][data-op-mp-enhanced="1"] > div[aria-hidden="true"],
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] [role="menu"][data-op-mp-enhanced="1"] > div[aria-hidden="true"],
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] [role="group"][data-op-mp-enhanced="1"] > div[aria-hidden="true"] {
@@ -67,14 +107,10 @@ html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] [role="group"][data-o
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] body:not([data-ds-dark-theme]) [data-model-menu][data-op-mp-enhanced="1"],
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] body:not([data-ds-dark-theme]) [role="menu"][data-op-mp-enhanced="1"],
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] body:not([data-ds-dark-theme]) [role="group"][data-op-mp-enhanced="1"] {
-  background-color: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--op-surface-1, var(--dsw-alias-bg-layer-1, #ffffff)) 86%, #fcfdff) 98%,
-    transparent
-  ) !important;
+  background-color: color-mix(in srgb, var(--op-popover, var(--dsw-alias-bg-layer-1, #ffffff)) 90%, transparent) !important;
   border-color: var(--op-line-2, rgba(15, 23, 42, 0.12)) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
     0 18px 40px -14px rgba(15, 23, 42, 0.18),
     0 2px 8px rgba(15, 23, 42, 0.08) !important;
 }
@@ -88,13 +124,13 @@ html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"][
 html[data-dsh-prism="on"][data-dsh-prism-ext-theme-yield="1"][data-cyrene="on"][data-dsh-prism-model-picker="1"] [role="group"][data-op-mp-enhanced="1"] {
   background-color: color-mix(
     in srgb,
-    color-mix(in srgb, var(--cy-menu, var(--cy-surface-1, #14121c)) 35%, var(--cy-surface-1, var(--op-surface-1, #14121c))) 97%,
+    color-mix(in srgb, var(--cy-menu, var(--cy-surface-1, #14121c)) 35%, var(--cy-surface-1, var(--op-surface-1, #14121c))) 86%,
     transparent
   ) !important;
   background-image:
     radial-gradient(110% 48px at 50% 0, color-mix(in srgb, var(--cy-accent, #E091C0) 12%, transparent), transparent 72%),
     linear-gradient(180deg, color-mix(in srgb, var(--cy-accent, #FFFFFF) 6%, transparent), transparent 46%),
-    linear-gradient(color-mix(in srgb, var(--cy-menu, transparent) 96%, transparent), color-mix(in srgb, var(--cy-menu, transparent) 96%, transparent)) !important;
+    linear-gradient(color-mix(in srgb, var(--cy-menu, transparent) 84%, transparent), color-mix(in srgb, var(--cy-menu, transparent) 84%, transparent)) !important;
   border-color: var(--cy-line-2, var(--dsw-alias-border-l2)) !important;
 }
 
@@ -501,10 +537,6 @@ body:not([data-ds-dark-theme]) .op-mp-row[data-selected="true"] {
   pointer-events: none;
 }
 
-.op-mp-row:active {
-  transform: scale(0.988);
-}
-
 .op-mp-row-main {
   flex: 1 1 auto;
   min-width: 0;
@@ -776,7 +808,7 @@ body:not([data-ds-dark-theme]) .op-mp-effort::before {
   touch-action: none;
   outline: none;
   isolation: isolate;
-  contain: layout style paint;
+  contain: layout style;
 }
 
 .op-mp-track:focus-visible {
@@ -866,7 +898,6 @@ body:not([data-ds-dark-theme]) .op-mp-track {
   background: linear-gradient(102deg, transparent 16%, rgba(255, 255, 255, 0.34) 50%, transparent 84%);
   transform: translate3d(100%, 0, 0);
   animation: op-mp-sweep-anim 2.2s linear infinite;
-  will-change: transform;
   pointer-events: none;
 }
 
@@ -880,7 +911,6 @@ body:not([data-ds-dark-theme]) .op-mp-track {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  will-change: opacity;
 }
 
 .op-mp-star-lane {
@@ -893,6 +923,17 @@ body:not([data-ds-dark-theme]) .op-mp-track {
   animation-name: op-mp-star-sweep;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
+}
+
+.op-mp-effort[data-energy="1"]:not([data-canvas-fx="1"]) .op-mp-sweep {
+  will-change: transform;
+}
+
+.op-mp-effort[data-energy="1"]:not([data-canvas-fx="1"]) .op-mp-stars {
+  will-change: opacity;
+}
+
+.op-mp-effort[data-energy="1"]:not([data-canvas-fx="1"]) .op-mp-star-lane {
   will-change: transform, opacity;
 }
 
@@ -919,8 +960,12 @@ body:not([data-ds-dark-theme]) .op-mp-track {
 /* Keep the same static effort value for either reduced motion preference. */
 .op-mp-effort[data-energy="0"] .op-mp-sweep,
 .op-mp-effort[data-energy="0"] .op-mp-star-lane,
+.op-mp-effort[data-canvas-fx="1"] .op-mp-sweep,
+.op-mp-effort[data-canvas-fx="1"] .op-mp-star-lane,
 html[data-dsh-prism-motion="off"] .op-mp-sweep,
-html[data-dsh-prism-motion="off"] .op-mp-star-lane {
+html[data-dsh-prism-motion="off"] .op-mp-star-lane,
+html[data-dsh-prism-battery-saver="1"] .op-mp-sweep,
+html[data-dsh-prism-battery-saver="1"] .op-mp-star-lane {
   animation-play-state: paused;
 }
 
@@ -1082,7 +1127,15 @@ html[data-dsh-prism-motion="off"] .op-mp-star-lane {
   display: none;
   box-sizing: border-box;
   pointer-events: none;
-  transition: all 150ms ease;
+  transition:
+    width 150ms ease,
+    height 150ms ease,
+    border-radius 150ms ease,
+    border-color 150ms ease,
+    opacity 150ms ease,
+    transform 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease;
 }
 
 /* 1. Gemini: pure-white circular orb with subtle chromatic prism rim + jewel dot */
@@ -1315,7 +1368,7 @@ html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] .op-mp-team-info {
   background: transparent !important;
   color: var(--op-ink-3, rgba(226, 232, 240, 0.56)) !important;
   cursor: help !important;
-  transition: color 140ms ease, background-color 140ms ease, box-shadow 140ms ease !important;
+  transition: scale 240ms var(--op-ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1)), color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] .op-mp-team-info:hover,
@@ -1425,7 +1478,7 @@ html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"] body:not([data-ds-dar
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-model-menu][data-op-mp-enhanced="1"],
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [role="menu"][data-op-mp-enhanced="1"],
 html[data-dsh-prism="on"][data-dsh-prism-model-picker="1"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [role="group"][data-op-mp-enhanced="1"] {
-  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.97) !important;
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.88) !important;
   background-image:
     radial-gradient(115% 56px at 50% 0, rgba(var(--op-wp-prism-0-rgb, 37, 99, 235), 0.08), transparent 72%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.72), transparent 40%) !important;

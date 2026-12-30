@@ -305,6 +305,8 @@ export function createSmoothCaretController(store) {
     s.pointerEvents = 'none'
     s.whiteSpace = 'pre-wrap'
     s.wordWrap = 'break-word'
+    mirrorStyledTarget = null
+    mirrorStyledSig = ''
     document.body.appendChild(mirrorEl)
     return mirrorEl
   }
@@ -347,11 +349,18 @@ export function createSmoothCaretController(store) {
       try { activeEditor.removeAttribute(CARET_HOST_ATTR) } catch { /* ignore */ }
       activeEditor = null
     }
+    mirrorStyledTarget = null
+    mirrorStyledSig = ''
     if (caretEl) {
       caretEl.setAttribute('data-visible', '0')
       caretEl.setAttribute('data-typing', '0')
     }
   }
+
+  let mirrorTextNode = null
+  let mirrorMarkerEl = null
+  let mirrorStyledTarget = null
+  let mirrorStyledSig = ''
 
   const measureTextareaCaret = (ta) => {
     if (ta.selectionStart !== ta.selectionEnd) return null
@@ -361,24 +370,35 @@ export function createSmoothCaretController(store) {
 
     const cs = getComputedStyle(ta)
     const mirror = ensureMirror()
-    for (let i = 0; i < MIRROR_STYLES.length; i++) {
-      const prop = MIRROR_STYLES[i]
-      mirror.style[prop] = cs[prop]
+    const cw = ta.clientWidth
+    const styleSig = `${cw}|${cs.fontFamily}|${cs.fontSize}|${cs.lineHeight}|${cs.padding}|${cs.letterSpacing}|${cs.borderLeftWidth}|${cs.borderTopWidth}`
+    if (mirrorStyledTarget !== ta || mirrorStyledSig !== styleSig) {
+      for (let i = 0; i < MIRROR_STYLES.length; i++) {
+        const prop = MIRROR_STYLES[i]
+        mirror.style[prop] = cs[prop]
+      }
+      mirror.style.width = `${cw}px`
+      mirrorStyledTarget = ta
+      mirrorStyledSig = styleSig
     }
-    mirror.style.width = `${ta.clientWidth}px`
 
-    while (mirror.firstChild) mirror.removeChild(mirror.firstChild)
     const before = ta.value.slice(0, pos)
-    mirror.appendChild(document.createTextNode(before))
-    const marker = document.createElement('span')
-    // Non-empty glyph inside hidden mirror guarantees exact line-box offset after trailing `\n`
-    marker.textContent = '|'
-    mirror.appendChild(marker)
+    if (!mirrorTextNode || !mirrorMarkerEl || mirrorTextNode.parentNode !== mirror || mirrorMarkerEl.parentNode !== mirror) {
+      while (mirror.firstChild) mirror.removeChild(mirror.firstChild)
+      mirrorTextNode = document.createTextNode(before)
+      mirrorMarkerEl = document.createElement('span')
+      // Non-empty glyph inside hidden mirror guarantees exact line-box offset after trailing `\n`
+      mirrorMarkerEl.textContent = '|'
+      mirror.appendChild(mirrorTextNode)
+      mirror.appendChild(mirrorMarkerEl)
+    } else if (mirrorTextNode.data !== before) {
+      mirrorTextNode.data = before
+    }
 
     const fontSize = parseFloat(cs.fontSize) || 14
     const caretH = Math.max(15, Math.min(24, Math.round(fontSize * 1.28)))
-    const left = rect.left + marker.offsetLeft - ta.scrollLeft + (parseFloat(cs.borderLeftWidth) || 0)
-    const top = rect.top + marker.offsetTop - ta.scrollTop + (parseFloat(cs.borderTopWidth) || 0)
+    const left = rect.left + mirrorMarkerEl.offsetLeft - ta.scrollLeft + (parseFloat(cs.borderLeftWidth) || 0)
+    const top = rect.top + mirrorMarkerEl.offsetTop - ta.scrollTop + (parseFloat(cs.borderTopWidth) || 0)
     const clip = scVisibleClipRect(ta, rect, typeof getComputedStyle === 'function' ? getComputedStyle : null)
 
     return scClampToClip(left, top, caretH, caretH, clip)
@@ -453,8 +473,15 @@ export function createSmoothCaretController(store) {
     }
   }
 
-  const onInput = () => schedule(true, 2)
-  const onBeforeInput = () => schedule(true, 2)
+  const extraFramesForInput = (ev) => {
+    const t = ev && typeof ev.inputType === 'string' ? ev.inputType : ''
+    if (!t || (ev && typeof ev.data === 'string' && ev.data.includes('\n'))) return 2
+    if (t !== 'insertText' && t !== 'insertCompositionText') return 2
+    const focused = document.activeElement
+    return focused && focused.tagName !== 'TEXTAREA' ? 1 : 0
+  }
+  const onInput = (ev) => schedule(true, extraFramesForInput(ev))
+  const onBeforeInput = (ev) => schedule(true, extraFramesForInput(ev))
   const onKey = (ev) => {
     const isLineBreakKey = ev && (ev.key === 'Enter' || ev.key === 'Backspace' || ev.key === 'Delete')
     schedule(true, isLineBreakKey ? 2 : 0)
@@ -463,24 +490,41 @@ export function createSmoothCaretController(store) {
     if (typeof window !== 'undefined' && window.__dshPrismModelMenuOpen) return
     schedule(false, 0)
   }
+  const onScroll = (ev) => {
+    if (typeof window !== 'undefined' && window.__dshPrismModelMenuOpen) return
+    const ed = (activeEditor && activeEditor.isConnected)
+      ? activeEditor
+      : (isSupportedEditor(document.activeElement) ? document.activeElement : null)
+    if (!ed) return
+    const tgt = ev && ev.target
+    if (tgt && tgt !== document && tgt !== window && tgt !== ed && typeof tgt.contains === 'function' && !tgt.contains(ed)) {
+      return
+    }
+    schedule(false, 0)
+  }
+  const onResize = () => {
+    mirrorStyledSig = ''
+    onSelection()
+  }
   const onFocusOut = () => {
     setTimeout(() => {
       if (!isSupportedEditor(document.activeElement)) releaseActiveEditor()
     }, 0)
   }
 
-  document.addEventListener('beforeinput', onBeforeInput, true)
-  document.addEventListener('input', onInput, true)
-  document.addEventListener('keydown', onKey, true)
-  document.addEventListener('keyup', onSelection, true)
-  document.addEventListener('pointerup', onSelection, true)
+  document.addEventListener('beforeinput', onBeforeInput, { capture: true, passive: true })
+  document.addEventListener('input', onInput, { capture: true, passive: true })
+  document.addEventListener('keydown', onKey, { capture: true, passive: true })
+  document.addEventListener('keyup', onSelection, { capture: true, passive: true })
+  document.addEventListener('pointerup', onSelection, { capture: true, passive: true })
   document.addEventListener('selectionchange', onSelection)
-  document.addEventListener('focusin', onSelection, true)
-  document.addEventListener('focusout', onFocusOut, true)
-  window.addEventListener('scroll', onSelection, { capture: true, passive: true })
-  window.addEventListener('resize', onSelection, { passive: true })
+  document.addEventListener('focusin', onSelection, { capture: true, passive: true })
+  document.addEventListener('focusout', onFocusOut, { capture: true, passive: true })
+  window.addEventListener('scroll', onScroll, { capture: true, passive: true })
+  window.addEventListener('resize', onResize, { passive: true })
 
   const unsub = store.subscribe(() => {
+    mirrorStyledSig = ''
     if (!isEnabled()) releaseActiveEditor()
     else schedule(false, 0)
   })
@@ -503,12 +547,16 @@ export function createSmoothCaretController(store) {
       document.removeEventListener('selectionchange', onSelection)
       document.removeEventListener('focusin', onSelection, true)
       document.removeEventListener('focusout', onFocusOut, true)
-      window.removeEventListener('scroll', onSelection, true)
-      window.removeEventListener('resize', onSelection)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onResize)
       if (caretEl && caretEl.parentNode) caretEl.parentNode.removeChild(caretEl)
       if (mirrorEl && mirrorEl.parentNode) mirrorEl.parentNode.removeChild(mirrorEl)
       caretEl = null
       mirrorEl = null
+      mirrorTextNode = null
+      mirrorMarkerEl = null
+      mirrorStyledTarget = null
+      mirrorStyledSig = ''
     },
   }
 }

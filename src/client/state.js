@@ -35,6 +35,7 @@ const HTML_ATTRS = [
   'data-dsh-prism-wp-mood',
   'data-dsh-prism-wp-surface',
   'data-dsh-prism-wp-fit',
+  'data-dsh-prism-wp-blur',
   'data-dsh-prism-wp-parallax',
   'data-dsh-prism-wp-grain',
   'data-dsh-prism-admire',
@@ -111,51 +112,59 @@ export function saveStoredConfig(cfg) {
   return true
 }
 
+function setAttrIfChanged(root, name, value) {
+  if (root.getAttribute(name) !== value) root.setAttribute(name, value)
+}
+
+function removeAttrIfPresent(root, name) {
+  if (root.hasAttribute(name)) root.removeAttribute(name)
+}
+
 export function syncHtmlAttributes(cfg) {
   const root = document.documentElement
   if (!root) return
-  root.removeAttribute('data-dsh-prism-boot')
+  removeAttrIfPresent(root, 'data-dsh-prism-boot')
   const active = Boolean(cfg.enabled) && !isForceDisabledByUrl()
-  root.setAttribute('data-dsh-prism', active ? 'on' : 'off')
+  setAttrIfChanged(root, 'data-dsh-prism', active ? 'on' : 'off')
   if (!active) {
-    root.removeAttribute('data-dsh-prism-hero-active')
+    removeAttrIfPresent(root, 'data-dsh-prism-hero-active')
     return
   }
-  root.setAttribute('data-dsh-prism-palette', cfg.palette)
-  root.setAttribute('data-dsh-prism-borealis', cfg.borealisStudio || 'off')
-  root.setAttribute('data-dsh-prism-light', cfg.lightPreset)
-  root.setAttribute('data-dsh-prism-accent', cfg.accentTone)
-  root.setAttribute('data-dsh-prism-corners', cfg.cornerStyle)
-  root.setAttribute('data-dsh-prism-chat-font', cfg.chatFont)
-  root.setAttribute('data-dsh-prism-code-font', cfg.codeFont)
-  root.setAttribute('data-dsh-prism-ligatures', cfg.codeLigatures ? '1' : '0')
-  root.setAttribute('data-dsh-prism-glass', cfg.glassSurfaces ? '1' : '0')
-  root.setAttribute('data-dsh-prism-native-skin', cfg.nativeSkin !== false ? '1' : '0')
-  root.setAttribute('data-dsh-prism-bubble', cfg.bubbleStyle || 'classic')
-  root.setAttribute('data-dsh-prism-cjk', cfg.cjkReading ? '1' : '0')
-  root.setAttribute('data-dsh-prism-motion', cfg.motionLevel)
-  root.setAttribute('data-dsh-prism-ripple', cfg.rippleMode)
-  root.setAttribute('data-dsh-prism-rim', cfg.prismRim ? '1' : '0')
-  root.setAttribute('data-dsh-prism-caret', cfg.smoothCaret ? '1' : '0')
-  root.setAttribute('data-dsh-prism-spring', cfg.springMotion ? '1' : '0')
-  root.setAttribute('data-dsh-prism-wp-fit', cfg.wallpaperFit === 'contain' ? 'contain' : 'cover')
-  root.setAttribute('data-dsh-prism-wp-parallax', cfg.wallpaperParallax !== false ? '1' : '0')
-  root.setAttribute('data-dsh-prism-mascot', cfg.mascot)
-  root.setAttribute('data-dsh-prism-vial', cfg.vialEnabled ? '1' : '0')
-  root.setAttribute('data-dsh-prism-capsule', cfg.capsuleSkin !== false ? '1' : '0')
-  root.setAttribute('data-dsh-prism-stream-fade', cfg.streamFade ? '1' : '0')
-  root.setAttribute('data-dsh-prism-code-fold', cfg.codeFold ? '1' : '0')
-  root.setAttribute('data-dsh-prism-studio-composer', cfg.studioComposer ? '1' : '0')
-  root.setAttribute('data-dsh-prism-context-tools', cfg.contextTools !== false ? '1' : '0')
-  root.setAttribute('data-dsh-prism-model-picker', cfg.unifiedModelPicker ? '1' : '0')
-  root.setAttribute('data-dsh-prism-overview', cfg.overviewCardMode || 'auto')
-  root.setAttribute('data-dsh-prism-home-dash', cfg.homeDashboardMode || 'antigravity')
-  root.setAttribute('data-dsh-prism-ov-push', cfg.overviewLayoutPush !== false ? '1' : '0')
-  root.setAttribute('data-dsh-prism-overlay-scroll', cfg.overlayScrollbar !== false ? '1' : '0')
-  root.setAttribute('data-dsh-prism-ag-header', cfg.antigravityHeader !== false ? '1' : '0')
-  root.setAttribute('data-dsh-prism-file-chips', cfg.chatFileChips !== false ? '1' : '0')
-  root.setAttribute('data-dsh-prism-conflict-mode', cfg.conflictMode || 'smart')
-  root.setAttribute('data-dsh-prism-chrome', cfg.chromeMatch)
+  setAttrIfChanged(root, 'data-dsh-prism-palette', cfg.palette)
+  setAttrIfChanged(root, 'data-dsh-prism-borealis', cfg.borealisStudio || 'off')
+  setAttrIfChanged(root, 'data-dsh-prism-light', cfg.lightPreset)
+  setAttrIfChanged(root, 'data-dsh-prism-accent', cfg.accentTone)
+  setAttrIfChanged(root, 'data-dsh-prism-corners', cfg.cornerStyle)
+  setAttrIfChanged(root, 'data-dsh-prism-chat-font', cfg.chatFont)
+  setAttrIfChanged(root, 'data-dsh-prism-code-font', cfg.codeFont)
+  setAttrIfChanged(root, 'data-dsh-prism-ligatures', cfg.codeLigatures ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-glass', cfg.glassSurfaces ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-native-skin', cfg.nativeSkin !== false ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-bubble', cfg.bubbleStyle || 'classic')
+  setAttrIfChanged(root, 'data-dsh-prism-cjk', cfg.cjkReading ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-motion', cfg.motionLevel)
+  setAttrIfChanged(root, 'data-dsh-prism-ripple', cfg.rippleMode)
+  setAttrIfChanged(root, 'data-dsh-prism-rim', cfg.prismRim ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-caret', cfg.smoothCaret ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-spring', cfg.springMotion ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-wp-fit', cfg.wallpaperFit === 'contain' ? 'contain' : 'cover')
+  setAttrIfChanged(root, 'data-dsh-prism-wp-parallax', cfg.wallpaperParallax !== false ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-mascot', cfg.mascot)
+  setAttrIfChanged(root, 'data-dsh-prism-vial', cfg.vialEnabled ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-capsule', cfg.capsuleSkin !== false ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-stream-fade', cfg.streamFade ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-code-fold', cfg.codeFold ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-studio-composer', cfg.studioComposer ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-context-tools', cfg.contextTools !== false ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-model-picker', cfg.unifiedModelPicker ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-overview', cfg.overviewCardMode || 'auto')
+  setAttrIfChanged(root, 'data-dsh-prism-home-dash', cfg.homeDashboardMode || 'antigravity')
+  setAttrIfChanged(root, 'data-dsh-prism-ov-push', cfg.overviewLayoutPush !== false ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-overlay-scroll', cfg.overlayScrollbar !== false ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-ag-header', cfg.antigravityHeader !== false ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-file-chips', cfg.chatFileChips !== false ? '1' : '0')
+  setAttrIfChanged(root, 'data-dsh-prism-conflict-mode', cfg.conflictMode || 'smart')
+  setAttrIfChanged(root, 'data-dsh-prism-chrome', cfg.chromeMatch)
 }
 
 export function clearHtmlAttributes() {

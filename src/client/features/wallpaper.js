@@ -639,6 +639,8 @@ export function createWallpaperController(store) {
     emitOpticsChange(bundle)
   }
 
+  let lastSampleOpticsSig = ''
+
   const sampleOpticsFromMedia = (forceResample = false) => {
     const cfg = store.get()
     const root = document.documentElement
@@ -647,11 +649,23 @@ export function createWallpaperController(store) {
     const builtinOn = isBuiltinWorldActive(cfg)
     const active = Boolean(cfg.enabled && cfg.wallpaperEnabled && (currentMeta || builtinOn))
     if (!active || (!source && !builtinOn)) {
+      lastSampleOpticsSig = ''
       clearMicaVars()
       return
     }
     const isDark = Boolean(document.body && document.body.hasAttribute('data-ds-dark-theme'))
     const mediaKey = getActiveMediaKey(cfg)
+    const extYield = root.getAttribute('data-dsh-prism-ext-theme-yield') || ''
+    const extTheme = root.getAttribute('data-dsh-prism-ext-theme') || ''
+    const grainOn = Boolean(cfg.wallpaperFilmGrain !== false && cfg.motionLevel !== 'off' && !batterySaverActive())
+    const opticsSig = [
+      mediaKey, isDark ? 'd' : 'l', cfg.palette, cfg.lightPreset, cfg.wallpaperBuiltin,
+      cfg.wallpaperSwatchIndex, cfg.wallpaperAdaptiveTint, cfg.wallpaperSurfaceCohesion,
+      cfg.wallpaperDirectorMood, cfg.wallpaperMica, cfg.wallpaperOpacity, cfg.wallpaperScrim,
+      cfg.wallpaperBlur, cfg.wallpaperFit, grainOn ? '1' : '0', extYield, extTheme,
+    ].join('|')
+    if (!forceResample && currentOptics && !currentDna?.isFallbackDna && opticsSig === lastSampleOpticsSig) return
+    lastSampleOpticsSig = opticsSig
     const cacheTag = `${mediaKey}|${isDark ? 'dark' : 'light'}`
     const fallbackAccent = cfg.palette === 'warm' ? [217, 119, 87] : [102, 157, 246]
 
@@ -672,8 +686,8 @@ export function createWallpaperController(store) {
     currentDnaKey = cacheTag
 
     const bundle = computeWallpaperOpticsBundle(dna, cfg, isDark)
-    // Also retain legacy 30x17 5-zone Mica refinement if wallpaperMica is enabled on real pixels
-    if (cfg.wallpaperMica !== false && source) {
+    // Only run legacy 30x17 GPU->CPU Mica pixel readback when adaptiveTint is OFF
+    if (cfg.wallpaperMica !== false && !bundle.adaptiveTint && source) {
       try {
         if (!micaSampleCanvas) {
           micaSampleCanvas = document.createElement('canvas')
@@ -685,7 +699,7 @@ export function createWallpaperController(store) {
           mctx.drawImage(source, 0, 0, 30, 17)
           const imgData = mctx.getImageData(0, 0, 30, 17)
           const mica = computeMicaVarsFromRgba(imgData.data, 30, 17, isDark)
-          if (mica && !bundle.adaptiveTint) {
+          if (mica) {
             bundle.cssVars['--op-mica-side'] = mica.side
             bundle.cssVars['--op-mica-input'] = mica.input
             bundle.cssVars['--op-mica-accent'] = mica.accent
@@ -806,7 +820,7 @@ export function createWallpaperController(store) {
         if (!isBuiltinWorldActive(liveCfg) || document.hidden || blurred || reducedMotion() || batterySaverActive() || isExternalWallpaperActive() || liveCfg.motionLevel === 'off' || liveCfg.motionLevel === 'subtle') {
           return
         }
-        if (procLastTs && ts - procLastTs < 40) {
+        if (procLastTs && ts - procLastTs < 56) {
           procRaf = requestAnimationFrame(tick)
           return
         }
@@ -936,11 +950,23 @@ export function createWallpaperController(store) {
     if (!active && admiring) exitAdmire()
     syncProceduralWorld(cfg)
     if (root) {
-      if (active) root.setAttribute('data-dsh-prism-wallpaper', 'on')
-      else root.removeAttribute('data-dsh-prism-wallpaper')
+      const hasAttr = (name) => (typeof root.hasAttribute === 'function' ? root.hasAttribute(name) : root.getAttribute?.(name) != null)
+      if (active) {
+        if (root.getAttribute?.('data-dsh-prism-wallpaper') !== 'on') root.setAttribute('data-dsh-prism-wallpaper', 'on')
+        const blurVal = Number(cfg.wallpaperBlur) || 0
+        if (blurVal > 0) {
+          if (root.getAttribute?.('data-dsh-prism-wp-blur') !== '1') root.setAttribute('data-dsh-prism-wp-blur', '1')
+        } else if (hasAttr('data-dsh-prism-wp-blur')) {
+          root.removeAttribute('data-dsh-prism-wp-blur')
+        }
+      } else {
+        if (hasAttr('data-dsh-prism-wallpaper')) root.removeAttribute('data-dsh-prism-wallpaper')
+        if (hasAttr('data-dsh-prism-wp-blur')) root.removeAttribute('data-dsh-prism-wp-blur')
+      }
       const vars = computeWallpaperCssVars(cfg)
+      const canReadStyle = typeof root.style?.getPropertyValue === 'function'
       for (const [k, v] of Object.entries(vars)) {
-        root.style.setProperty(k, v)
+        if (!canReadStyle || root.style.getPropertyValue(k) !== v) root.style.setProperty(k, v)
       }
     }
     if (active && !layer) {
@@ -1029,6 +1055,7 @@ export function createWallpaperController(store) {
     clearVideoResampleTimer()
     currentDna = null
     currentDnaKey = ''
+    lastSampleOpticsSig = ''
     ensureLayer()
     if (mediaEl && mediaEl.parentNode) {
       if (mediaEl.tagName === 'VIDEO') {
@@ -1489,6 +1516,7 @@ export function createWallpaperController(store) {
       dnaSampleCanvas = null
       if (document.documentElement) {
         document.documentElement.removeAttribute('data-dsh-prism-wallpaper')
+        document.documentElement.removeAttribute('data-dsh-prism-wp-blur')
         for (const k of ['--op-wp-opacity', '--op-wp-blur', '--op-wp-scrim', '--op-wp-conv-overlay', '--op-wp-conv-overlay-pct']) {
           document.documentElement.style.removeProperty(k)
         }

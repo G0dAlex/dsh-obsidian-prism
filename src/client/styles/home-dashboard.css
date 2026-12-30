@@ -154,6 +154,7 @@ html[data-dsh-prism="on"][data-dsh-prism-home-dash="antigravity"][data-dsh-prism
 }
 
 #dsh-prism-home-dashboard[data-visible="0"],
+#dsh-prism-home-dashboard[data-op-hd-yield="1"],
 html[data-dsh-prism="off"] #dsh-prism-home-dashboard,
 html[data-dsh-prism-home-dash="off"] #dsh-prism-home-dashboard {
   opacity: 0;
@@ -173,8 +174,6 @@ html[data-dsh-prism-motion="off"] #dsh-prism-home-dashboard .op-hd-chart-col {
 /* Clean yield when user disables Prism glass or external glass engine is active */
 html[data-dsh-prism-glass="0"] #dsh-prism-home-dashboard,
 html[data-dsh-prism-ext-glass="1"] #dsh-prism-home-dashboard {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   background-color: var(--op-surface-1, var(--dsw-alias-bg-layer-1, #141418));
 }
 

@@ -46,19 +46,37 @@ import { createHostHotReloadBridge, attachPageReloadLifecycle } from './hot-relo
 
 const STYLE_ELEMENT_ID = 'dsh-obsidian-prism-styles'
 
-function matchCombo(ev, combo) {
-  if (!isPrismShortcut(combo)) return false
+const COMBO_PARSE_CACHE = new Map()
+
+function parseCombo(combo) {
+  if (typeof combo !== 'string' || !combo) return null
+  if (COMBO_PARSE_CACHE.has(combo)) return COMBO_PARSE_CACHE.get(combo)
+  if (!isPrismShortcut(combo)) {
+    if (COMBO_PARSE_CACHE.size >= 32) COMBO_PARSE_CACHE.clear()
+    COMBO_PARSE_CACHE.set(combo, null)
+    return null
+  }
   const parts = combo.toLowerCase().split('+').map((s) => s.trim()).filter(Boolean)
-  const key = parts[parts.length - 1]
-  const needCtrl = parts.includes('ctrl')
-  const needAlt = parts.includes('alt')
-  const needShift = parts.includes('shift')
-  const needMeta = parts.includes('meta')
-  return ev.ctrlKey === needCtrl
-    && ev.altKey === needAlt
-    && ev.shiftKey === needShift
-    && ev.metaKey === needMeta
-    && String(ev.key || '').toLowerCase() === key
+  const parsed = {
+    key: parts[parts.length - 1],
+    needCtrl: parts.includes('ctrl'),
+    needAlt: parts.includes('alt'),
+    needShift: parts.includes('shift'),
+    needMeta: parts.includes('meta'),
+  }
+  if (COMBO_PARSE_CACHE.size >= 32) COMBO_PARSE_CACHE.clear()
+  COMBO_PARSE_CACHE.set(combo, parsed)
+  return parsed
+}
+
+function matchCombo(ev, combo) {
+  const parsed = parseCombo(combo)
+  if (!parsed) return false
+  return ev.ctrlKey === parsed.needCtrl
+    && ev.altKey === parsed.needAlt
+    && ev.shiftKey === parsed.needShift
+    && ev.metaKey === parsed.needMeta
+    && String(ev.key || '').toLowerCase() === parsed.key
 }
 
 export function createClientPlugin(React, bundledCss, version, buildHash = (typeof BUILD_HASH === 'string' ? BUILD_HASH : '')) {
@@ -150,6 +168,8 @@ export function createClientPlugin(React, bundledCss, version, buildHash = (type
           let removePageReloadLifecycle = null
 
           const onGlobalKey = (ev) => {
+            // Every valid Prism shortcut requires ctrl, alt, or meta; short-circuit ordinary typing with zero allocations.
+            if (!ev.ctrlKey && !ev.altKey && !ev.metaKey) return
             if (ev.defaultPrevented || ev.repeat || ev.isComposing || ev.keyCode === 229 || ev.getModifierState?.('AltGraph')) return
             const cfg = store.get()
             const effectiveToggle = effectivePrismKey('toggleShortcut', cfg.toggleShortcut)

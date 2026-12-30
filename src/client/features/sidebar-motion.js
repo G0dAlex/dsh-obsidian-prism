@@ -198,7 +198,7 @@ export function createSidebarMotionController(store, options = {}) {
 
   win.addEventListener('click', onClick, true)
   win.addEventListener('pointerdown', onPointerDown, true)
-  win.addEventListener('resize', onVisOrResize, true)
+  win.addEventListener('resize', onVisOrResize, { capture: true, passive: true })
   doc.addEventListener?.('visibilitychange', onVisOrResize, true)
 
   const unsub = store?.subscribe?.(() => {

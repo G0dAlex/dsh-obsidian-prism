@@ -86,6 +86,7 @@ export function createSidePanelVtabsController(store, options = {}) {
   let destroyed = false
   let timer = null
   let observer = null
+  let labelObserver = null
   let observing = false
   let railWidth = vtabsReadNum(win?.localStorage, VTABS_WIDTH_KEY, VTABS_DEFAULT_W)
   let compactMode = vtabsReadBool(win?.localStorage, VTABS_COMPACT_KEY)
@@ -101,9 +102,35 @@ export function createSidePanelVtabsController(store, options = {}) {
   const stopObserving = () => {
     if (timer !== null) { clearTimeout(timer); timer = null }
     doc.removeEventListener?.('pointerdown', watchTabDrag)
+    if (labelObserver) {
+      try { labelObserver.disconnect() } catch { /* ignore */ }
+      labelObserver = null
+    }
     if (observer && observing) {
       try { observer.disconnect() } catch { /* ignore */ }
       observing = false
+    }
+  }
+  const syncLabelObserver = () => {
+    if (labelObserver) {
+      try { labelObserver.disconnect() } catch { /* ignore */ }
+    }
+    if (destroyed || !observing || ownedLists.size === 0) return
+    const Observer = win?.MutationObserver || globalThis.MutationObserver
+    if (!Observer) return
+    if (!labelObserver) {
+      labelObserver = new Observer((records) => {
+        if (destroyed) return
+        for (let i = 0; i < records.length; i += 1) {
+          const t = records[i]?.target?.parentElement
+          if (t?.getAttribute?.(VTABS_OWNED) === '1' || t?.closest?.(`[${VTABS_OWNED}="1"]`)) continue
+          schedule()
+          return
+        }
+      })
+    }
+    for (const list of ownedLists) {
+      try { labelObserver.observe(list, { characterData: true, subtree: true }) } catch { /* ignore */ }
     }
   }
   const startObserving = () => {
@@ -119,23 +146,34 @@ export function createSidePanelVtabsController(store, options = {}) {
           if (destroyed) return
           // Selecting a DockKit tab can mount a different strip. Apply the rail
           // before paint instead of briefly reverting to a horizontal header.
-          if (records.some(r => r.attributeName === 'data-dockkit-pane' ||
-            r.target?.matches?.('[data-dockkit-strip-tabs]') ||
-            Array.from(r.addedNodes || []).some(n => n.matches?.('[data-dockkit-strip]')))) {
-            scan()
-            return
+          for (let i = 0; i < records.length; i += 1) {
+            const r = records[i]
+            if (r.attributeName === 'data-dockkit-pane' || r.target?.matches?.('[data-dockkit-strip-tabs]')) {
+              scan()
+              return
+            }
+            const added = r.addedNodes
+            if (added) {
+              for (let j = 0; j < added.length; j += 1) {
+                if (added[j]?.matches?.('[data-dockkit-strip]')) {
+                  scan()
+                  return
+                }
+              }
+            }
           }
           for (let i = 0; i < records.length; i += 1) {
             const record = records[i]
-            const t = record.type === 'characterData' ? record.target.parentElement : record.target
+            const t = record.target
             if (record.type !== 'childList' && !t?.closest?.(`[${VTABS_ROOT}]`)) continue
             if (t?.getAttribute?.(VTABS_OWNED) === '1' || t?.closest?.(`[${VTABS_OWNED}="1"]`)) continue
+            if (record.type === 'childList' && t?.nodeType === 1 && t.closest?.('[data-conversation-scroll]')) continue
             schedule()
             break
           }
         })
       }
-      observer.observe(target, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-label', 'data-dockkit-pane'] })
+      observer.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label', 'data-dockkit-pane'] })
       observing = true
     } catch { observer = null; observing = false }
   }
@@ -389,6 +427,7 @@ export function createSidePanelVtabsController(store, options = {}) {
     }
     for (const tab of ownedTabs) if (!liveTabs.has(tab)) releaseTab(tab)
     for (const list of ownedLists) if (!liveLists.has(list)) releaseList(list)
+    syncLabelObserver()
     return liveLists.size
   }
   const schedule = () => {

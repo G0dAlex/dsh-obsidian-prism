@@ -224,6 +224,8 @@ export function createSessionGuardsController(store, ctx) {
   let guardObservedCard = null
   let guardResizeBound = false
   let currentGuardSid = ''
+  let lastPruneAt = 0
+  const SG_PRUNE_INTERVAL_MS = 45000
 
   const detachGuardLayout = () => {
     if (guardComposerRo) {
@@ -322,8 +324,11 @@ export function createSessionGuardsController(store, ctx) {
   const ensureGuardBanner = (sid, pctInt) => {
     const cfg = store.get()
     const { t } = createTranslator(cfg.language)
+    const prevSid = currentGuardSid
+    const wasFresh = !guardNode
     // Pending clipboard work belongs to this banner, even across A -> B -> A.
     if (guardNode && (currentGuardSid !== sid || !guardNode.isConnected)) removeGuardBanner()
+    const createdNow = !guardNode
     if (!guardNode) {
       const wrap = document.createElement('div')
       wrap.id = SG_GUARD_ID
@@ -392,14 +397,30 @@ export function createSessionGuardsController(store, ctx) {
     }
 
     currentGuardSid = sid
-    guardNode.querySelector?.('.op-cg-close')?.setAttribute('aria-label', t('dismissContextAlert'))
-    if (guardLabel) {
-      guardLabel.textContent = `${t('cgWarnPrefix')} ${pctInt}% · ${t('cgWarnHint')}`
+    const dismissLbl = t('dismissContextAlert')
+    const closeEl = guardNode.querySelector?.('.op-cg-close')
+    if (closeEl && closeEl.getAttribute('aria-label') !== dismissLbl) closeEl.setAttribute('aria-label', dismissLbl)
+    const nextLabelText = `${t('cgWarnPrefix')} ${pctInt}% · ${t('cgWarnHint')}`
+    let textChanged = false
+    if (guardLabel && guardLabel.textContent !== nextLabelText) {
+      guardLabel.textContent = nextLabelText
+      textChanged = true
     }
-    if (guardCompactBtn) {
-      guardCompactBtn.textContent = t('cgActionCompact')
+    const nextCompactText = t('cgActionCompact')
+    if (guardCompactBtn && guardCompactBtn.textContent !== nextCompactText) {
+      guardCompactBtn.textContent = nextCompactText
+      textChanged = true
     }
-    positionGuardBanner()
+    const liveCard = resolveGuardComposerCard(sid)
+    const cardChanged = Boolean(liveCard && liveCard !== guardObservedCard) || Boolean(guardObservedCard && !guardObservedCard.isConnected)
+    if (createdNow || wasFresh || prevSid !== sid || textChanged || cardChanged) {
+      positionGuardBanner()
+    } else if (liveCard && typeof liveCard.getBoundingClientRect === 'function') {
+      // Re-align if the composer shifted horizontally/vertically (e.g. sidebar toggle / overview push) without resizing
+      const r = liveCard.getBoundingClientRect()
+      const nextLeft = `${Math.round(r.left + r.width / 2)}px`
+      if (guardNode.style.left !== nextLeft) positionGuardBanner()
+    }
   }
 
   const checkContextGuard = () => {
@@ -644,17 +665,22 @@ export function createSessionGuardsController(store, ctx) {
     }
   }
 
-  const syncAll = () => {
+  const syncAll = (forcePrune = true) => {
     if (disposed) return
     const sid = readActiveSessionId()
+    const sessionChanged = sid !== lastSessionId
     if (!store.get().enabled || !store.get().composerDrafts) {
       clearTimeout(saveTimer)
       pendingDraft = null
       cancelSubmitWatch()
     } else if (storage) {
-      pruneClearedNativeDrafts(storage)
+      const now = Date.now()
+      if (forcePrune || sessionChanged || !lastPruneAt || now - lastPruneAt >= SG_PRUNE_INTERVAL_MS) {
+        lastPruneAt = now
+        pruneClearedNativeDrafts(storage)
+      }
     }
-    if (sid !== lastSessionId) {
+    if (sessionChanged) {
       if (pendingDraft && pendingDraft.sid !== sid) flushDraft()
       restoredForSession.clear()
       lastSessionId = sid
@@ -670,7 +696,7 @@ export function createSessionGuardsController(store, ctx) {
     flushDraft()
   }
   window.addEventListener('pagehide', flushOnExit)
-  document.addEventListener('input', onInput, true)
+  document.addEventListener('input', onInput, { capture: true, passive: true })
   document.addEventListener('keydown', onKeyDown, true)
   document.addEventListener('click', onClick, true)
 
@@ -683,7 +709,7 @@ export function createSessionGuardsController(store, ctx) {
     }
     if (!pollTimer) {
       pollTimer = setInterval(() => {
-        if (!document.hidden) syncAll()
+        if (!document.hidden) syncAll(false)
       }, 1500)
     }
   }

@@ -71,21 +71,34 @@ export function resolveWallpaperDir(customRoot) {
   return path.resolve(base)
 }
 
-export function safeResolveWallpaperFile(dir, rawName) {
-  if (typeof rawName !== 'string' || !rawName) return null
-  let decoded = ''
-  try {
-    decoded = decodeURIComponent(rawName).replace(/^\/+/, '')
-  } catch {
-    return null
+const INVALID_NAME_RE = /[\x00-\x1f\x7f<>:"|?*]/
+const EDGE_DOT_SPACE_RE = /^\.|[. ]$/
+const LEADING_SLASHES_RE = /^\/+/
+const RANGE_RE = /^bytes=(\d*)-(\d*)$/
+const WALLPAPER_LIST_CACHE = new Map()
+const WALLPAPER_LIST_TTL_MS = 800
+
+function ifNoneMatchMatches(header, etag) {
+  if (!header || !etag) return false
+  const trimmed = header.trim()
+  if (trimmed === '*') return true
+  const norm = (t) => t.trim().replace(/^W\//, '')
+  const target = norm(etag)
+  const parts = trimmed.split(',')
+  for (let i = 0; i < parts.length; i += 1) {
+    if (norm(parts[i]) === target) return true
   }
+  return false
+}
+
+function resolveValidatedWallpaperFile(dir, decoded) {
   if (
     !decoded
     || decoded.includes('..')
     || decoded.includes('/')
     || decoded.includes('\\')
-    || /[\x00-\x1f\x7f<>:"|?*]/.test(decoded)
-    || /^\.|[. ]$/.test(decoded)
+    || INVALID_NAME_RE.test(decoded)
+    || EDGE_DOT_SPACE_RE.test(decoded)
   ) return null
   const ext = path.extname(decoded).toLowerCase()
   const mime = ALLOWED_MEDIA_MIME[ext]
@@ -96,17 +109,36 @@ export function safeResolveWallpaperFile(dir, rawName) {
   try {
     const lstat = fs.lstatSync(candidate)
     if (!lstat.isFile() || lstat.isSymbolicLink()) return null
-    return { filePath: candidate, mime, size: lstat.size, name: decoded, kind: mime.startsWith('video/') ? 'video' : 'image' }
+    return {
+      filePath: candidate,
+      mime,
+      size: lstat.size,
+      mtimeMs: lstat.mtimeMs,
+      ctimeMs: lstat.ctimeMs,
+      name: decoded,
+      kind: mime.startsWith('video/') ? 'video' : 'image',
+    }
   } catch {
     return null
   }
+}
+
+export function safeResolveWallpaperFile(dir, rawName) {
+  if (typeof rawName !== 'string' || !rawName) return null
+  let decoded = ''
+  try {
+    decoded = decodeURIComponent(rawName).replace(LEADING_SLASHES_RE, '')
+  } catch {
+    return null
+  }
+  return resolveValidatedWallpaperFile(dir, decoded)
 }
 
 // Parse one RFC 7233 byte range. Invalid or multi-range requests are rejected
 // instead of being coerced through parseInt into a partial/NaN stream.
 export function parseWallpaperRange(header, size) {
   if (typeof header !== 'string' || !header.startsWith('bytes=') || !Number.isSafeInteger(size) || size <= 0) return null
-  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+  const match = RANGE_RE.exec(header.trim())
   if (!match || (!match[1] && !match[2])) return null
   let start = 0
   let end = size - 1
@@ -127,17 +159,31 @@ export function parseWallpaperRange(header, size) {
 }
 
 export function listWallpaperFiles(dir) {
+  const key = path.resolve(dir)
   try {
-    if (!fs.existsSync(dir)) return []
-    const entries = fs.readdirSync(dir, { withFileTypes: true })
+    const now = Date.now()
+    const dirStat = fs.statSync(key)
+    const cached = WALLPAPER_LIST_CACHE.get(key)
+    if (
+      cached
+      && (now - cached.at) < WALLPAPER_LIST_TTL_MS
+      && cached.mtimeMs === dirStat.mtimeMs
+      && cached.ctimeMs === dirStat.ctimeMs
+    ) {
+      return cached.items.map((item) => ({ ...item }))
+    }
+    const entries = fs.readdirSync(key, { withFileTypes: true })
     const out = []
     for (const ent of entries) {
       if (!ent.isFile() || ent.isSymbolicLink()) continue
-      const resolved = safeResolveWallpaperFile(dir, ent.name)
+      const resolved = resolveValidatedWallpaperFile(key, ent.name)
       if (resolved) out.push({ name: resolved.name, kind: resolved.kind, mime: resolved.mime, size: resolved.size, url: `${WALLPAPER_ROUTE_PREFIX}/${encodeURIComponent(resolved.name)}` })
     }
-    return out
+    if (WALLPAPER_LIST_CACHE.size >= 16) WALLPAPER_LIST_CACHE.clear()
+    WALLPAPER_LIST_CACHE.set(key, { at: now, mtimeMs: dirStat.mtimeMs, ctimeMs: dirStat.ctimeMs, items: out })
+    return out.map((item) => ({ ...item }))
   } catch {
+    WALLPAPER_LIST_CACHE.delete(key)
     return []
   }
 }
@@ -243,11 +289,21 @@ function createWallpaperHandler(wallpaperDir, getConnection) {
       sendJson(res, 404, { ok: false, error: 'Not Found' }, isHead)
       return
     }
+    const etag = Number.isFinite(resolved.mtimeMs)
+      ? `W/"${resolved.size}-${Math.trunc(resolved.mtimeMs)}-${Number.isFinite(resolved.ctimeMs) ? Math.trunc(resolved.ctimeMs) : 0}"`
+      : `W/"${resolved.size}"`
     res.setHeader('Content-Type', resolved.mime)
     res.setHeader('Accept-Ranges', 'bytes')
     res.setHeader('Cache-Control', 'private, max-age=300')
+    res.setHeader('ETag', etag)
 
     const rangeHeader = req.headers && typeof req.headers.range === 'string' ? req.headers.range : ''
+    const ifNoneMatch = req.headers && typeof req.headers['if-none-match'] === 'string' ? req.headers['if-none-match'].trim() : ''
+    if (!rangeHeader && ifNoneMatch && ifNoneMatchMatches(ifNoneMatch, etag)) {
+      res.statusCode = 304
+      res.end()
+      return
+    }
     if (rangeHeader && rangeHeader.startsWith('bytes=')) {
       const range = parseWallpaperRange(rangeHeader, resolved.size)
       if (!range) {

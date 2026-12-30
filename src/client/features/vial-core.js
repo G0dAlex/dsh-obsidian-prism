@@ -383,6 +383,10 @@ const DSH_VIAL_CORE = (() => {
     uniform vec3 u_tint;
     uniform float u_camp;
     uniform float u_accent;
+    uniform float u_useCustom;
+    uniform vec3 u_customA;
+    uniform vec3 u_customB;
+    uniform vec3 u_customC;
     uniform float u_critical;
     uniform float u_pendant;
     uniform float u_wetL;
@@ -517,6 +521,15 @@ const DSH_VIAL_CORE = (() => {
         vec3 crit = mix(CRIT_DEEP, CRIT_SYS, smoothstep(0.0, 0.36, h));
         crit = mix(crit, CRIT_CONV, smoothstep(0.30, 0.76, h));
         crit = mix(crit, CRIT_TOOL, smoothstep(0.68, 1.00, h));
+        if (u_useCustom > 0.5) {
+          vec3 cDeep = u_customA * 0.24;
+          vec3 cMid = mix(u_customA * 0.82, u_customB, smoothstep(0.26, 0.76, h));
+          vec3 cTop = mix(u_customB, mix(u_customC, vec3(1.0), 0.26), smoothstep(0.64, 1.00, h));
+          vec3 wpSea = mix(cDeep, u_customA * 0.82, smoothstep(0.0, 0.38, h));
+          wpSea = mix(wpSea, cMid, smoothstep(0.30, 0.78, h));
+          wpSea = mix(wpSea, cTop, smoothstep(0.68, 1.00, h));
+          return mix(wpSea, crit, u_critical);
+        }
         if (u_accent > 2.5) {
           vec3 monoSea = mix(vec3(0.110, 0.115, 0.128), vec3(0.310, 0.320, 0.345), smoothstep(0.0, 0.40, h));
           monoSea = mix(monoSea, vec3(0.580, 0.595, 0.625), smoothstep(0.34, 0.78, h));
@@ -545,6 +558,11 @@ const DSH_VIAL_CORE = (() => {
       vec3 dayCrit = mix(DAY_VIOLET * 0.86, DAY_VIOLET, smoothstep(0.0, 0.34, h));
       dayCrit = mix(dayCrit, DAY_AMBER_RED, smoothstep(0.28, 0.80, h));
       dayCrit = mix(dayCrit, vec3(0.960, 0.560, 0.065), smoothstep(0.76, 1.00, h));
+      if (u_useCustom > 0.5) {
+        vec3 dayWp = mix(u_customA * 0.64, u_customA * 0.88, smoothstep(0.0, 0.45, h));
+        dayWp = mix(dayWp, mix(u_customB, u_customC, 0.45), smoothstep(0.42, 0.92, h));
+        return mix(dayWp, dayCrit, u_critical);
+      }
       if (u_accent > 2.5) {
         vec3 dayMono = mix(vec3(0.153, 0.153, 0.165), vec3(0.322, 0.322, 0.357), smoothstep(0.0, 0.50, h));
         return mix(mix(dayMono, vec3(0.455, 0.455, 0.490), smoothstep(0.45, 1.00, h)), dayCrit, u_critical);
@@ -698,8 +716,10 @@ const DSH_VIAL_CORE = (() => {
           float upperBoost = 0.32 + 0.68 * exp(-depthPx / 54.0);
           float twinkle = 0.65 + 0.35 * sin(u_time * 2.1 + rnd * 12.566);
           float stardustVis = dotMask * step(0.36, rnd) * upperBoost * twinkle * nz * smoothstep(0.6, 2.5, distIn) * boreMask;
-          vec3 baseStar = u_dark > 0.5 ? mix(ION_TOOL, ION_HAZE, 0.62) : vec3(0.92, 0.98, 1.0);
-          vec3 starCol = mix(mix(baseStar, vec3(0.68, 0.75, 1.0), u_camp * 0.42), CRIT_TOOL, u_critical);
+          vec3 baseStar = u_dark > 0.5
+            ? mix(mix(ION_TOOL, ION_HAZE, 0.62), mix(u_customB, vec3(1.0), 0.48), u_useCustom)
+            : vec3(0.92, 0.98, 1.0);
+          vec3 starCol = mix(mix(baseStar, vec3(0.68, 0.75, 1.0), u_camp * 0.42 * (1.0 - u_useCustom)), CRIT_TOOL, u_critical);
           layerOver(col, alpha, min(starCol * 1.22, 1.0), stardustVis * mix(0.62, 0.70, u_dark));
         }
 
@@ -765,14 +785,20 @@ const DSH_VIAL_CORE = (() => {
         float laserBlade = (1.0 - smoothstep(0.32, 0.95, dFront)) * boreMask;
         if (u_dark > 0.5) {
           float prismShift = smoothstep(0.05, 0.32, wSlopeAbs + abs(u_tilt) * 0.7);
-          vec3 baseBladeCol = mix(mix(ION_TOOL, ION_HAZE, 0.68), vec3(0.74, 0.82, 1.0), u_camp * 0.24);
-          vec3 prismBladeCol = mix(ION_CONV, mix(CAMP_ASTRAL, ION_TOOL, 0.5 + 0.5 * uIn), clamp((uIn + 1.0) * 0.5, 0.0, 1.0));
+          vec3 baseBladeCol = u_useCustom > 0.5
+            ? mix(u_customB, mix(u_customC, vec3(1.0), 0.52), 0.62)
+            : mix(mix(ION_TOOL, ION_HAZE, 0.68), vec3(0.74, 0.82, 1.0), u_camp * 0.24);
+          vec3 prismBladeCol = u_useCustom > 0.5
+            ? mix(u_customA, u_customC, clamp((uIn + 1.0) * 0.5, 0.0, 1.0))
+            : mix(ION_CONV, mix(CAMP_ASTRAL, ION_TOOL, 0.5 + 0.5 * uIn), clamp((uIn + 1.0) * 0.5, 0.0, 1.0));
           vec3 laserCol = mix(baseBladeCol, prismBladeCol, prismShift * (1.0 - u_critical) * 0.58);
           if (u_critical > 0.5) laserCol = mix(CRIT_TOOL, vec3(1.0, 0.97, 0.86), 0.48);
           layerOver(col, alpha, laserCol, laserHalo * 0.36);
           layerOver(col, alpha, mix(laserCol, vec3(0.97, 0.99, 1.0), 0.44), laserBlade * 0.92);
         } else {
-          vec3 dayBlade = u_critical > 0.5 ? mix(vec3(0.76, 0.25, 0.04), DAY_AMBER_RED, 0.5) : DAY_MENISCUS;
+          vec3 dayBlade = u_critical > 0.5
+            ? mix(vec3(0.76, 0.25, 0.04), DAY_AMBER_RED, 0.5)
+            : (u_useCustom > 0.5 ? u_customA * 0.72 : DAY_MENISCUS);
           layerOver(col, alpha, dayBlade, laserHalo * 0.38);
           layerOver(col, alpha, dayBlade, laserBlade * 0.95);
           float specLine = (1.0 - smoothstep(0.15, 0.58, abs(px.y - (surfFrontY - 0.55)))) * boreMask * (1.0 - 0.45 * au);
@@ -951,6 +977,61 @@ const DSH_VIAL_CORE = (() => {
           streaming: manualStreaming,
         })
 
+    const parseRgbTuple = (raw) => {
+      if (!raw || typeof raw !== 'string') return null
+      const s = raw.trim()
+      if (!s) return null
+      const hex = /^#([0-9a-f]{6})$/i.exec(s)
+      if (hex) {
+        const v = parseInt(hex[1], 16)
+        return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
+      }
+      const m = /(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/.exec(s)
+      if (!m) return null
+      return [
+        Math.max(0, Math.min(255, Math.round(Number(m[1])))),
+        Math.max(0, Math.min(255, Math.round(Number(m[2])))),
+        Math.max(0, Math.min(255, Math.round(Number(m[3])))),
+      ]
+    }
+
+    const readAdaptiveVialColors = (docEl, rawPal) => {
+      if (!docEl || typeof docEl.getAttribute !== 'function') return null
+      const extYield = docEl.getAttribute('data-dsh-prism-ext-theme-yield') === '1'
+      const wpOn = docEl.getAttribute('data-dsh-prism-wallpaper') === 'on'
+        && docEl.getAttribute('data-dsh-prism-wp-tint') === '1'
+        && docEl.getAttribute('data-dsh-prism-ext-wallpaper') !== '1'
+        && !extYield
+      const getVar = (name) => {
+        try {
+          const inline = typeof docEl.style?.getPropertyValue === 'function' ? docEl.style.getPropertyValue(name) : ''
+          if (inline && inline.trim()) return inline.trim()
+          if (typeof getComputedStyle === 'function') return getComputedStyle(docEl).getPropertyValue(name).trim()
+        } catch { /* ignore */ }
+        return ''
+      }
+      if (wpOn) {
+        const c0 = parseRgbTuple(getVar('--op-wp-glow-0-rgb')) || parseRgbTuple(getVar('--op-wp-brand-rgb'))
+        if (c0) {
+          const c1 = parseRgbTuple(getVar('--op-wp-glow-1-rgb')) || parseRgbTuple(getVar('--op-wp-prism-1-rgb')) || c0
+          const c2 = parseRgbTuple(getVar('--op-wp-glow-2-rgb')) || parseRgbTuple(getVar('--op-wp-prism-2-rgb')) || c1
+          return {
+            c0, c1, c2,
+            sig: `${c0.join(',')}|${c1.join(',')}|${c2.join(',')}`,
+          }
+        }
+      }
+      if (docEl.getAttribute('data-cyrene') === 'on' && (rawPal === 'host' || extYield)) {
+        const cy = parseRgbTuple(getVar('--cy-accent'))
+        if (cy) {
+          const c1 = [Math.min(255, cy[0] + 22), Math.min(255, cy[1] + 20), Math.min(255, cy[2] + 26)]
+          const c2 = [Math.min(255, cy[0] + 44), Math.min(255, cy[1] + 38), Math.min(255, cy[2] + 48)]
+          return { c0: cy, c1, c2, sig: `cy:${cy.join(',')}` }
+        }
+      }
+      return null
+    }
+
     let lastExtFill = clampFillVal(readExternalState().fill ?? manualFill)
     const resolveEffectiveState = () => {
       const raw = readExternalState() || {}
@@ -968,10 +1049,13 @@ const DSH_VIAL_CORE = (() => {
         : rawPal === 'warm'
           ? 'amber'
           : 'cobalt'
+      const customRgb = readAdaptiveVialColors(docEl, rawPal)
       return {
         isDark: raw.isDark !== undefined ? Boolean(raw.isDark) : manualDark,
         lightPreset: raw.lightPreset || 'crystal',
         accentTone: effTone,
+        customRgb,
+        customSig: customRgb ? customRgb.sig : '',
         camp: raw.camp === 'claude' ? 'claude' : 'gemini',
         critical: raw.critical !== undefined ? Boolean(raw.critical) : effFill >= 0.85,
         fill: effFill,
@@ -1002,7 +1086,8 @@ const DSH_VIAL_CORE = (() => {
 
     const glOpts = () => ({
       alpha: true,
-      antialias: readVialPerf() === 'quality',
+      antialias: false,
+      powerPreference: 'low-power',
       premultipliedAlpha: true,
       preserveDrawingBuffer: false,
     })
@@ -1063,6 +1148,10 @@ const DSH_VIAL_CORE = (() => {
           tint: ul('u_tint'),
           camp: ul('u_camp'),
           accent: ul('u_accent'),
+          useCustom: ul('u_useCustom'),
+          customA: ul('u_customA'),
+          customB: ul('u_customB'),
+          customC: ul('u_customC'),
           critical: ul('u_critical'),
           pendant: ul('u_pendant'),
           wetL: ul('u_wetL'),
@@ -1213,7 +1302,7 @@ const DSH_VIAL_CORE = (() => {
     const snapBuf = {}
 
     const buildVisualSig = (st) =>
-      `${st.isDark ? 1 : 0}|${st.lightPreset}|${st.camp}|${st.critical ? 1 : 0}|${st.hoveredSlice}|${st.maxTokens}|${st.fill.toFixed(4)}|${st.accentTone}`
+      `${st.isDark ? 1 : 0}|${st.lightPreset}|${st.camp}|${st.critical ? 1 : 0}|${st.hoveredSlice}|${st.maxTokens}|${st.fill.toFixed(4)}|${st.accentTone}|${st.customSig || ''}`
 
     const readCanvasRect = (force = false) => {
       const now = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()
@@ -1288,7 +1377,10 @@ const DSH_VIAL_CORE = (() => {
       }
 
       const tone = st.accentTone || 'cobalt'
-      const activeCols = tone === 'mono'
+      const cr = st.customRgb
+      const activeCols = cr
+        ? [`rgb(${cr.c0[0]},${cr.c0[1]},${cr.c0[2]})`, `rgb(${cr.c1[0]},${cr.c1[1]},${cr.c1[2]})`, `rgb(${cr.c2[0]},${cr.c2[1]},${cr.c2[2]})`]
+        : tone === 'mono'
         ? (isDark ? ['#71717A', '#A1A1AA', '#E4E4E7'] : ['#3F3F46', '#52525B', '#71717A'])
         : tone === 'amber'
           ? (isDark ? ['#B45309', '#D97706', '#FBBF24'] : ['#92400E', '#B45309', '#D97706'])
@@ -1392,10 +1484,15 @@ const DSH_VIAL_CORE = (() => {
       const slope = Math.tan(tilt) * TUBE_IN_R
       const isClaude = st.camp === 'claude'
       const isCrit = Boolean(st.critical)
+      const cr = st.customRgb
       const tCol = (m, a, i, c) => (tone === 'mono' ? m : tone === 'amber' ? a : tone === 'iris' ? i : c)
       const bladeCol = isCrit
         ? (isDark ? 'rgba(255, 236, 168, 0.94)' : 'rgba(234, 88, 12, 0.96)')
-        : tCol(
+        : cr
+          ? (isDark
+              ? `rgba(${Math.min(255, cr.c2[0] + 45)}, ${Math.min(255, cr.c2[1] + 45)}, ${Math.min(255, cr.c2[2] + 45)}, 0.94)`
+              : `rgba(${Math.round(cr.c0[0] * 0.72)}, ${Math.round(cr.c0[1] * 0.72)}, ${Math.round(cr.c0[2] * 0.72)}, 0.96)`)
+          : tCol(
             isDark ? 'rgba(244, 244, 245, 0.94)' : 'rgba(39, 39, 42, 0.96)',
             isDark ? 'rgba(253, 224, 71, 0.94)' : 'rgba(180, 83, 9, 0.96)',
             isDark ? 'rgba(221, 214, 254, 0.94)' : 'rgba(109, 40, 217, 0.96)',
@@ -1412,7 +1509,20 @@ const DSH_VIAL_CORE = (() => {
         const liqGrad = ctx.createLinearGradient(TUBE_X, FLOOR_IN, TUBE_X, Math.min(FLOOR_IN - 6, surfY))
         const stops = isCrit
           ? (isDark ? [[0, 'rgba(92, 37, 9, 0.92)'], [0.38, 'rgba(189, 84, 19, 0.90)'], [0.75, 'rgba(241, 153, 18, 0.90)'], [1, 'rgba(254, 213, 79, 0.90)']] : [[0, 'rgba(124, 58, 237, 0.94)'], [0.52, 'rgba(234, 88, 12, 0.93)'], [1, 'rgba(245, 158, 11, 0.94)']])
-          : tone === 'mono'
+          : cr
+            ? (isDark
+                ? [
+                    [0, `rgba(${Math.round(cr.c0[0] * 0.28)}, ${Math.round(cr.c0[1] * 0.28)}, ${Math.round(cr.c0[2] * 0.28)}, 0.92)`],
+                    [0.42, `rgba(${cr.c0[0]}, ${cr.c0[1]}, ${cr.c0[2]}, 0.90)`],
+                    [0.78, `rgba(${cr.c1[0]}, ${cr.c1[1]}, ${cr.c1[2]}, 0.90)`],
+                    [1, `rgba(${cr.c2[0]}, ${cr.c2[1]}, ${cr.c2[2]}, 0.90)`],
+                  ]
+                : [
+                    [0, `rgba(${Math.round(cr.c0[0] * 0.65)}, ${Math.round(cr.c0[1] * 0.65)}, ${Math.round(cr.c0[2] * 0.65)}, 0.94)`],
+                    [0.52, `rgba(${cr.c0[0]}, ${cr.c0[1]}, ${cr.c0[2]}, 0.93)`],
+                    [1, `rgba(${cr.c1[0]}, ${cr.c1[1]}, ${cr.c1[2]}, 0.94)`],
+                  ])
+            : tone === 'mono'
             ? (isDark ? [[0, 'rgba(24, 24, 27, 0.92)'], [0.45, 'rgba(82, 82, 91, 0.90)'], [1, 'rgba(212, 212, 216, 0.90)']] : [[0, 'rgba(39, 39, 42, 0.94)'], [0.52, 'rgba(82, 82, 91, 0.93)'], [1, 'rgba(113, 113, 122, 0.94)']])
             : tone === 'amber'
               ? (isDark ? [[0, 'rgba(69, 26, 3, 0.92)'], [0.45, 'rgba(180, 83, 9, 0.90)'], [1, 'rgba(251, 191, 36, 0.90)']] : [[0, 'rgba(146, 64, 14, 0.94)'], [0.52, 'rgba(217, 119, 6, 0.93)'], [1, 'rgba(245, 158, 11, 0.94)']])
@@ -1643,7 +1753,7 @@ const DSH_VIAL_CORE = (() => {
             gl.texImage2D(gl.TEXTURE_2D || 0x0de1, 0, gl.RGBA || 0x1908, WAVE_NODES, 1, 0, gl.RGBA || 0x1908, gl.UNSIGNED_BYTE || 0x1401, waveTexBuf)
           }
         }
-        const sSig = `${st.isDark ? 1 : 0}|${st.accentTone}|${st.critical ? 1 : 0}|${st.maxTokens}|${snap.fill >= 0.238 ? 1 : 0}${snap.fill >= 0.488 ? 1 : 0}${snap.fill >= 0.738 ? 1 : 0}|${targetW}x${targetH}`
+        const sSig = `${st.isDark ? 1 : 0}|${st.accentTone}|${st.customSig || ''}|${st.critical ? 1 : 0}|${st.maxTokens}|${snap.fill >= 0.238 ? 1 : 0}${snap.fill >= 0.488 ? 1 : 0}${snap.fill >= 0.738 ? 1 : 0}|${targetW}x${targetH}`
         if (sSig !== lastScaleSig && scaleTex && scaleCanvas && scaleCtx) {
           if (scaleCanvas.width !== targetW || scaleCanvas.height !== targetH) {
             scaleCanvas.width = targetW
@@ -1670,6 +1780,16 @@ const DSH_VIAL_CORE = (() => {
         gl.uniform1f(u.camp, st.camp === 'claude' ? 1.0 : 0.0)
         const accentNum = st.accentTone === 'mono' ? 3.0 : st.accentTone === 'amber' ? 2.0 : st.accentTone === 'iris' ? 1.0 : 0.0
         if (u.accent !== null && u.accent !== undefined) gl.uniform1f(u.accent, accentNum)
+        if (u.useCustom != null) {
+          if (st.customRgb) {
+            gl.uniform1f(u.useCustom, 1.0)
+            gl.uniform3f(u.customA, st.customRgb.c0[0] / 255, st.customRgb.c0[1] / 255, st.customRgb.c0[2] / 255)
+            gl.uniform3f(u.customB, st.customRgb.c1[0] / 255, st.customRgb.c1[1] / 255, st.customRgb.c1[2] / 255)
+            gl.uniform3f(u.customC, st.customRgb.c2[0] / 255, st.customRgb.c2[1] / 255, st.customRgb.c2[2] / 255)
+          } else {
+            gl.uniform1f(u.useCustom, 0.0)
+          }
+        }
         gl.uniform1f(u.critical, st.critical ? 1.0 : 0.0)
         gl.uniform1f(u.pendant, snap.streaming ? snap.pendantSize : 0.0)
         const rt = st.ratios

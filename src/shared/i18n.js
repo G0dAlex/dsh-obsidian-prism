@@ -1392,25 +1392,37 @@ export const MESSAGES = Object.freeze({
   }),
 })
 
+const TRANSLATORS = Object.freeze({
+  'zh-CN': Object.freeze({
+    locale: 'zh-CN',
+    t(key) {
+      const dict = MESSAGES['zh-CN']
+      return Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : key
+    },
+  }),
+  en: Object.freeze({
+    locale: 'en',
+    t(key) {
+      const dict = MESSAGES.en
+      return Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : key
+    },
+  }),
+})
+
 export function resolveLocale(setting = 'auto') {
   if (setting === 'zh-CN' || setting === 'en') return setting
   try {
     const lang = (typeof document !== 'undefined' && document.documentElement?.lang)
       || (typeof navigator !== 'undefined' && navigator.language)
       || 'zh-CN'
-    return /^zh/i.test(lang) ? 'zh-CN' : 'en'
+    return lang.length >= 2 && (lang[0] === 'z' || lang[0] === 'Z') && (lang[1] === 'h' || lang[1] === 'H')
+      ? 'zh-CN'
+      : 'en'
   } catch {
     return 'zh-CN'
   }
 }
 
 export function createTranslator(setting = 'auto') {
-  const locale = resolveLocale(setting)
-  const dict = MESSAGES[locale] || MESSAGES['zh-CN']
-  return {
-    locale,
-    t(key) {
-      return Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : key
-    },
-  }
+  return TRANSLATORS[resolveLocale(setting)] || TRANSLATORS['zh-CN']
 }

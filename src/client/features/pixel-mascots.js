@@ -718,6 +718,7 @@ export function shouldMascotPeekForOverlays(doc, win, stageEl, anchorTarget) {
 
   let peek = false
   let modelMenuOpen = false
+  let triggerMenuOpen = false
 
   if (vialOpen && overlapsStage(popEl, true)) {
     peek = true
@@ -744,7 +745,7 @@ export function shouldMascotPeekForOverlays(doc, win, stageEl, anchorTarget) {
 
   const anchorSidePanel = anchorTarget?.closest?.('[data-sidebar-right-panel], [data-dockkit-float]') || null
   const listboxes = typeof d.querySelectorAll === 'function'
-    ? d.querySelectorAll('[data-composer-overlay] [role="listbox"], [role="listbox"], [data-testid="slash-command-menu"], .op-pe-menu:not([hidden])')
+    ? d.querySelectorAll('[data-trigger-menu], [data-composer-overlay] [role="listbox"], [role="listbox"], [data-testid="slash-command-menu"], .op-pe-menu:not([hidden]), .wcu-composer-menu')
     : []
   for (let i = 0; i < listboxes.length; i += 1) {
     const lb = listboxes[i]
@@ -760,7 +761,10 @@ export function shouldMascotPeekForOverlays(doc, win, stageEl, anchorTarget) {
     if (inForeignScope && !stageRect) continue
     if (overlapsStage(lb, !inForeignScope)) {
       peek = true
-      break
+      if (lb.hasAttribute?.('data-trigger-menu') || lb.closest?.('[data-trigger-menu]')) {
+        triggerMenuOpen = true
+      }
+      if (triggerMenuOpen) break
     }
   }
 
@@ -768,7 +772,7 @@ export function shouldMascotPeekForOverlays(doc, win, stageEl, anchorTarget) {
     peek = true
   }
 
-  return { peek, vialOpen, modelMenuOpen }
+  return { peek, vialOpen, modelMenuOpen, triggerMenuOpen }
 }
 
 export function createPixelMascotsController(store, hostCtx = null, options = {}) {
@@ -842,7 +846,18 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
   }
   let pollTimer = 0
   let domObs = null
-  let syncMicroQueued = false
+  let domSyncTimer = 0
+  const isDocBgHidden = () => Boolean(document.hidden && document.visibilityState !== 'prerender')
+  const scheduleDomSync = () => {
+    if (destroyed || domSyncTimer || isDocBgHidden() || blurred || !isEnabled()) return
+    domSyncTimer = setTimeout(() => {
+      domSyncTimer = 0
+      if (!destroyed && !isDocBgHidden() && !blurred && isEnabled()) syncStage()
+    }, 180)
+  }
+  const clearDomSync = () => {
+    if (domSyncTimer) { clearTimeout(domSyncTimer); domSyncTimer = 0 }
+  }
   let destroyed = false
   let blurred = false
   let wasRunning = false
@@ -1250,6 +1265,7 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
   const unmountStage = () => {
     clearPoll()
     if (domObs) { try { domObs.disconnect() } catch { /* ignore */ } domObs = null }
+    clearDomSync()
     if (stageEl) {
       try { hopMod?.cancelForStage?.(stageEl) } catch { /* ignore */ }
     }
@@ -1359,10 +1375,18 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     }
     if (rec.type === 'attributes') return checkNode(rec.target)
     if (checkNode(rec.target)) return true
-    const added = Array.from(rec.addedNodes || [])
-    const removed = Array.from(rec.removedNodes || [])
-    const all = [...added, ...removed]
-    return all.length > 0 && all.every(checkNode)
+    const added = rec.addedNodes
+    const removed = rec.removedNodes
+    const aLen = added ? added.length : 0
+    const rLen = removed ? removed.length : 0
+    if (aLen === 0 && rLen === 0) return false
+    for (let i = 0; i < aLen; i += 1) {
+      if (!checkNode(added[i])) return false
+    }
+    for (let i = 0; i < rLen; i += 1) {
+      if (!checkNode(removed[i])) return false
+    }
+    return true
   }
 
   const syncStage = () => {
@@ -1532,6 +1556,9 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     if (nextState.yieldMode === 'peek') stageEl.setAttribute('data-ag-mascot-peek', '1')
     else stageEl.removeAttribute('data-ag-mascot-peek')
 
+    if (overlayState.triggerMenuOpen) stageEl.setAttribute('data-ag-mascot-trigger-yield', '1')
+    else stageEl.removeAttribute('data-ag-mascot-trigger-yield')
+
     const sawNewChangedFiles = scanChangedFilesForSession(card, activeCardSid, nextCardLogicalKey, isInitialMount)
 
     // Isolate streaming lifecycle per logical card context (main vs embedded subagent / other session)
@@ -1632,22 +1659,76 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
     if (!domObs && typeof MutationObserver === 'function' && document.body) {
       try {
         domObs = new MutationObserver((records) => {
-          if (destroyed || !isEnabled()) return
+          if (destroyed || isDocBgHidden() || !isEnabled()) return
           if (Array.isArray(records) && records.length > 0 && records.every(isOwnMascotMutation)) return
-          const curCard = findComposerCard()
-          const curRoof = curCard ? findQueuedRoofAnchor(curCard).anchor : null
-          const expectedHost = curRoof || curCard || document.body
-          if (!stageEl || !stageEl.isConnected || stageEl.parentNode !== expectedHost) {
+          // Synchronously react to structural panel/phase attribute flips, composer-roof/overlay changes,
+          // and popover/status cards without waking on streaming text chunks.
+          const URGENT_MASCOT_SEL = `#${PULSE_POPOVER_ID}, [data-trigger-menu], [data-composer-overlay], [data-composer-seat], [data-composer-card], [data-changed-files], [data-chat-running], [data-model-menu], [data-op-mp-enhanced], [role="listbox"], [data-testid="slash-command-menu"], .op-pe-menu, .wcu-composer-menu`
+          const isUrgentMascotNode = (n) => {
+            if (!n || n.nodeType !== 1) return false
+            if (
+              n.id === PULSE_POPOVER_ID ||
+              n.hasAttribute?.('data-trigger-menu') ||
+              n.hasAttribute?.('data-composer-overlay') ||
+              n.hasAttribute?.('data-composer-seat') ||
+              n.hasAttribute?.('data-composer-card') ||
+              n.hasAttribute?.('data-changed-files') ||
+              n.hasAttribute?.('data-chat-running') ||
+              n.hasAttribute?.('data-model-menu') ||
+              n.hasAttribute?.('data-op-mp-enhanced') ||
+              n.getAttribute?.('role') === 'listbox' ||
+              n.getAttribute?.('data-testid') === 'slash-command-menu' ||
+              n.classList?.contains?.('op-pe-menu') ||
+              n.classList?.contains?.('wcu-composer-menu')
+            ) return true
+            return n.childElementCount > 0 && Boolean(n.querySelector?.(URGENT_MASCOT_SEL))
+          }
+          let urgentSync = false
+          if (Array.isArray(records)) {
+            for (let i = 0; i < records.length; i += 1) {
+              const rec = records[i]
+              if (rec?.type === 'attributes') {
+                urgentSync = true
+                break
+              }
+              const t = rec?.target
+              if (t && t.nodeType === 1 && (
+                t.hasAttribute?.('data-composer-seat') ||
+                t.hasAttribute?.('data-composer-overlay') ||
+                t.hasAttribute?.('data-trigger-menu') ||
+                t.closest?.('[data-composer-seat], [data-composer-overlay]')
+              )) {
+                urgentSync = true
+                break
+              }
+              const added = rec?.addedNodes
+              if (added && added.length) {
+                for (let j = 0; j < added.length; j += 1) {
+                  if (isUrgentMascotNode(added[j])) {
+                    urgentSync = true
+                    break
+                  }
+                }
+                if (urgentSync) break
+              }
+              const removed = rec?.removedNodes
+              if (removed && removed.length) {
+                for (let j = 0; j < removed.length; j += 1) {
+                  if (isUrgentMascotNode(removed[j])) {
+                    urgentSync = true
+                    break
+                  }
+                }
+                if (urgentSync) break
+              }
+            }
+          }
+          if (urgentSync || !stageEl || !stageEl.isConnected || !stageEl.parentNode?.isConnected) {
+            clearDomSync()
             syncStage()
             return
           }
-          if (!syncMicroQueued) {
-            syncMicroQueued = true
-            Promise.resolve().then(() => {
-              syncMicroQueued = false
-              if (!destroyed && isEnabled()) syncStage()
-            })
-          }
+          if (!blurred) scheduleDomSync()
         })
         domObs.observe(document.body, {
           childList: true,
@@ -1663,13 +1744,13 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
 
   function renderAndPlan() {
     pollTimer = 0
-    if (destroyed || document.hidden || blurred || !isEnabled()) return
+    if (destroyed || isDocBgHidden() || blurred || !isEnabled()) return
     syncStage()
   }
 
   const schedulePoll = () => {
     clearPoll()
-    if (destroyed || document.hidden || blurred || !isEnabled()) return
+    if (destroyed || isDocBgHidden() || blurred || !isEnabled()) return
     pollTimer = setTimeout(renderAndPlan, 1200)
   }
 
@@ -1927,6 +2008,7 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
   const onVis = () => {
     if (document.hidden) {
       clearPoll()
+      clearDomSync()
       syncMirroredRootAttrs(isEnabled(), false)
       try { rigApi?.syncPowerState?.() } catch { /* ignore */ }
     } else {
@@ -1943,6 +2025,7 @@ export function createPixelMascotsController(store, hostCtx = null, options = {}
   const onBlur = () => {
     blurred = true
     clearPoll()
+    clearDomSync()
     syncMirroredRootAttrs(isEnabled(), false)
     try { rigApi?.syncPowerState?.() } catch { /* ignore */ }
   }

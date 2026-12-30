@@ -2,6 +2,21 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.15] - 2026-12-30 (全局 UI 材质动效统一、遥测水瓶自适应配色、全仓深度性能优化与 README 宣传画廊)
+
+- **上下文药水瓶与遥测浮卡（`#dsh-prism-pulse-popover`）全局配色与磨砂质感统一（`telemetry.css`, `wallpaper-optics.css`, `vial-core.js`, `session-telemetry.js`）**：
+  - 将遥测浮卡内写死的冷蓝/青绿强调色替换为自适应 `--op-accent` / `--op-prism-cobalt` / `--op-prism-iris` / `--op-wp-*` 全局光学令牌，并统一为与输入框、`+` 菜单同档的半透磨砂玻璃材质（含多段对角高光、微透明内嵌 KPI 卡片与发丝边框）。
+  - WebGL2 `#version 300 es` 3D 物理液柱与 Canvas 2D 降级渲染器均接入全局壁纸自适应色板与昔涟主题色（`u_useCustom` / `u_customA/B/C`），订阅 `dsh-prism-wp-optics-change` 实时同步液面、星尘与刻度配色，同时保留高占用（`>= 85%`）橙红警戒渐变。
+- **全局 UI 材质、动效与交互体验严格统一（`tokens.css`, `controls.css`, `motion.css`, `surfaces.css`, `model-picker.css`, `overview-card.css`, `workbench.css`, `ux-enhancements.js`）**：
+  - 建立三档玻璃模糊体系（`--op-blur-chrome` / `--op-blur-float` / `--op-blur-modal`）与四档统一动效时长曲线（`--op-motion-press` / `--op-motion-hover` / `--op-motion-panel` / `--op-motion-spring`），为全站按钮、模型选择器触发器及顶栏控件恢复「点击微缩 → 弹簧回弹」按压反馈动画。
+  - 修复新会话 Hero 页左下角工作区/标准模式栏与 `+` 触发菜单重叠、短暂残留及玻璃不一致问题，并为第三方 CUWin `.wcu-composer-menu` 菜单补齐棱镜边缘光效与统一磨砂质感。
+  - 修复 `[data-session-panel]` 会话面板打开后无法关闭的动画冲突：将进场动画严格限定于 `[data-session-panel][data-session-panel-motion="enter"]`，完整保留 DSH 原生退场动画与 React `onAnimationEnd` 卸载流程，同时保护 `[data-menu-phase="dismiss"|"replace"]` 菜单退场动效。
+- **全代码库深度性能优化与 55 项回归审计加固（`scripts/build.mjs`, `src/host/index.js`, `src/client/features/*.js`, `src/client/styles/*.css`, `test/ui-material-motion-unity.test.mjs`）**：
+  - 针对 GPU/WebGL/Canvas/rAF、DOM 观察器与流式渲染、客户端运行时与宿主壁纸路由（新增 `ETag` / `304 Not Modified`）、以及 CSS 绘制/显存占用进行四轮系统性优化；在 `scripts/build.mjs` 中新增零依赖安全 CSS 压缩器 `minifyCss()`，压缩内嵌样式体积约 20%。
+  - 对优化改动完成 GPU/运行时（16 项）、DOM/观察器（28 项）、CSS/压缩器（11 项）三路全量审计并修复全部 55 处回归边界，新增 `test/ui-material-motion-unity.test.mjs` 回归锁定。
+- **README 宣传展示画廊（`assets/screenshots/*.webp`, `README.md`, `README.en.md`）**：
+  - 对齐上游 `RMvdesi/obsidian-prism` 视觉呈现，在双语 README 中新增 6 张轻量化 WebP 宣传展示图（支持 GitHub 深/浅色自动切换的 Hero 封面图、多主题画廊与 Prism Dock、Prism Studio 用量仪表板、WebGL2 上下文药水瓶与模型推理滑块、壁纸自适应光学与像素桌宠）。
+
 ## [1.2.14] - 2026-12-30 (DSH 0.4.0-rc.2 全量适配、壁纸宿主路由鉴权加固与插件市场上架准备)
 
 - **DSH `0.4.0-rc.2` 全量宿主契约适配（`tokens.css`, `surfaces.css`, `wallpaper-optics.css`, `context-annotations.js`, `overview-card.js`, `overlay-scrollbar.js`, `conv-aura.js`, `pixel-mascots.js`, `docs/host-compat/matrix.md`）**：

@@ -87,12 +87,16 @@ export function springLinear(opts = {}) {
   return result
 }
 
+let cachedSupportsCssLinear = null
+
 function supportsCssLinear() {
+  if (cachedSupportsCssLinear !== null) return cachedSupportsCssLinear
   try {
-    return Boolean(typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('animation-timing-function', 'linear(0, 1)'))
+    cachedSupportsCssLinear = Boolean(typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('animation-timing-function', 'linear(0, 1)'))
   } catch {
-    return false
+    cachedSupportsCssLinear = false
   }
+  return cachedSupportsCssLinear
 }
 
 export function prismMotionQuery(win = globalThis.window) {
@@ -179,7 +183,7 @@ export function createSpringChoreography(store) {
     const ctl = findControl(ev.target)
     if (!ctl) return
     pressedEl = ctl
-    spring(ctl, [{ scale: '1' }, { scale: '0.965' }], { preset: 'micro', durationMs: 95, fill: 'none' })
+    spring(ctl, [{ scale: '1' }, { scale: '0.94' }], { preset: 'micro', durationMs: 65, fill: 'none' })
   }
 
   const releasePressed = () => {
@@ -187,7 +191,7 @@ export function createSpringChoreography(store) {
     const ctl = pressedEl
     pressedEl = null
     if (activeTier() === 'off') return
-    spring(ctl, [{ scale: '0.965' }, { scale: '1' }], { preset: 'snappy' })
+    spring(ctl, [{ scale: '0.94' }, { scale: '1' }], { preset: 'snappy' })
   }
 
   const onMotionChange = () => {

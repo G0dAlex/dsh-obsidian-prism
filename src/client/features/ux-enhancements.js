@@ -402,10 +402,125 @@ export function createUxEnhancementsController(store) {
     }
   } catch { /* ignore */ }
 
+  // 5) Hero workspace/mode row 0-frame yield while composer `+`/`/`/`@` `[data-trigger-menu]` is open
+  const activeTriggerHiddenRows = new Set()
+  let triggerYieldObs = null
+
+  const clearHeroTriggerYield = () => {
+    for (const row of activeTriggerHiddenRows) {
+      try { row.removeAttribute('data-op-trigger-open') } catch { /* ignore */ }
+    }
+    activeTriggerHiddenRows.clear()
+  }
+
+  const syncHeroTriggerYield = () => {
+    if (disposed || !store.get().enabled) {
+      clearHeroTriggerYield()
+      return
+    }
+    const nextRows = new Set()
+    try {
+      const menus = typeof document.querySelectorAll === 'function'
+        ? document.querySelectorAll('[data-trigger-menu]')
+        : []
+      for (let i = 0; i < menus.length; i += 1) {
+        const m = menus[i]
+        if (!m || m.hidden || m.getAttribute?.('aria-hidden') === 'true') continue
+        const hero = m.closest?.('[class*="_composerHero"]')
+        if (!hero) continue
+        const row = hero.querySelector?.('[class*="_heroWorkspaceRow"]')
+        if (row) nextRows.add(row)
+      }
+    } catch { /* ignore */ }
+    for (const row of activeTriggerHiddenRows) {
+      if (!nextRows.has(row)) {
+        try { row.removeAttribute('data-op-trigger-open') } catch { /* ignore */ }
+        activeTriggerHiddenRows.delete(row)
+      }
+    }
+    for (const row of nextRows) {
+      if (!activeTriggerHiddenRows.has(row)) {
+        try { row.setAttribute('data-op-trigger-open', '1') } catch { /* ignore */ }
+        activeTriggerHiddenRows.add(row)
+      }
+    }
+  }
+
+  const isTriggerOverlayMutation = (records) => {
+    if (activeTriggerHiddenRows.size > 0) {
+      for (const row of activeTriggerHiddenRows) {
+        if (!row.isConnected) return true
+      }
+    }
+    if (!Array.isArray(records)) return false
+    for (let i = 0; i < records.length; i += 1) {
+      const rec = records[i]
+      const tgt = rec && rec.target
+      if (rec?.type === 'attributes') {
+        if (tgt && tgt.nodeType === 1 && (tgt.hasAttribute?.('data-trigger-menu') || tgt.hasAttribute?.('data-composer-overlay'))) {
+          return true
+        }
+        continue
+      }
+      if (tgt && tgt.nodeType === 1) {
+        if (tgt.hasAttribute?.('data-composer-overlay') || tgt.hasAttribute?.('data-trigger-menu') || tgt.closest?.('[data-composer-overlay]')) {
+          return true
+        }
+      }
+      const checkList = (nodes) => {
+        if (!nodes) return false
+        for (let j = 0; j < nodes.length; j += 1) {
+          const n = nodes[j]
+          if (n && n.nodeType === 1 && (
+            n.hasAttribute?.('data-trigger-menu')
+            || n.hasAttribute?.('data-composer-overlay')
+            || (n.childElementCount > 0 && n.querySelector?.('[data-trigger-menu], [data-composer-overlay]'))
+          )) {
+            return true
+          }
+        }
+        return false
+      }
+      if (checkList(rec?.addedNodes) || checkList(rec?.removedNodes)) return true
+    }
+    return false
+  }
+
+  const syncTriggerYieldObserver = () => {
+    const enabled = Boolean(!disposed && store.get().enabled)
+    if (!enabled) {
+      if (triggerYieldObs) {
+        try { triggerYieldObs.disconnect() } catch { /* ignore */ }
+        triggerYieldObs = null
+      }
+      clearHeroTriggerYield()
+      return
+    }
+    syncHeroTriggerYield()
+    if (!triggerYieldObs && typeof MutationObserver === 'function' && document.body) {
+      try {
+        triggerYieldObs = new MutationObserver((records) => {
+          if (disposed || !store.get().enabled) return
+          if (isTriggerOverlayMutation(records)) syncHeroTriggerYield()
+        })
+        const rootTarget = (typeof document.getElementById === 'function' && document.getElementById('root')) || document.body
+        triggerYieldObs.observe(rootTarget, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['hidden', 'aria-hidden'],
+        })
+      } catch {
+        triggerYieldObs = null
+      }
+    }
+  }
+
   const unsubStore = store.subscribe(() => {
     syncCustomCss()
     syncBatteryState()
     syncStrictFocus()
+    syncTriggerYieldObserver()
     const cfg = store.get()
     if (!cfg.enabled || !cfg.middleAutoscroll) stopAutoscroll()
   })
@@ -413,6 +528,7 @@ export function createUxEnhancementsController(store) {
   syncCustomCss()
   syncBatteryState()
   syncStrictFocus()
+  syncTriggerYieldObserver()
 
   return {
     getCustomCss: () => customCss,
@@ -425,6 +541,11 @@ export function createUxEnhancementsController(store) {
       stopAutoscroll()
       document.removeEventListener('mousedown', onMidDown, true)
       strictFocusGuard.destroy()
+      if (triggerYieldObs) {
+        try { triggerYieldObs.disconnect() } catch { /* ignore */ }
+        triggerYieldObs = null
+      }
+      clearHeroTriggerYield()
       if (batteryMgr && typeof batteryMgr.removeEventListener === 'function') {
         batteryMgr.removeEventListener('chargingchange', onBatteryChange)
         batteryMgr.removeEventListener('levelchange', onBatteryChange)

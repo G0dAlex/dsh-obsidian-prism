@@ -25,12 +25,6 @@
   }
 }
 
-@keyframes op-ov-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* Upstream Overview accordion unfold/fold (`style.css` L300-301) */
 @keyframes op-ov-sec-unfold {
   from {
@@ -69,7 +63,8 @@
   border: 1px solid var(--dsw-alias-border-l1, var(--op-line-1, rgba(255, 255, 255, 0.08)));
   background-color: color-mix(in srgb, var(--dsw-alias-bg-layer-1, var(--op-surface-1, #141418)) 86%, transparent);
   backdrop-filter: blur(16px) saturate(130%);
-  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  backdrop-filter: var(--op-blur-float, blur(16px) saturate(130%));
+  -webkit-backdrop-filter: var(--op-blur-float, blur(16px) saturate(130%));
   color: var(--dsw-alias-label-primary, #F2F2F5);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.055),
@@ -87,11 +82,11 @@
   visibility: visible;
   transform: translate3d(0, 0, 0) scale(1);
   transition:
-    opacity 240ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity var(--op-motion-modal, 240ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--op-motion-modal, 240ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)),
     visibility 0ms linear 0ms,
-    border-color 220ms ease,
-    box-shadow 220ms ease;
+    border-color var(--op-motion-pop, 190ms) var(--op-ease-decel, ease),
+    box-shadow var(--op-motion-pop, 190ms) var(--op-ease-decel, ease);
 }
 
 /* Yield backdrop-filter cleanly when user disabled Prism glass or an external glass engine is active */
@@ -109,6 +104,9 @@ html[data-dsh-prism-ext-glass="1"] #dsh-prism-overview-card {
   pointer-events: none;
   visibility: hidden;
   opacity: 0;
+  will-change: auto;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 /* Responsive collision guard: preserve the conversation and native chrome on
@@ -144,10 +142,13 @@ html[data-dsh-prism="on"][data-dsh-prism-overview="off"] #dsh-prism-overview-car
   transform: translate3d(calc(100% + 22px), 0, 0) scale(0.985);
   pointer-events: none;
   visibility: hidden;
+  will-change: auto;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   transition:
-    opacity 190ms cubic-bezier(0.4, 0, 1, 1),
-    transform 240ms cubic-bezier(0.4, 0, 1, 1),
-    visibility 0ms linear 240ms;
+    opacity var(--op-motion-exit, 150ms) var(--op-ease-accel, cubic-bezier(0.4, 0, 1, 1)),
+    transform var(--op-motion-pop, 190ms) var(--op-ease-accel, cubic-bezier(0.4, 0, 1, 1)),
+    visibility 0ms linear var(--op-motion-pop, 190ms);
 }
 
 html[data-dsh-prism-motion="off"] #dsh-prism-overview-card {
@@ -180,10 +181,6 @@ html[data-dsh-prism-motion="off"] #dsh-prism-overview-card {
 .op-ag-header-btn:hover {
   background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.07));
   color: var(--dsw-alias-label-primary, inherit);
-}
-
-.op-ag-theme-toggle:active {
-  transform: scale(0.92);
 }
 
 /* Upstream Sun <-> Moon Animated Morph + Hover Micro-Choreography */
@@ -239,7 +236,9 @@ html[data-dsh-prism-motion="off"] .op-ag-theme-svg .op-th-sun-rays {
 }
 
 /* Upstream ViewTransition Circular Ripple Switch (`src/runtime/theme-toggle.js`) */
-html.op-th-sw :is(div, span, p, a, button, svg, section, article, main, aside, header, footer, nav, ul, ol, li, pre, code, input, textarea, canvas) {
+html.op-th-sw :is(div, span, p, a, button, svg, g, path, rect, circle, section, article, main, aside, header, footer, nav, ul, ol, li, pre, code, input, textarea, select, dialog, canvas),
+html.op-th-sw :is(div, span, a, button, section, article, main, aside, header, footer, nav, dialog)::before,
+html.op-th-sw :is(div, span, a, button, section, article, main, aside, header, footer, nav, dialog)::after {
   transition: none !important;
   view-transition-name: none !important;
 }
@@ -627,21 +626,6 @@ html[data-dsh-prism="on"][data-dsh-prism-accent="mono"] #dsh-prism-overview-card
   background: linear-gradient(90deg, transparent, var(--dsw-alias-border-l1, rgba(214, 226, 255, 0.12)) 14%, var(--dsw-alias-border-l1, rgba(214, 226, 255, 0.12)) 86%, transparent);
 }
 
-.op-ov-chevron {
-  width: 13px;
-  height: 13px;
-  opacity: 0.52;
-  transition: transform 160ms var(--op-ease-out, ease), opacity 130ms ease;
-}
-
-.op-ov-head:hover .op-ov-chevron {
-  opacity: 0.88;
-}
-
-#dsh-prism-overview-card[data-collapsed="1"] .op-ov-chevron {
-  transform: rotate(-90deg);
-}
-
 .op-ov-body {
   display: flex;
   flex-direction: column;
@@ -882,14 +866,14 @@ html[data-dsh-prism-motion="off"] .op-ov-sec-list[data-op-ov-sec-anim] {
 
 /* Running indicators retain their static color even if motion is suppressed. */
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) #dsh-prism-overview-card[data-running="1"]::after {
+  html:not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) #dsh-prism-overview-card[data-visible="1"]:not([data-collision="1"])[data-running="1"]::after {
     animation: op-ov-breathe 4s ease-in-out infinite;
   }
   html:not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) .op-ov-header-dot,
-  html:not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) #dsh-prism-overview-card[data-running="1"] .op-ov-live-dot {
+  html:not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) #dsh-prism-overview-card[data-visible="1"]:not([data-collision="1"])[data-running="1"] .op-ov-live-dot {
     animation: op-ov-pulse 2.2s ease-in-out infinite;
   }
-  html:not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) .op-ov-item[data-row-running="1"]::before {
+  html:not([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) #dsh-prism-overview-card[data-visible="1"]:not([data-collision="1"]) .op-ov-item[data-row-running="1"]::before {
     animation: op-ov-pulse 2.8s ease-in-out infinite;
   }
 }
@@ -1283,6 +1267,7 @@ html[data-dsh-prism="on"][data-dsh-prism-overlay-scroll="1"] [data-conversation-
      while the host is still animating into or out of fullscreen. */
   z-index: 9;
   width: 11px;
+  contain: strict;
   pointer-events: none;
   user-select: none;
   touch-action: none;
@@ -1331,11 +1316,14 @@ body:not([data-ds-dark-theme]) #dsh-prism-overlay-scrollbar[data-dragging="1"] {
   corner-shape: round !important;
   background: var(--op-scroll, rgba(164, 172, 188, 0.42));
   opacity: 0.34;
-  will-change: transform;
   transition:
     width 140ms cubic-bezier(0.2, 0, 0, 1),
     opacity 140ms ease,
     background-color 140ms ease;
+}
+
+#dsh-prism-overlay-scrollbar[data-visible="1"] .op-osc-thumb {
+  will-change: transform;
 }
 
 #dsh-prism-overlay-scrollbar[data-scrolling="1"] .op-osc-thumb {

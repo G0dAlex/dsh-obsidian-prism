@@ -160,9 +160,11 @@ export function aiCreateAnimatedSvg(doc, kind, size = 15) {
   }, kids)
 }
 
+const AI_EXCLUDED_SCOPE = '#dsh-prism-studio-host, #dsh-prism-home-dashboard, #dsh-prism-overview-card, [data-op-mp-enhanced="1"], [role="dialog"]'
+
 export function aiDetectHostIconTarget(btn) {
   if (!btn || btn.nodeType !== 1) return ''
-  if (typeof btn.closest === 'function' && btn.closest('#dsh-prism-studio-host, #dsh-prism-home-dashboard, #dsh-prism-overview-card, [data-op-mp-enhanced="1"], [role="dialog"]')) {
+  if (typeof btn.closest === 'function' && btn.closest(AI_EXCLUDED_SCOPE)) {
     return ''
   }
   const aria = String(btn.getAttribute('aria-label') || '').trim().toLowerCase()
@@ -194,6 +196,20 @@ export function createVisualAccentsController(store) {
   // Keep node references rather than trusting attributes on recycled buttons.
   // This also lets us restore detached SVGs after the host swaps a child in place.
   const installed = new Map()
+  const aiTargetCache = new WeakMap()
+  const cachedAiDetect = (btn) => {
+    const aria = btn.getAttribute?.('aria-label') || ''
+    const title = btn.getAttribute?.('title') || ''
+    const isExcluded = Boolean(btn.closest?.(AI_EXCLUDED_SCOPE))
+    const inComposer = Boolean(btn.closest?.('[data-composer-card]'))
+    const prev = aiTargetCache.get(btn)
+    if (prev && prev.aria === aria && prev.title === title && prev.isExcluded === isExcluded && prev.inComposer === inComposer) {
+      return prev.kind
+    }
+    const kind = isExcluded ? '' : aiDetectHostIconTarget(btn)
+    aiTargetCache.set(btn, { aria, title, isExcluded, inComposer, kind })
+    return kind
+  }
   const restore = (el) => {
     const rec = installed.get(el)
     if (!rec) return
@@ -300,7 +316,7 @@ export function createVisualAccentsController(store) {
     if (animate) {
       for (const btn of document.querySelectorAll('button, [role="button"]')) {
         if (targets.has(btn)) continue
-        const kind = aiDetectHostIconTarget(btn)
+        const kind = cachedAiDetect(btn)
         if (kind) animated.set(btn, kind)
       }
     }
@@ -331,28 +347,49 @@ export function createVisualAccentsController(store) {
     }
     if (mutObs || typeof MutationObserver !== 'function') return
     const controls = 'button, [role="button"], [role="menu"], [role="menuitem"], [role="menuitemradio"]'
-    labelObs = new MutationObserver(schedule)
+    labelObs = new MutationObserver(() => {
+      if (!disposed) schedule()
+    })
+    const hasRelevantControlNode = (nodes, elCtrl) => {
+      if (!nodes || !nodes.length) return false
+      for (let i = 0; i < nodes.length; i += 1) {
+        const n = nodes[i]
+        if (!n) continue
+        if (elCtrl && n.nodeType === 3) return true
+        if (n.nodeType !== 1) continue
+        if (n.matches?.('[data-op-va-icon], [data-op-ai]')) continue
+        if (elCtrl || n.matches?.(controls) || (n.childElementCount > 0 && n.querySelector?.(controls))) return true
+      }
+      return false
+    }
     mutObs = new MutationObserver((records) => {
-      if (disposed) return
-      for (const r of records) {
+      if (disposed || rafId) return
+      for (let i = 0; i < records.length; i += 1) {
+        const r = records[i]
         if (r.type === 'attributes' && r.target.getAttribute(r.attributeName) === r.oldValue) continue
         const el = r.target
         if (r.type === 'childList') {
-          const external = [...r.addedNodes, ...r.removedNodes].some(
-            n => !n.matches?.('[data-op-va-icon], [data-op-ai]') && (el.closest?.(controls)
-              || n.matches?.(controls) || n.querySelector?.(controls)))
-          // The host may remove only our replacement while recycling a wrapper.
-          if (!external && ![...r.removedNodes].some(n => installed.get(el.closest?.(controls))?.icon === n)) continue
+          const elCtrl = el?.nodeType === 1 ? el.closest?.(controls) : null
+          let hit = hasRelevantControlNode(r.addedNodes, elCtrl) || hasRelevantControlNode(r.removedNodes, elCtrl)
+          if (!hit && elCtrl && r.removedNodes?.length) {
+            const ownedIcon = installed.get(elCtrl)?.icon
+            if (ownedIcon) {
+              for (let j = 0; j < r.removedNodes.length; j += 1) {
+                if (r.removedNodes[j] === ownedIcon) { hit = true; break }
+              }
+            }
+          }
+          if (!hit) continue
         } else if (!el?.closest?.(controls) && !installed.has(el) && r.attributeName !== 'role') continue
         schedule()
-        break
+        return
       }
     })
     try {
       mutObs.observe(document.body, {
         childList: true, subtree: true, attributes: true, attributeOldValue: true,
         attributeFilter: ['aria-label', 'title', 'role', 'aria-labelledby', 'aria-controls',
-          'width', 'height', 'data-model-menu', 'data-op-mp-trigger', 'data-permission-menu'],
+          'width', 'height', 'data-model-menu', 'data-op-mp-trigger', 'data-op-mp-enhanced', 'data-permission-menu'],
       })
     } catch { /* ignore */ }
   }

@@ -201,6 +201,13 @@ html[data-ag-pp-open="1"] #dsh-prism-mascot-stage.ag-cs-crab .ag-v2-mascot-actor
   opacity: 0 !important;
 }
 
+#dsh-prism-mascot-stage.ag-cs-crab[data-ag-mascot-trigger-yield="1"] {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transition: none !important;
+}
+
 #dsh-prism-mascot-stage.ag-cs-crab[data-ag-mascot-sb-yield="1"] {
   z-index: 8 !important;
   pointer-events: none !important;

@@ -170,7 +170,7 @@ export function createMarkdownSingleTildeController(store, options = {}) {
     try {
       if (!observer) {
         observer = new MutationObserver((records) => {
-          if (destroyed) return
+          if (destroyed || scanTimer) return
           for (let i = 0; i < records.length; i += 1) {
             const rec = records[i]
             if (rec?.type !== 'childList') continue
@@ -182,7 +182,7 @@ export function createMarkdownSingleTildeController(store, options = {}) {
             for (let j = 0; j < added.length; j += 1) {
               const n = added[j]
               if (n && n.nodeType === 1) {
-                if (String(n.tagName || '').toUpperCase() === 'DEL' || n.querySelector?.('del')) {
+                if (String(n.tagName || '').toUpperCase() === 'DEL' || (n.childElementCount > 0 && n.querySelector?.('del'))) {
                   if (!scanTimer) {
                     scanTimer = setTimeout(() => {
                       scanTimer = 0

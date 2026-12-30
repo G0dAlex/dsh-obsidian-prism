@@ -904,23 +904,19 @@ export function attachSessionTelemetryController(ctx, React, store) {
           }
         }
 
+        let winBlurred = false
+        const isDocBgHidden = () => Boolean(doc && doc.hidden && doc.visibilityState !== 'prerender')
+
         const renderVialFrame = (ts) => {
           rafId = 0
-          if (disposed || !vialInst || !isVialVisible() || doc.hidden) {
+          if (disposed || !vialInst || !isVialVisible() || isDocBgHidden() || winBlurred) {
             lastTs = 0
             return
           }
-          // Run full frame rate while actively splashing/interacting/generating;
-          // gently throttle ambient plasma/stardust shimmer to ~30fps when calm.
-          const dbg = vialInst.getDebugState ? vialInst.getDebugState() : null
-          const calm = !dragSlosh
-            && hoveredSlice < 0
-            && !latestMetrics.running
-            && (Date.now() - lastInteractionAt > 900)
-            && dbg
-            && !dbg.fallingCount
-            && dbg.waveEnergy < 0.35
-          const minGapMs = calm ? 32 : 8
+          // Keep 60fps strictly for active pointer drag/slosh; use ~30fps for calm/streaming ambient shimmer.
+          // Thresholds sit below 1x (16.67ms) and 2x (33.33ms) 60Hz vsync intervals to avoid frame-skip judder.
+          const interactive = Boolean(dragSlosh || hoveredSlice >= 0 || (Date.now() - lastInteractionAt <= 900))
+          const minGapMs = interactive ? 12 : 28
           if (lastTs > 0 && (ts - lastTs) < minGapMs) {
             if (!vialInst.isSettled()) rafId = requestAnimationFrame(renderVialFrame)
             else lastTs = 0
@@ -938,7 +934,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
 
         const scheduleVialFrame = (markInteractive = false) => {
           if (markInteractive) lastInteractionAt = Date.now()
-          if (disposed || !vialInst || !isVialVisible() || doc.hidden) return
+          if (disposed || !vialInst || !isVialVisible() || isDocBgHidden() || winBlurred) return
           if (isReducedMotion()) {
             if (!vialInst.isSettled()) vialInst.step(0.016)
             return
@@ -951,7 +947,7 @@ export function attachSessionTelemetryController(ctx, React, store) {
 
         const wakeVial = (markInteractive = false) => {
           if (markInteractive) lastInteractionAt = Date.now()
-          if (disposed || !vialInst || !isVialVisible() || doc.hidden) return
+          if (disposed || !vialInst || !isVialVisible() || isDocBgHidden()) return
           try { vialInst.wake() } catch { /* ignore */ }
           scheduleVialFrame(false)
         }
@@ -2133,31 +2129,70 @@ export function attachSessionTelemetryController(ctx, React, store) {
             paintContextLimits(currentTabRefs.trk, currentTabRefs.limits, next)
           }
         })
-        const refreshTimer = setInterval(() => {
-          if (!disposed && !doc.hidden && !dragSlosh && activeTab === 'current') {
-            const { metrics: next } = readLive()
-            const activity = next.billedTotal !== latestMetrics.billedTotal
-              || next.running !== latestMetrics.running
-              || next.turns !== latestMetrics.turns
-              || next.steps !== latestMetrics.steps
-            const levelChanged = next.usedFraction !== latestMetrics.usedFraction
-            if (activity || levelChanged || pulseDetailsChanged(latestMetrics, next)) {
-              latestMetrics = next
-              // A late timing or cache update should not wake a sleeping vial.
-              if (vialInst && (activity || levelChanged)) {
-                vialInst.setLevel(Math.max(0.06, Math.min(0.95, next.usedFraction)))
-                if (!isReducedMotion()) {
-                  if (activity && next.running) vialInst.impulse(0.35)
-                  wakeVial(true)
-                }
-              }
-              // Update labels, bars, and KPI tiles in-place — NEVER destroy/recreate WebGL2 canvas!
-              if (!updateCurrentTabInPlace(next)) {
-                renderPopoverBody()
+        const refreshLiveNow = () => {
+          if (disposed || isDocBgHidden() || winBlurred || dragSlosh || activeTab !== 'current') return
+          const { metrics: next } = readLive()
+          const activity = next.billedTotal !== latestMetrics.billedTotal
+            || next.running !== latestMetrics.running
+            || next.turns !== latestMetrics.turns
+            || next.steps !== latestMetrics.steps
+          const levelChanged = next.usedFraction !== latestMetrics.usedFraction
+          if (activity || levelChanged || pulseDetailsChanged(latestMetrics, next)) {
+            latestMetrics = next
+            // A late timing or cache update should not wake a sleeping vial.
+            if (vialInst && (activity || levelChanged)) {
+              vialInst.setLevel(Math.max(0.06, Math.min(0.95, next.usedFraction)))
+              if (!isReducedMotion()) {
+                if (activity && next.running) vialInst.impulse(0.35)
+                wakeVial(true)
               }
             }
+            // Update labels, bars, and KPI tiles in-place — NEVER destroy/recreate WebGL2 canvas!
+            if (!updateCurrentTabInPlace(next)) {
+              renderPopoverBody()
+            }
           }
-        }, 2200)
+        }
+
+        const onWinBlur = () => {
+          winBlurred = true
+          onWindowUp()
+          stopRaf()
+        }
+        const onWinFocus = () => {
+          winBlurred = false
+          refreshLiveNow()
+          if (!disposed && !isDocBgHidden() && isVialVisible() && !isReducedMotion()) wakeVial()
+        }
+        const onVis = () => {
+          if (isDocBgHidden()) {
+            onWindowUp()
+            stopRaf()
+          } else {
+            try {
+              if (winBlurred && typeof doc.hasFocus === 'function' && doc.hasFocus()) winBlurred = false
+            } catch { /* ignore */ }
+            refreshLiveNow()
+            if (!disposed && !winBlurred && isVialVisible() && !isReducedMotion()) wakeVial()
+          }
+        }
+        const onPopInteract = () => {
+          if (winBlurred) {
+            winBlurred = false
+            refreshLiveNow()
+            if (!disposed && !isDocBgHidden() && isVialVisible() && !isReducedMotion()) wakeVial(true)
+          }
+        }
+        const onWpOpticsChange = () => {
+          if (!disposed && !isDocBgHidden() && !winBlurred && isVialVisible()) wakeVial()
+        }
+        window?.addEventListener?.('blur', onWinBlur, { passive: true })
+        window?.addEventListener?.('focus', onWinFocus, { passive: true })
+        window?.addEventListener?.('dsh-prism-wp-optics-change', onWpOpticsChange, { passive: true })
+        doc.addEventListener?.('visibilitychange', onVis)
+        pop.addEventListener?.('pointerdown', onPopInteract, { capture: true, passive: true })
+
+        const refreshTimer = setInterval(refreshLiveNow, 2200)
 
         return () => {
           disposed = true
@@ -2166,6 +2201,11 @@ export function attachSessionTelemetryController(ctx, React, store) {
           disposeVial()
           stopLimits()
           motionMedia?.removeEventListener?.('change', syncMotion)
+          window?.removeEventListener?.('blur', onWinBlur)
+          window?.removeEventListener?.('focus', onWinFocus)
+          window?.removeEventListener?.('dsh-prism-wp-optics-change', onWpOpticsChange)
+          doc.removeEventListener?.('visibilitychange', onVis)
+          pop.removeEventListener?.('pointerdown', onPopInteract, true)
           clearInterval(refreshTimer)
           if (compactResetTimer) clearTimeout(compactResetTimer)
           window.removeEventListener('pointermove', onWindowMove, true)

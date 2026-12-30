@@ -150,6 +150,7 @@ export function createTurnRailController(store, options = {}) {
   const taggedRails = new Set()
   const taggedSlots = new Set()
   const sonarTimers = new Set()
+  let spacedCache = new WeakMap()
 
   const isEnabled = () => {
     const cfg = store?.get?.()
@@ -414,7 +415,29 @@ export function createTurnRailController(store, options = {}) {
     for (let i = 0; i < rails.length; i += 1) {
       const rail = rails[i]
       if (rail.getAttribute?.(TR_RAIL_ATTR) !== '1') rail.setAttribute(TR_RAIL_ATTR, '1')
-      const spaced = trShouldUseSpacedPitch(rail, win)
+      const winH = win?.innerHeight || 800
+      const marks = rail.querySelectorAll?.('button[data-index]')
+      const markCount = marks?.length || 0
+      const firstIdx = markCount > 0 ? (marks[0].getAttribute?.('data-index') || '') : ''
+      const lastIdx = markCount > 0 ? (marks[markCount - 1].getAttribute?.('data-index') || '') : ''
+      const marksBoxH = marks?.[0]?.parentElement?.style?.height || ''
+      const scrollEl = rail.closest?.('[data-conversation-scroll]')
+      const vpH = Math.round(scrollEl?.clientHeight || winH)
+      const cachedSp = spacedCache.get(rail)
+      let spaced
+      if (
+        cachedSp
+        && cachedSp.markCount === markCount
+        && cachedSp.firstIdx === firstIdx
+        && cachedSp.lastIdx === lastIdx
+        && cachedSp.marksBoxH === marksBoxH
+        && cachedSp.vpH === vpH
+      ) {
+        spaced = cachedSp.spaced
+      } else {
+        spaced = trShouldUseSpacedPitch(rail, win)
+        spacedCache.set(rail, { markCount, firstIdx, lastIdx, marksBoxH, vpH, spaced })
+      }
       if (spaced) {
         if (rail.getAttribute?.(TR_SPACED_ATTR) !== '1') rail.setAttribute(TR_SPACED_ATTR, '1')
       } else if (rail.hasAttribute?.(TR_SPACED_ATTR)) {
@@ -516,13 +539,46 @@ export function createTurnRailController(store, options = {}) {
     if (!target) return
     try {
       if (!observer) {
+        const RAIL_Q_SEL = 'nav, button[data-index], [data-chat-turn], [data-user-message], [data-message-role="user"], [data-role="user"], [data-chat-flow-kind="user"], [data-message-bubble]'
+        const isRailRelevantNode = (n) => {
+          if (!n || n.nodeType !== 1) return false
+          if (n === triggerBtn || n.tagName === 'NAV' || n.hasAttribute?.('data-index')
+            || n.hasAttribute?.('data-chat-turn') || n.hasAttribute?.('data-user-message')
+            || n.hasAttribute?.('data-conversation-scroll') || n.getAttribute?.('data-chat-flow-kind') === 'user'
+            || n.getAttribute?.('data-message-role') === 'user' || n.getAttribute?.('data-role') === 'user'
+            || n.hasAttribute?.('data-message-bubble')) return true
+          return n.childElementCount > 0 && Boolean(n.querySelector?.(RAIL_Q_SEL))
+        }
         observer = new MutationObserver((records) => {
-          if (destroyed) return
-          for (let i = 0; i < records.length; i += 1) {
-            const t = records[i]?.target
-            if (t?.getAttribute?.(TR_OWNED_ATTR) === '1' || t?.closest?.(`[${TR_OWNED_ATTR}="1"]`)) continue
+          if (destroyed || scanTimer) return
+          if (triggerBtn && !triggerBtn.isConnected) {
             scheduleSync()
-            break
+            return
+          }
+          for (let i = 0; i < records.length; i += 1) {
+            const rec = records[i]
+            const t = rec?.target
+            if (t?.getAttribute?.(TR_OWNED_ATTR) === '1' || t?.closest?.(`[${TR_OWNED_ATTR}="1"]`)) continue
+            if (rec.type === 'attributes') {
+              scheduleSync()
+              return
+            }
+            if (t && t.nodeType === 1 && (t.tagName === 'NAV' || t.closest?.('nav'))) {
+              scheduleSync()
+              return
+            }
+            const added = rec.addedNodes
+            if (added) {
+              for (let j = 0; j < added.length; j += 1) {
+                if (isRailRelevantNode(added[j])) { scheduleSync(); return }
+              }
+            }
+            const removed = rec.removedNodes
+            if (removed) {
+              for (let j = 0; j < removed.length; j += 1) {
+                if (isRailRelevantNode(removed[j])) { scheduleSync(); return }
+              }
+            }
           }
         })
       }
@@ -539,6 +595,7 @@ export function createTurnRailController(store, options = {}) {
   }
 
   const onResize = () => {
+    spacedCache = new WeakMap()
     if (isOpen) positionPopover()
     scheduleSync()
   }

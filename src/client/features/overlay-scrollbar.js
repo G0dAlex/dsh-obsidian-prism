@@ -52,6 +52,16 @@ export function createOverlayScrollbarController(store, ctx) {
   let dragStartY = 0
   let dragStartScrollTop = 0
   let dragPointerId = null
+  let dragTrackHeight = 0
+  let dragMoveRaf = 0
+  let dragPendingY = 0
+  let lastTrackTop = ''
+  let lastTrackHeight = ''
+  let lastTrackRight = ''
+  let lastThumbHeight = ''
+  let lastThumbTransform = ''
+  let lastVisibleAttr = ''
+  let lastScrollingAttr = ''
   const unsubs = []
 
   const isActive = () => {
@@ -61,19 +71,20 @@ export function createOverlayScrollbarController(store, ctx) {
 
   const BOUND_ATTR = 'data-op-overlay-scroll-bound'
 
-  const isPrimaryScrollport = (node) => {
-    if (!node || !node.isConnected) return false
-    if (typeof node.hasAttribute !== 'function' || !node.hasAttribute('data-conversation-scroll')) return false
-    if (node.closest?.('[hidden], [inert], [aria-hidden="true"], [data-global-panel], [data-conversation-variant="embedded"], [data-rightbar-col], [data-dockkit-float], [data-rightbar-fullscreen]')) return false
+  const measurePrimaryScrollport = (node) => {
+    if (!node || !node.isConnected) return null
+    if (typeof node.hasAttribute !== 'function' || !node.hasAttribute('data-conversation-scroll')) return null
+    if (node.closest?.('[hidden], [inert], [aria-hidden="true"], [data-global-panel], [data-conversation-variant="embedded"], [data-rightbar-col], [data-dockkit-float], [data-rightbar-fullscreen]')) return null
     const rect = node.getBoundingClientRect?.()
-    return Boolean(rect && rect.width >= 200 && rect.height >= 120)
+    return rect && rect.width >= 200 && rect.height >= 120 ? rect : null
   }
 
   const findScrollport = () => {
     try {
       const nodes = document.querySelectorAll('[data-conversation-scroll]')
-      for (const node of nodes) {
-        if (isPrimaryScrollport(node)) return node
+      for (let i = 0; i < nodes.length; i += 1) {
+        const rect = measurePrimaryScrollport(nodes[i])
+        if (rect) return { node: nodes[i], rect }
       }
     } catch { /* ignore */ }
     return null
@@ -97,8 +108,9 @@ export function createOverlayScrollbarController(store, ctx) {
 
   const hideTrack = () => {
     endDrag()
-    if (trackEl) {
+    if (trackEl && lastVisibleAttr !== '0') {
       trackEl.setAttribute('data-visible', '0')
+      lastVisibleAttr = '0'
     }
   }
 
@@ -110,20 +122,24 @@ export function createOverlayScrollbarController(store, ctx) {
       hideTrack()
       return
     }
-    const scroller = isPrimaryScrollport(boundScroller) ? boundScroller : findScrollport()
-    if (scroller !== boundScroller) {
-      rebindScroller(scroller)
+    let rect = measurePrimaryScrollport(boundScroller)
+    if (!rect) {
+      const found = findScrollport()
+      if (found) {
+        rebindScroller(found.node)
+        rect = found.rect
+      } else {
+        rebindScroller(null)
+      }
     }
-    if (!boundScroller) {
-      hideTrack()
-      return
-    }
-    const rect = boundScroller.getBoundingClientRect?.()
-    if (!rect || rect.width < 120 || rect.height < 80) {
+    if (!boundScroller || !rect || rect.width < 120 || rect.height < 80) {
       hideTrack()
       return
     }
     const trackHeight = Math.max(0, Math.round(rect.height - 8))
+    if (dragging) dragTrackHeight = trackHeight
+    lastScrollHeight = boundScroller.scrollHeight
+    syncObservedChildren()
     const metrics = computeOverlayScrollbarMetrics({
       scrollTop: boundScroller.scrollTop,
       scrollHeight: boundScroller.scrollHeight,
@@ -136,12 +152,20 @@ export function createOverlayScrollbarController(store, ctx) {
     }
     const vw = typeof window !== 'undefined' ? (window.innerWidth || 1280) : 1280
     const rightPx = Math.max(0, Math.ceil(vw - trackRightEdge(boundScroller, rect)))
-    trackEl.style.top = `${Math.round(rect.top + 4)}px`
-    trackEl.style.height = `${trackHeight}px`
-    trackEl.style.right = `${rightPx}px`
-    thumbEl.style.height = `${metrics.thumbHeight}px`
-    thumbEl.style.transform = `translate3d(0, ${metrics.thumbTop}px, 0)`
-    trackEl.setAttribute('data-visible', '1')
+    const nextTop = `${Math.round(rect.top + 4)}px`
+    const nextH = `${trackHeight}px`
+    const nextR = `${rightPx}px`
+    const nextThumbH = `${metrics.thumbHeight}px`
+    const nextThumbT = `translate3d(0, ${metrics.thumbTop}px, 0)`
+    if (nextTop !== lastTrackTop) { trackEl.style.top = nextTop; lastTrackTop = nextTop }
+    if (nextH !== lastTrackHeight) { trackEl.style.height = nextH; lastTrackHeight = nextH }
+    if (nextR !== lastTrackRight) { trackEl.style.right = nextR; lastTrackRight = nextR }
+    if (nextThumbH !== lastThumbHeight) { thumbEl.style.height = nextThumbH; lastThumbHeight = nextThumbH }
+    if (nextThumbT !== lastThumbTransform) { thumbEl.style.transform = nextThumbT; lastThumbTransform = nextThumbT }
+    if (lastVisibleAttr !== '1') {
+      trackEl.setAttribute('data-visible', '1')
+      lastVisibleAttr = '1'
+    }
   }
 
   const scheduleUpdate = () => {
@@ -155,11 +179,17 @@ export function createOverlayScrollbarController(store, ctx) {
 
   const markScrolling = () => {
     if (!trackEl) return
-    trackEl.setAttribute('data-scrolling', '1')
+    if (lastScrollingAttr !== '1') {
+      trackEl.setAttribute('data-scrolling', '1')
+      lastScrollingAttr = '1'
+    }
     if (scrollIdleTimer) clearTimeout(scrollIdleTimer)
     scrollIdleTimer = setTimeout(() => {
       scrollIdleTimer = null
-      if (!disposed && trackEl) trackEl.setAttribute('data-scrolling', '0')
+      if (!disposed && trackEl && lastScrollingAttr !== '0') {
+        trackEl.setAttribute('data-scrolling', '0')
+        lastScrollingAttr = '0'
+      }
     }, 900)
   }
 
@@ -168,8 +198,48 @@ export function createOverlayScrollbarController(store, ctx) {
     scheduleUpdate()
   }
 
+  let contentSyncTimer = 0
+  let lastScrollHeight = -1
+  const observedChildren = new Set()
+
+  const syncObservedChildren = () => {
+    if (!resizeObs || !boundScroller) return
+    const kids = boundScroller.children
+    if (!kids) return
+    for (const old of [...observedChildren]) {
+      if (!old.isConnected || old.parentElement !== boundScroller) {
+        try { resizeObs.unobserve(old) } catch { /* ignore */ }
+        observedChildren.delete(old)
+      }
+    }
+    for (let i = 0; i < kids.length; i += 1) {
+      const child = kids[i]
+      if (child && !observedChildren.has(child)) {
+        try {
+          resizeObs.observe(child)
+          observedChildren.add(child)
+        } catch { /* ignore */ }
+      }
+    }
+  }
+
+  const scheduleContentCheck = () => {
+    if (disposed || contentSyncTimer || rafId) return
+    contentSyncTimer = setTimeout(() => {
+      contentSyncTimer = 0
+      if (disposed || !boundScroller || !boundScroller.isConnected) return
+      syncObservedChildren()
+      if (boundScroller.scrollHeight !== lastScrollHeight) {
+        scheduleUpdate()
+      }
+    }, 140)
+  }
+
   const detachScroller = () => {
     endDrag()
+    if (contentSyncTimer) { clearTimeout(contentSyncTimer); contentSyncTimer = 0 }
+    lastScrollHeight = -1
+    observedChildren.clear()
     if (boundScroller) {
       try { boundScroller.removeEventListener('scroll', onScrollerScroll) } catch { /* ignore */ }
       try { boundScroller.removeAttribute?.(BOUND_ATTR) } catch { /* ignore */ }
@@ -186,13 +256,14 @@ export function createOverlayScrollbarController(store, ctx) {
     detachScroller()
     if (!next) return
     boundScroller = next
+    lastScrollHeight = next.scrollHeight
     try { boundScroller.setAttribute?.(BOUND_ATTR, '1') } catch { /* ignore */ }
     try { boundScroller.addEventListener('scroll', onScrollerScroll, { passive: true }) } catch { /* ignore */ }
     if (typeof ResizeObserver === 'function') {
       try {
         resizeObs = new ResizeObserver(() => scheduleUpdate())
         resizeObs.observe(boundScroller)
-        if (boundScroller.firstElementChild) resizeObs.observe(boundScroller.firstElementChild)
+        syncObservedChildren()
       } catch {
         resizeObs = null
       }
@@ -223,27 +294,44 @@ export function createOverlayScrollbarController(store, ctx) {
     dragStartY = ev.clientY
     dragStartScrollTop = boundScroller.scrollTop
     dragPointerId = ev.pointerId
+    dragTrackHeight = rect.height
     trackEl.setAttribute('data-dragging', '1')
     try { trackEl.setPointerCapture?.(ev.pointerId) } catch { /* ignore */ }
   }
 
-  const onTrackPointerMove = (ev) => {
+  const flushTrackDragMove = () => {
+    dragMoveRaf = 0
     if (!dragging || !boundScroller || !trackEl) return
-    const rect = trackEl.getBoundingClientRect()
+    const tH = dragTrackHeight > 0 ? dragTrackHeight : (trackEl.getBoundingClientRect?.().height || 0)
     const metrics = computeOverlayScrollbarMetrics({
       scrollTop: boundScroller.scrollTop,
       scrollHeight: boundScroller.scrollHeight,
       clientHeight: boundScroller.clientHeight,
-      trackHeight: rect.height,
+      trackHeight: tH,
     })
     if (!metrics.visible || metrics.maxThumbTop <= 0) return
-    const deltaY = ev.clientY - dragStartY
+    const deltaY = dragPendingY - dragStartY
     const nextScroll = dragStartScrollTop + (deltaY / metrics.maxThumbTop) * metrics.maxScroll
     boundScroller.scrollTop = Math.max(0, Math.min(metrics.maxScroll, nextScroll))
     scheduleUpdate()
   }
 
+  const onTrackPointerMove = (ev) => {
+    if (!dragging || !boundScroller || !trackEl) return
+    dragPendingY = ev.clientY
+    if (typeof requestAnimationFrame === 'function') {
+      if (!dragMoveRaf) dragMoveRaf = requestAnimationFrame(flushTrackDragMove)
+    } else {
+      flushTrackDragMove()
+    }
+  }
+
   const endDrag = () => {
+    if (dragMoveRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(dragMoveRaf)
+      dragMoveRaf = 0
+    }
+    dragTrackHeight = 0
     if (!dragging) return
     dragging = false
     if (trackEl) {
@@ -281,11 +369,18 @@ export function createOverlayScrollbarController(store, ctx) {
     thumbEl.className = 'op-osc-thumb'
     trackEl.appendChild(thumbEl)
     trackEl.addEventListener('pointerdown', onTrackPointerDown)
-    trackEl.addEventListener('pointermove', onTrackPointerMove)
+    trackEl.addEventListener('pointermove', onTrackPointerMove, { passive: true })
     trackEl.addEventListener('pointerup', endDrag)
     trackEl.addEventListener('pointercancel', endDrag)
     trackEl.addEventListener('pointerenter', onTrackPointerEnter, { passive: true })
     trackEl.addEventListener('pointerleave', onTrackPointerLeave, { passive: true })
+    lastTrackTop = ''
+    lastTrackHeight = ''
+    lastTrackRight = ''
+    lastThumbHeight = ''
+    lastThumbTransform = ''
+    lastVisibleAttr = '0'
+    lastScrollingAttr = '0'
     document.body.appendChild(trackEl)
   }
 
@@ -319,9 +414,13 @@ export function createOverlayScrollbarController(store, ctx) {
     }
   }
 
+  const isPrimaryScrollport = (node) => Boolean(measurePrimaryScrollport(node))
+
   const onDocScroll = (ev) => {
     if (disposed || !isActive()) return
     const target = ev?.target
+    if (!target || target === boundScroller) return
+    if (target.nodeType !== 1 || typeof target.hasAttribute !== 'function' || !target.hasAttribute('data-conversation-scroll')) return
     if (isPrimaryScrollport(target)) {
       if (target !== boundScroller) rebindScroller(target)
       markScrolling()
@@ -355,12 +454,30 @@ export function createOverlayScrollbarController(store, ctx) {
       const rootTarget = document.getElementById('root') || document.body
       if (rootTarget) {
         try {
-          domObs = new MutationObserver(() => scheduleUpdate())
+          domObs = new MutationObserver((records) => {
+            if (disposed || rafId) return
+            if (boundScroller && boundScroller.isConnected) {
+              let relevant = false
+              let insideScroller = false
+              for (let i = 0; i < records.length; i += 1) {
+                const r = records[i]
+                if (r.type === 'attributes') { relevant = true; break }
+                if (r.target === boundScroller) { relevant = true; break }
+                if (r.target && !boundScroller.contains(r.target)) { relevant = true; break }
+                insideScroller = true
+              }
+              if (!relevant) {
+                if (insideScroller) scheduleContentCheck()
+                return
+              }
+            }
+            scheduleUpdate()
+          })
           // Fullscreen retains the existing tracks, so there may be no
           // resize or child-list mutation on entry or exit.
           domObs.observe(rootTarget, {
             childList: true, subtree: true,
-            attributes: true, attributeFilter: ['data-rightbar-fullscreen', 'data-global-panel', 'inert'],
+            attributes: true, attributeFilter: ['data-rightbar-fullscreen', 'data-global-panel', 'inert', 'hidden', 'aria-hidden', 'data-phase', 'data-content-phase'],
           })
         } catch {
           domObs = null

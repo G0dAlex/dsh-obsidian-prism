@@ -565,6 +565,8 @@ function cfcRemoveChipAttrs(el) {
   cfcClearClickableAttrs(el)
 }
 
+const cfcCodeNegCache = new WeakMap() // codeEl -> last rawText that did not classify as filename
+
 export function decorateChatMarkdownChips(root, options = {}) {
   if (!root || typeof root.querySelectorAll !== 'function') return 0
   const clickable = Boolean(options.clickable)
@@ -652,7 +654,7 @@ export function decorateChatMarkdownChips(root, options = {}) {
       continue
     }
     // Strip outer `<code>` chrome when DSH wraps `<button class="*_fileMention">` inside `<code>`
-    if (codeEl.querySelector?.('button[class*="_fileMention"], button[class*="_fileLink"], a[data-op-file-chip], a[data-op-gh-chip]')) {
+    if (codeEl.childElementCount > 0 && codeEl.querySelector?.('button[class*="_fileMention"], button[class*="_fileLink"], a[data-op-file-chip], a[data-op-gh-chip]')) {
       codeEl.removeAttribute(CFC_FILE_ATTR)
       codeEl.removeAttribute(CFC_LANG_ATTR)
       codeEl.removeAttribute(CFC_TONE_ATTR)
@@ -660,15 +662,17 @@ export function decorateChatMarkdownChips(root, options = {}) {
       cfcSetAttr(codeEl, CFC_WRAP_ATTR, '1')
       continue
     }
-    if (codeEl.querySelector?.('a, button')) {
+    if (codeEl.childElementCount > 0 && codeEl.querySelector?.('a, button')) {
       cfcRemoveChipAttrs(codeEl)
       continue
     }
     if (codeEl.hasAttribute(CFC_WRAP_ATTR)) codeEl.removeAttribute(CFC_WRAP_ATTR)
 
     const rawText = codeEl.textContent || ''
+    if (!codeEl.hasAttribute(CFC_FILE_ATTR) && cfcCodeNegCache.get(codeEl) === rawText) continue
     const info = classifyInlineCodeFilename(rawText)
     if (info) {
+      cfcCodeNegCache.delete(codeEl)
       cfcSetAttr(codeEl, CFC_FILE_ATTR, 'code')
       cfcSetAttr(codeEl, CFC_LANG_ATTR, info.badge)
       cfcSetAttr(codeEl, CFC_TONE_ATTR, info.tone)
@@ -679,8 +683,11 @@ export function decorateChatMarkdownChips(root, options = {}) {
         cfcClearClickableAttrs(codeEl)
       }
       count += 1
-    } else if (codeEl.hasAttribute(CFC_FILE_ATTR) || codeEl.hasAttribute(CFC_CLICK_ATTR)) {
-      cfcRemoveChipAttrs(codeEl)
+    } else {
+      cfcCodeNegCache.set(codeEl, rawText)
+      if (codeEl.hasAttribute(CFC_FILE_ATTR) || codeEl.hasAttribute(CFC_CLICK_ATTR)) {
+        cfcRemoveChipAttrs(codeEl)
+      }
     }
   }
 
@@ -1639,8 +1646,16 @@ export function createChatFileChipsController(store, options = {}) {
       timer = setTimeout(() => {
         timer = null
         scan()
-      }, 64)
+      }, 150)
     }
+  }
+
+  const isChipRelevantNode = (n) => {
+    if (!n || n.nodeType !== 1) return false
+    const tag = n.tagName
+    if (tag === 'CODE' || tag === 'A' || tag === 'BUTTON') return true
+    if (n.childElementCount > 0 && n.querySelector?.('code, a, button[class*="_file"]')) return true
+    return false
   }
 
   function startObserving() {
@@ -1653,10 +1668,25 @@ export function createChatFileChipsController(store, options = {}) {
           if (destroyed || timer !== null) return
           for (let i = 0; i < records.length; i += 1) {
             const rec = records[i]
-            if (rec.type === 'attributes'
-              || (rec.type === 'childList' && (rec.addedNodes?.length || rec.removedNodes?.length))) {
+            if (rec.type === 'attributes') {
               schedule()
               return
+            }
+            if (rec.type === 'childList') {
+              const tgt = rec.target
+              if (tgt && tgt.nodeType === 1 && (tgt.tagName === 'CODE' || tgt.tagName === 'A' || tgt.tagName === 'BUTTON' || tgt.closest?.('code, a, button'))) {
+                schedule()
+                return
+              }
+              const added = rec.addedNodes
+              if (added) {
+                for (let j = 0; j < added.length; j += 1) {
+                  if (isChipRelevantNode(added[j])) {
+                    schedule()
+                    return
+                  }
+                }
+              }
             }
           }
         })

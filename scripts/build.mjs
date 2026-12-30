@@ -23,6 +23,62 @@ function stripEsmDirectives(source) {
     .trim()
 }
 
+function minifyCss(css) {
+  let out = ''
+  let i = 0
+  const n = css.length
+  let quote = ''
+  let chunk = ''
+  const flushChunk = () => {
+    if (!chunk) return
+    out += chunk
+      .replace(/\s+/g, ' ')
+      .replace(/\s*([{};,])\s*/g, '$1')
+      .replace(/\(\s+/g, '(')
+      .replace(/\s+\)/g, ')')
+      .replace(/\s*([>~])\s*/g, '$1')
+      .replace(/:(?!\s*[;}])\s+/g, ':')
+      .replace(/([^:]|^);}/g, '$1}')
+    chunk = ''
+  }
+  while (i < n) {
+    const ch = css[i]
+    if (quote) {
+      out += ch
+      if (ch === '\\' && i + 1 < n) {
+        out += css[i + 1]
+        i += 2
+        continue
+      }
+      if (ch === quote) quote = ''
+      i += 1
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      flushChunk()
+      quote = ch
+      out += ch
+      i += 1
+      continue
+    }
+    if (ch === '/' && i + 1 < n && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2)
+      const nextIdx = end === -1 ? n : end + 2
+      const prevCh = chunk ? chunk[chunk.length - 1] : (out ? out[out.length - 1] : '')
+      const nextCh = nextIdx < n ? css[nextIdx] : ''
+      if (/[a-zA-Z0-9_%)'"\]]/.test(prevCh) && /[a-zA-Z0-9_#-('"]/.test(nextCh)) {
+        chunk += ' '
+      }
+      i = nextIdx
+      continue
+    }
+    chunk += ch
+    i += 1
+  }
+  flushChunk()
+  return out.trim()
+}
+
 function buildHost() {
   const hostSrc = readUtf8('src/host/index.js')
   const banner = [
@@ -56,7 +112,8 @@ function buildClient() {
     'src/client/styles/settings-ui.css',
     'src/client/styles/controls.css',
   ]
-  const combinedCss = cssFiles.map((f) => `/* --- ${f} --- */\n${readUtf8(f)}`).join('\n\n')
+  const rawCss = cssFiles.map((f) => `/* --- ${f} --- */\n${readUtf8(f)}`).join('\n\n')
+  const combinedCss = minifyCss(rawCss)
 
   const jsFiles = [
     'src/shared/config-schema.js',

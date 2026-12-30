@@ -602,6 +602,9 @@ export function createOmniPreviewController(ctx, store, options = {}) {
     mounted.set(row, entry)
   }
 
+  const negClassifyCache = new WeakMap() // preEl -> { cls, len } for non-workbench blocks
+  const LANG_HINT_RE = /language-([a-z0-9_-]+)/i
+
   const attachWorkbenchTriggers = () => {
     const pres = doc.querySelectorAll('pre')
     for (let i = 0; i < pres.length; i += 1) {
@@ -615,11 +618,19 @@ export function createOmniPreviewController(ctx, store, options = {}) {
       if (pre.getAttribute?.(OMNI_WB_BOUND_ATTR) === '1' && existingBtn && existingBtn.isConnected) continue
       const code = pre.querySelector?.('code') || pre
       const cls = String(code.className || pre.className || '')
-      const lm = /language-([a-z0-9_-]+)/i.exec(cls)
-      const langHint = lm ? lm[1] : ''
       const rawText = String(code.textContent || '')
+      const textHead = rawText.slice(0, 96)
+      const textTail = rawText.length > 96 ? rawText.slice(-64) : ''
+      const cachedNeg = negClassifyCache.get(pre)
+      if (cachedNeg && cachedNeg.cls === cls && cachedNeg.len === rawText.length && cachedNeg.head === textHead && cachedNeg.tail === textTail) continue
+      const lm = LANG_HINT_RE.exec(cls)
+      const langHint = lm ? lm[1] : ''
       const kind = omniClassifyCodeContent(langHint, rawText)
-      if (!kind) continue
+      if (!kind) {
+        negClassifyCache.set(pre, { cls, len: rawText.length, head: textHead, tail: textTail })
+        continue
+      }
+      negClassifyCache.delete(pre)
       const btn = doc.createElement('button')
       btn.type = 'button'
       btn.className = 'op-omni-preview-btn op-omni-wb-trigger'
@@ -682,15 +693,40 @@ export function createOmniPreviewController(ctx, store, options = {}) {
               || n.closest?.(`#${OMNI_MODAL_ID}`)
             )
           )
+          const mayBeRelevant = (n) => {
+            if (!n || n.nodeType !== 1) return false
+            if (isOwn(n)) return false
+            if (n.tagName === 'PRE' || n.tagName === 'CODE' || n.matches?.(FILE_SELECTOR) || n.matches?.('[data-code-block-banner]')) return true
+            if (n.childElementCount > 0 && (n.querySelector?.('pre, [data-code-block-banner]') || n.querySelector?.(FILE_SELECTOR))) return true
+            return false
+          }
           for (let i = 0; i < records.length; i += 1) {
             const r = records[i]
             if (isOwn(r?.target)) continue
             if (r?.type === 'attributes') { schedule(); break }
-            const added = r?.addedNodes ? [...r.addedNodes] : []
-            const removed = r?.removedNodes ? [...r.removedNodes] : []
-            if ((added.length || removed.length) && added.every(isOwn) && removed.every(isOwn)) continue
-            schedule()
-            break
+            const added = r?.addedNodes
+            const removed = r?.removedNodes
+            let hit = false
+            if (added) {
+              for (let j = 0; j < added.length; j += 1) {
+                if (mayBeRelevant(added[j])) { hit = true; break }
+              }
+            }
+            if (!hit && removed && (mounted.size > 0 || boundWbBtns.size > 0)) {
+              for (let j = 0; j < removed.length; j += 1) {
+                const n = removed[j]
+                if (!n || n.nodeType !== 1) continue
+                if (mounted.size > 0 && !isOwn(n)) { hit = true; break }
+                if (boundWbBtns.size > 0 && (n.getAttribute?.(OMNI_WB_BTN_ATTR) === '1' || n.matches?.('[data-code-block-banner]'))) {
+                  hit = true
+                  break
+                }
+              }
+            }
+            if (!hit && r?.target?.nodeType === 1 && (r.target.tagName === 'PRE' || r.target.tagName === 'CODE' || r.target.closest?.('pre'))) {
+              hit = true
+            }
+            if (hit) { schedule(); break }
           }
         })
       }

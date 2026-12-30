@@ -14,12 +14,22 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 <p>
   <a href="https://github.com/Lumid0uce/dsh-obsidian-prism/releases"><img src="https://img.shields.io/github/v/release/Lumid0uce/dsh-obsidian-prism?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-1.2.14-0f172a?style=flat-square" alt="Version 1.2.14" />
+  <img src="https://img.shields.io/badge/Version-1.2.15-0f172a?style=flat-square" alt="Version 1.2.15" />
   <img src="https://img.shields.io/badge/DSH-0.2.3%2B%20%7C%200.3.x%20%7C%200.4.0--rc.2-1e293b?style=flat-square" alt="DSH Compatibility" />
   <img src="https://img.shields.io/badge/Dependencies-0%20Runtime-10b981?style=flat-square" alt="Zero Runtime Dependencies" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
+
+<br />
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="./assets/screenshots/hero-light.webp" />
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/screenshots/hero-dark.webp" />
+  <img src="./assets/screenshots/hero-dark.webp" width="100%" alt="Prism Optical for DSH — Obsidian Dark 与 Daylight Crystal 效果展示" />
+</picture>
+
+<p><sub>上图根据 GitHub 深 / 浅色模式自动切换展示 Obsidian Dark 与 Daylight Crystal 效果（所有工作区与对话内容均为示意场景）。</sub></p>
 
 </div>
 
@@ -31,6 +41,10 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 ---
 
 ## 01 · 多主题产品画廊：Classic 黑曜棱镜 × Borealis 素烧极光双旗舰
+
+<p align="center">
+  <img src="./assets/screenshots/themes-gallery.webp" width="100%" alt="Classic × Borealis 素烧陶瓷多主题画廊与 Prism Dock v3 控制中心" />
+</p>
 
 - **右侧 Shadow-DOM 隔离 Prism Dock v3 控制中心**：按 `Ctrl+Alt+O` 或点右上角 **`△`** 呼出，支持靠右拖宽、`/` 搜索、`1–6` 切页、改键撤销、实时光学标本预览、自定义 CSS 热编辑与配置 JSON 导出/导入。
 - **100% 本地零网络画廊**：开箱内置 **Classic 经典四色**、**Borealis 4×2 素烧陶瓷画室** 与 **跟随宿主（`host`）** 模式，一键切换、自动跟随 DSH 深浅色，不下载远程脚本、不用即零开销。
@@ -58,6 +72,10 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 ## 02 · Antigravity 1:1 首页用量仪表板、顶栏、概览浮卡与清爽工作流
 
+<p align="center">
+  <img src="./assets/screenshots/home-dashboard-flow.webp" width="100%" alt="Prism Studio 首页本地用量仪表板、24 周热力图与清爽审阅流" />
+</p>
+
 - **Antigravity 1:1 首页本地用量仪表板**：在新会话空白 Hero 屏通过纯 CSS 复刻 Antigravity 布局（顶部标题 + 居中烟熏玻璃用量卡 + 底部置底输入框，零修改 React DOM），基于本机 DSH 会话与工作区快照实时汇总 **概览（3×2 KPI、主会话/子代理占比、24 周热力图与名著字数换算）/ 模型排行 / 项目排行**，支持单行摘要胶囊折叠、`总计 | 计费` 与 `全部 | 30 天 | 7 天` 筛选，以及 **`⤢` 36 周大图弹窗 + JSON/CSV 导出**（Prism Dock → 工作台支持 `Antigravity 底置 / 居中上方 / 关闭`）。
 - **统一风格右上角顶栏**：完整直接显示全部 DSH 原生与第三方插件按钮（无折叠隐藏），统一 `28×28` / `7px` 圆角与 `14px` 细线图标风格，右侧顺排 **`[≡]` 概览开关 · `☾/☀` 原生明暗切换（直连 DSH `theme.setTheme`）· `△` Prism 控制中心 · `[◨]` 原生右侧栏**。
 - **Antigravity 1:1「概览」浮卡、自动让路居中 & 右侧悬浮滚动条**：`260px` 克制毛玻璃 Layer-1 概览卡（外部玻璃引擎自动去重，任意色板下自动协调昔涟主题），展开时主对话区自动左移居中让路并无损隐藏 DSH 原生列宽拖拽条（Prism Dock → 工作台可一键开关），搭配 Antigravity 同款最右侧悬浮滚动条（静置 `3.5px` 轻隐、悬停/拖拽平滑加粗显轨）；顶部提供 **审查 / 文件 / 终端 / 浏览器（直连 DSH `0.4.0` 原生 `browser` 侧栏标签）/ 插件 `>`**；**子智能体 / 后台任务 / 产物** 在数量为 `0` 时自动隐藏、有条目时自动展开；与 DSH 原生会话面板（`[data-session-panel]`）防重叠共处。
@@ -70,7 +88,11 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 ## 03 · 1:1 WebGL2 物理上下文药水瓶 & 9 套品牌 120fps 推理滑块
 
-- **绑定 DSH 底部统计栏（`[data-composer-dock]`）**：外覆烟熏玻璃胶囊，左键点击任意统计项弹出紧凑双栏 HUD（按住 **`Shift + 左键`** 随时直通 DSH 原生弹窗）。
+<p align="center">
+  <img src="./assets/screenshots/optics-vial-picker.webp" width="100%" alt="WebGL2 物理上下文药水瓶遥测浮卡与统一模型推理强度滑块" />
+</p>
+
+- **绑定 DSH 底部统计栏（`[data-composer-dock]`）**：外覆烟熏玻璃胶囊，左键点击任意统计项弹出与全局壁纸 / 主题色实时联动的磨砂玻璃双栏 HUD（按住 **`Shift + 左键`** 随时直通 DSH 原生弹窗）。
   - **左侧 WebGL2 `#version 300 es` 物理水瓶**：`94×204` 硼硅玻璃管、3D 椭圆液面、3 倍频 FBM 电离等离子体、24 节点浅水波 + 重力摆、上升气泡与水珠、激光刻度尺；支持戳瓶/拖拽晃动，静止自动 `0fps` 休眠，无 WebGL2 自动 2D 降级。
   - **右侧瑞士仪表盘**：一键 **`✦ 压缩`（`/compact`）**、3 段上下文构成条（`系统 / 消息 / 工具` + 85% 容量线与个人提醒线）、**速度 / 真实 TTFT 延迟 / 可切换单次·平均缓存命中率** 三列卡片，底部支持 **`[ 本会话 | 全部 ]`** 跨会话聚合与 JSON / CSV 导出。
 - **统一烟熏玻璃模型选择器 & 9 套品牌推理滑块**：
@@ -80,7 +102,11 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 ---
 
-## 04 · 壁纸工坊 v2、划词批注分享与零泄漏多插件底座
+## 04 · 壁纸工坊 v2、像素桌宠、划词批注分享与零泄漏多插件底座
+
+<p align="center">
+  <img src="./assets/screenshots/wallpaper-companions.webp" width="100%" alt="壁纸工坊 v2 自适应光学配色、Visual DNA 色板与像素桌宠伙伴" />
+</p>
 
 - **壁纸工坊 v2（5 区 Mica 取色 & `Alt+Shift+W` 鉴赏）**：支持静态图（`JPG / PNG / WebP / GIF / AVIF`）与视频（`MP4 / WebM`），内置 12 项 IndexedDB 本地缩略图库（大小写不敏感去重）及复用宿主鉴权的 HTTP `Range` 宿主路由；`30×17` 离屏 5 区 Mica 自动取色并随 DSH 明暗模式实时重采样，失焦自动 `0fps` 暂停，检测到 `dsh-plugin-wallpaper-engine` 自动退让。
 - **壁纸自适应配色**：在 Prism Dock → **壁纸工坊** 预览从壁纸提取的四种颜色。点击首页铭牌上的色点，即可让侧栏、输入框和概览卡共用所选强调色。可在自动匹配、画册编辑、专注护字和沉浸展示四种模式间切换。
@@ -105,10 +131,10 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 ### 方式一：从 GitHub 发行版直接安装（推荐）
 
-以下命令固定安装 [v1.2.14](https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.14)。也可以将命令中的 `.tgz` 地址粘贴到 DSH Desktop 插件管理中。方式二跟随 `main` 开发分支，可能与发行版不同。
+以下命令固定安装 [v1.2.15](https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.15)。也可以将命令中的 `.tgz` 地址粘贴到 DSH Desktop 插件管理中。方式二跟随 `main` 开发分支，可能与发行版不同。
 
 ```bash
-dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.2.14/dsh-obsidian-prism-1.2.14.tgz
+dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.2.15/dsh-obsidian-prism-1.2.15.tgz
 ```
 
 ### 方式二：从 GitHub 仓库或本地源码安装（适合开发调试）
@@ -158,7 +184,7 @@ dsh plugin --profile desktop add "$(pwd)"
 #### 常用命令
 ```bash
 npm run build      # 编译 src/ 与 CSS 生成零依赖 index.js 与 client.js
-npm test           # 运行 243 项零依赖测试
+npm test           # 运行 337 项零依赖测试
 npm run verify     # 依次运行 npm run build 和 npm test
 npm run test:dom   # 可选的 DOM 回归；先用 npm install 安装开发依赖（含 jsdom）
 npm pack           # 打包可分发的 .tgz 插件安装包
@@ -213,9 +239,9 @@ dsh-obsidian-prism/
   author       = {Lumid0uce and RMvdesi (Upstream)},
   title        = {{Prism Optical for DSH: Community GPL-3.0 Port of Obsidian Prism for DeepSeek Harness}},
   year         = {2026},
-  version      = {1.2.14},
+  version      = {1.2.15},
   license      = {GPL-3.0-only},
-  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.14}
+  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.15}
 }
 ```
 

@@ -1338,15 +1338,27 @@ export function createContextAnnotationsController(store, ctx) {
         n && (n.getAttribute?.(CA_TURN_MORE_ATTR) === '1' || n.closest?.(`[${CA_TURN_MORE_ATTR}="1"]`))
       )
       turnMoreObs = new MutationObserver((records) => {
-        if (disposed) return
+        if (disposed || turnMoreTimer) return
         for (let i = 0; i < records.length; i += 1) {
           const rec = records[i]
-          if (isOwnTurnMoreNode(rec?.target)) continue
-          const added = rec?.addedNodes ? [...rec.addedNodes] : []
-          const removed = rec?.removedNodes ? [...rec.removedNodes] : []
-          if ((added.length || removed.length) && added.every(isOwnTurnMoreNode) && removed.every(isOwnTurnMoreNode)) continue
-          scheduleTurnMoreSync()
-          break
+          const tgt = rec?.target
+          if (isOwnTurnMoreNode(tgt)) continue
+          if (tgt && tgt.nodeType === 1 && (tgt.hasAttribute?.('data-turn-tail') || tgt.getAttribute?.('data-clock') === 'end' || tgt.closest?.('[data-turn-tail]'))) {
+            scheduleTurnMoreSync()
+            return
+          }
+          const added = rec?.addedNodes
+          if (added) {
+            for (let j = 0; j < added.length; j += 1) {
+              const n = added[j]
+              if (!n || n.nodeType !== 1 || isOwnTurnMoreNode(n)) continue
+              if (n.hasAttribute?.('data-turn-tail') || n.getAttribute?.('data-clock') === 'end'
+                || (n.childElementCount > 0 && n.querySelector?.('[data-turn-tail], [data-clock="end"]'))) {
+                scheduleTurnMoreSync()
+                return
+              }
+            }
+          }
         }
       })
       try { turnMoreObs.observe(target, { childList: true, subtree: true }) } catch { /* ignore */ }

@@ -105,7 +105,35 @@ export function createPromptHintsController(store, options = {}) {
     const target = doc.body || doc.documentElement
     if (!target) return
     try {
-      if (!observer) observer = new MutationObserver(schedule)
+      if (!observer) {
+        observer = new MutationObserver((records) => {
+          if (destroyed || timer !== null) return
+          for (let i = 0; i < records.length; i += 1) {
+            const r = records[i]
+            const added = r?.addedNodes
+            if (added) {
+              for (let j = 0; j < added.length; j += 1) {
+                const n = added[j]
+                if (n && n.nodeType === 1 && (n.tagName === 'TEXTAREA' || n.hasAttribute?.('data-composer-card') || n.hasAttribute?.('data-composer-input')
+                  || (n.childElementCount > 0 && n.querySelector?.('[data-composer-card], [data-composer-input], textarea')))) {
+                  schedule()
+                  return
+                }
+              }
+            }
+            const removed = r?.removedNodes
+            if (removed && removed.length && buttons.size > 0 && r.target?.isConnected) {
+              for (let j = 0; j < removed.length; j += 1) {
+                const n = removed[j]
+                if (n && n.nodeType === 1 && n.getAttribute?.(PROMPT_HINTS_OWN_BUTTON) === '1' && r.target.closest?.('[data-composer-card]')) {
+                  schedule()
+                  return
+                }
+              }
+            }
+          }
+        })
+      }
       observer.observe(target, { childList: true, subtree: true })
       observing = true
     } catch { observer = null; observing = false }

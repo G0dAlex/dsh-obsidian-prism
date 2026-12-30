@@ -95,26 +95,57 @@ export const CONFIG_SCHEMA = Object.freeze({
   studioWidth: Object.freeze({ type: 'integer', min: 400, max: 560, default: 480 }),
 })
 
+const CONFIG_SCHEMA_KEYS = Object.freeze(Object.keys(CONFIG_SCHEMA))
+const PRIMARY_MODS = new Set(['ctrl', 'alt', 'meta'])
+const ALL_MODS = new Set(['ctrl', 'alt', 'shift', 'meta'])
+const MOD_ORDER = Object.freeze(['ctrl', 'alt', 'shift', 'meta'])
+const SHORTCUT_CTRL_RE = /[\r\n\0]/
+const SHORTCUT_KEY_RE = /^(?:[^\s+]|f(?:[1-9]|1\d|2[0-4])|arrow(?:up|down|left|right)|home|end|pageup|pagedown|insert|delete|backspace|enter)$/
+const MASCOT_ROSTER_RE = /^r:(?:[ckdw][0-4](?:,[ckdw][0-4])*)?(?:\+m)?$/
+const INT_STR_RE = /^-?\d+$/
+
 export const DEFAULT_CONFIG = Object.freeze(
-  Object.fromEntries(Object.entries(CONFIG_SCHEMA).map(([k, spec]) => [k, spec.default]))
+  Object.fromEntries(CONFIG_SCHEMA_KEYS.map((k) => [k, CONFIG_SCHEMA[k].default]))
 )
 
 // Use the same grammar for recording, migration, import and key dispatch.
 // Shift alone still types text, so require a non-typing modifier.
 export function isPrismShortcut(value) {
-  if (typeof value !== 'string' || value.length > 40 || /[\r\n\0]/.test(value)) return false
-  const parts = value.toLowerCase().split('+').map(part => part.trim())
-  const key = parts.pop()
-  return parts.some(mod => ['ctrl', 'alt', 'meta'].includes(mod))
-    && parts.every(mod => ['ctrl', 'alt', 'shift', 'meta'].includes(mod))
-    && new Set(parts).size === parts.length
-    && /^(?:[^\s+]|f(?:[1-9]|1\d|2[0-4])|arrow(?:up|down|left|right)|home|end|pageup|pagedown|insert|delete|backspace|enter)$/.test(key)
+  if (typeof value !== 'string' || value.length > 40 || SHORTCUT_CTRL_RE.test(value)) return false
+  const rawParts = value.toLowerCase().split('+')
+  if (rawParts.length < 2) return false
+  const key = rawParts.pop().trim()
+  if (!SHORTCUT_KEY_RE.test(key)) return false
+  let hasPrimary = false
+  let seenMask = 0
+  for (let i = 0; i < rawParts.length; i += 1) {
+    const mod = rawParts[i].trim()
+    if (!ALL_MODS.has(mod)) return false
+    const bit = mod === 'ctrl' ? 1 : (mod === 'alt' ? 2 : (mod === 'shift' ? 4 : 8))
+    if (seenMask & bit) return false
+    seenMask |= bit
+    if (PRIMARY_MODS.has(mod)) hasPrimary = true
+  }
+  return hasPrimary
 }
 
 export function prismBindingIdentity(combo) {
-  const parts = String(combo || '').toLowerCase().split('+').map(part => part.trim())
-  const key = parts.pop()
-  return [...['ctrl', 'alt', 'shift', 'meta'].filter(mod => parts.includes(mod)), key].join('+')
+  const rawParts = String(combo || '').toLowerCase().split('+')
+  const key = (rawParts.pop() || '').trim()
+  let mask = 0
+  for (let i = 0; i < rawParts.length; i += 1) {
+    const mod = rawParts[i].trim()
+    if (mod === 'ctrl') mask |= 1
+    else if (mod === 'alt') mask |= 2
+    else if (mod === 'shift') mask |= 4
+    else if (mod === 'meta') mask |= 8
+  }
+  const mods = []
+  for (let i = 0; i < MOD_ORDER.length; i += 1) {
+    if (mask & (1 << i)) mods.push(MOD_ORDER[i])
+  }
+  mods.push(key)
+  return mods.join('+')
 }
 
 export function validateEntry(key, value) {
@@ -128,11 +159,11 @@ export function validateEntry(key, value) {
   if (spec.type === 'mascot') {
     if (typeof value !== 'string') return false
     if (spec.values.includes(value)) return true
-    return /^r:(?:[ckdw][0-4](?:,[ckdw][0-4])*)?(?:\+m)?$/.test(value) && value.length <= 32
+    return MASCOT_ROSTER_RE.test(value) && value.length <= 32
   }
   if (key === 'panelShortcut' || key === 'toggleShortcut') return isPrismShortcut(value)
   if (spec.type === 'string') {
-    return typeof value === 'string' && value.length > 0 && value.length <= (spec.maxLength || 64) && !/[\0\r\n]/.test(value)
+    return typeof value === 'string' && value.length > 0 && value.length <= (spec.maxLength || 64) && !SHORTCUT_CTRL_RE.test(value)
   }
   return false
 }
@@ -141,14 +172,15 @@ function coercePrismEntry(key, val) {
   const spec = CONFIG_SCHEMA[key]
   if (key === 'palette' && val === 'claude') return 'warm'
   if (spec.type === 'enum' && typeof val === 'number') return String(val)
-  if (spec.type === 'integer' && typeof val === 'string' && /^-?\d+$/.test(val.trim())) return Number(val.trim())
+  if (spec.type === 'integer' && typeof val === 'string' && INT_STR_RE.test(val.trim())) return Number(val.trim())
   return val
 }
 
 export function normalizeConfig(raw) {
   const out = { ...DEFAULT_CONFIG }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
-  for (const key of Object.keys(CONFIG_SCHEMA)) {
+  for (let i = 0; i < CONFIG_SCHEMA_KEYS.length; i += 1) {
+    const key = CONFIG_SCHEMA_KEYS[i]
     if (!Object.hasOwn(raw, key)) continue
     const val = coercePrismEntry(key, raw[key])
     if (validateEntry(key, val)) out[key] = val
@@ -185,7 +217,7 @@ export function importConfigJson(text, current = DEFAULT_CONFIG) {
   if (!record(payload) || (!wrapped && ('$schema' in parsed || 'schemaVersion' in parsed))) {
     throw new Error('Invalid configuration object')
   }
-  const entries = Object.keys(CONFIG_SCHEMA).filter(key => Object.hasOwn(payload, key))
+  const entries = CONFIG_SCHEMA_KEYS.filter(key => Object.hasOwn(payload, key))
   if (!entries.length) throw new Error('No recognized preferences')
   const next = normalizeConfig(current)
   for (const key of entries) {

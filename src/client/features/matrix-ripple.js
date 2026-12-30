@@ -162,8 +162,11 @@ export function createMatrixRippleController(store) {
 
   const resize = () => {
     if (!canvas || !ctx) return
-    width = Math.max(1, window.innerWidth || 1024)
-    height = Math.max(1, window.innerHeight || 768)
+    const vw = Math.max(1, window.innerWidth || 1024)
+    const vh = Math.max(1, window.innerHeight || 768)
+    if (vw === width && vh === height && canvas.width === vw && canvas.height === vh && curH) return
+    width = vw
+    height = vh
     // dpr=1 keeps background glyph canvas fill-rate 4x lighter on HiDPI screens
     canvas.width = width
     canvas.height = height

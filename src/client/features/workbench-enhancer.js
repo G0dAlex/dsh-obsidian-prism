@@ -431,7 +431,8 @@ export function createWorkbenchEnhancer(store) {
           const rec = records[i]
           if (rec.type === 'characterData') {
             const tNode = rec.target
-            const prevLen = knownTextLengths.get(tNode) ?? (typeof rec.oldValue === 'string' ? rec.oldValue.length : 0)
+            const oldLen = typeof rec.oldValue === 'string' ? rec.oldValue.length : 0
+            const prevLen = Math.max(knownTextLengths.get(tNode) ?? 0, oldLen)
             const curLen = tNode && tNode.data ? tNode.data.length : 0
             if (curLen > prevLen) queueTextSlice(tNode, prevLen)
             else if (tNode) knownTextLengths.set(tNode, curLen)
@@ -462,9 +463,9 @@ export function createWorkbenchEnhancer(store) {
         }
         if (fold && rec.target?.nodeType === 1) {
           const insidePre = rec.target.closest?.('pre')
-          if (insidePre) scheduleCodeScan(insidePre)
-          else if (rec.target.querySelector?.('pre')) scheduleCodeScan(rec.target)
-          else {
+          if (insidePre) {
+            if (!insidePre.closest?.(STREAM_SCOPE_SEL)) scheduleCodeScan(insidePre)
+          } else if (foldControls.size > 0 && rec.removedNodes?.length > 0) {
             const codeMount = rec.target.closest?.('[data-code-block-banner], .op-code-fold-bar')
             if (codeMount?.parentElement?.querySelector?.('pre')) scheduleCodeScan(codeMount.parentElement)
           }
@@ -478,7 +479,9 @@ export function createWorkbenchEnhancer(store) {
           }
           if (fold && foldControls.size && !n.isConnected) {
             if (n.tagName === 'PRE') removeFold(n)
-            else if (n.childElementCount) {
+            else if (n.matches?.('[data-code-block-banner], .op-code-fold-bar, .op-code-fold-btn')) {
+              if (rec.target?.querySelector?.('pre')) scheduleCodeScan(rec.target)
+            } else if (n.childElementCount) {
               for (const pre of n.querySelectorAll('pre')) removeFold(pre)
             }
           }
@@ -487,7 +490,16 @@ export function createWorkbenchEnhancer(store) {
           if (n.nodeType === 3) {
             if (fade) queueTextSlice(n, 0)
           } else if (n.nodeType === 1) {
-            if (fold && (n.tagName === 'PRE' || n.childElementCount)) scheduleCodeScan(n)
+            if (fold) {
+              if (n.matches?.('[data-code-block-banner]')) {
+                if (rec.target?.querySelector?.('pre')) scheduleCodeScan(rec.target)
+              } else if (n.tagName === 'PRE' || n.childElementCount) {
+                scheduleCodeScan(n)
+                if (n.childElementCount && n.querySelector?.('[data-code-block-banner]') && rec.target?.querySelector?.('pre')) {
+                  scheduleCodeScan(rec.target)
+                }
+              }
+            }
             if (!fade) continue
             if (!syncStreams && (n.matches(STREAM_SCOPE_SEL) ||
                 (n.childElementCount && n.querySelector(STREAM_SCOPE_SEL)))) syncStreams = true
@@ -507,7 +519,12 @@ export function createWorkbenchEnhancer(store) {
   }
 
   const onVis = () => {
-    if (document.hidden) clearHighlights()
+    if (document.hidden) {
+      clearHighlights()
+      detachAllStreamObservers()
+    } else if (!destroyed && canStreamFade()) {
+      syncStreamObservers()
+    }
   }
   document.addEventListener('visibilitychange', onVis)
 

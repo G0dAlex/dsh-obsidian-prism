@@ -444,6 +444,7 @@ function createHorizonWebGL2Renderer(canvas, outInfo = null) {
     try { gl.getExtension?.('WEBGL_lose_context')?.loseContext?.() } catch { /* ignore */ }
     return null
   }
+  const hg3Locs = CA_HG3.map((k) => u['u' + k[0].toUpperCase() + k.slice(1)])
 
   return {
     mode: 'webgl2',
@@ -490,9 +491,8 @@ function createHorizonWebGL2Renderer(canvas, outInfo = null) {
       if (u.uPre1) gl.uniform4f(u.uPre1, hu.pre1[0], hu.pre1[1], hu.pre1[2], hu.pre1[3])
       if (u.uSpecModes) gl.uniform4f(u.uSpecModes, hu.modes[0], hu.modes[1], hu.modes[2], hu.modes[3])
       for (let i = 0; i < CA_HG3.length; i += 1) {
-        const k = CA_HG3[i]
-        const loc = u['u' + k[0].toUpperCase() + k.slice(1)]
-        const v = hu[k]
+        const loc = hg3Locs[i]
+        const v = hu[CA_HG3[i]]
         if (loc && v) gl.uniform3f(loc, v[0], v[1], v[2])
       }
       gl.clearColor(0, 0, 0, 0)
@@ -606,7 +606,7 @@ export function computeConvAuraOptics(phase, phaseAt, now, dark, wasRunning, out
     return fill(sS + (iS - sS) * e, 0.24 + (0.16 - 0.24) * e, 0.76 + (iP - 0.76) * e, -0.36 * (1 - e * 0.85), 1.45 + (0.72 - 1.45) * e, 'none', 28)
   }
   const mw = 0.65 * Math.sin(now * 0.00084) + 0.35 * Math.sin(now * 0.00051 + 1.3)
-  return fill(iS * (1 + (d ? 0.048 : 0.056) * mw), iR + 0.008 * mw, iP, 0, 0.72, 'none', 110)
+  return fill(iS * (1 + (d ? 0.048 : 0.056) * mw), iR + 0.008 * mw, iP, 0, 0.72, 'none', 165)
 }
 
 /**
@@ -834,11 +834,56 @@ export function createConvAuraController(store, ctx, options = {}) {
     return false
   }
 
-  const detectConvSignals = (scope) => {
+  let lastDomSignalAt = 0
+  let prevSvcRunning = false
+  let cachedDomSignals = { running: false, awaiting: false, errorHit: false }
+  let cachedWpGlowKey = ''
+  let cachedWpGlowVal = null
+  let sizeDirty = true
+
+  const invalidateAuraCaches = () => {
+    lastDomSignalAt = 0
+    prevSvcRunning = false
+    cachedDomSignals = { running: false, awaiting: false, errorHit: false }
+    cachedWpGlowKey = ''
+    sizeDirty = true
+  }
+
+  const readCachedWpGlow = (cfg) => {
+    const root = doc?.documentElement
+    const wpOn = root?.getAttribute?.('data-dsh-prism-wallpaper') === 'on'
+    const tint = root?.getAttribute?.('data-dsh-prism-wp-tint') || ''
+    const extYield = root?.getAttribute?.('data-dsh-prism-ext-theme-yield') || ''
+    const extTheme = root?.getAttribute?.('data-dsh-prism-ext-theme') || ''
+    const wpBrand = root?.getAttribute?.('data-dsh-prism-wp-brand') || ''
+    const glow0 = typeof root?.style?.getPropertyValue === 'function'
+      ? (root.style.getPropertyValue('--op-wp-glow-0-rgb') || '')
+      : ''
+    const dark = isDarkTheme() ? '1' : '0'
+    const key = `${wpOn ? '1' : '0'}|${tint}|${extYield}|${extTheme}|${wpBrand}|${glow0}|${dark}|${cfg.palette || ''}|${cfg.wallpaperSwatchIndex ?? 0}|${cfg.wallpaperDirectorMood || ''}`
+    if (key !== cachedWpGlowKey) {
+      cachedWpGlowKey = key
+      cachedWpGlowVal = caReadWallpaperGlow(doc, cfg)
+    }
+    return cachedWpGlowVal
+  }
+
+  const detectConvSignals = (scope, now = 0) => {
     const root = scope || doc
-    let running = readServiceRunning()
-    if (!running) {
-      running = Boolean(root.querySelector?.(
+    const svcRunning = readServiceRunning()
+    const svcFlipped = svcRunning !== prevSvcRunning
+    prevSvcRunning = svcRunning
+    if (!svcFlipped && now > 0 && lastDomSignalAt > 0 && (now - lastDomSignalAt) < 420) {
+      return {
+        running: svcRunning || cachedDomSignals.running,
+        awaiting: cachedDomSignals.awaiting,
+        errorHit: false,
+      }
+    }
+    lastDomSignalAt = now || nowMs()
+    let domRunning = false
+    if (!svcRunning) {
+      domRunning = Boolean(root.querySelector?.(
         '[data-streaming="true"], [data-streaming="1"], [data-running="true"], [data-running="1"], [data-state="running"], [data-state="preparing"], button[aria-label*="Stop"], button[aria-label*="停止"], button[aria-label*="取消生成"]'
       ))
     }
@@ -846,7 +891,7 @@ export function createConvAuraController(store, ctx, options = {}) {
       '[data-permission-request], [data-chat-flow-kind="question-reply"][data-pending="true"], [data-testid="interaction-takeover-card"]'
     ))
     let errorHit = false
-    if (!running && seenErrors && typeof root.querySelectorAll === 'function') {
+    if (!(svcRunning || domRunning) && seenErrors && typeof root.querySelectorAll === 'function') {
       const errs = root.querySelectorAll('[data-chat-flow-kind="turn-error"], [data-state="error"][role="alert"], [role="alert"][data-error="true"]')
       for (let i = 0; i < errs.length; i += 1) {
         if (!seenErrors.has(errs[i])) {
@@ -855,7 +900,8 @@ export function createConvAuraController(store, ctx, options = {}) {
         }
       }
     }
-    return { running, awaiting, errorHit }
+    cachedDomSignals = { running: domRunning, awaiting, errorHit: false }
+    return { running: svcRunning || domRunning, awaiting, errorHit }
   }
 
   /**
@@ -921,6 +967,10 @@ export function createConvAuraController(store, ctx, options = {}) {
     wasRunning = false
     runStartedAt = 0
     unfocusedHold = false
+    lastDomSignalAt = 0
+    prevSvcRunning = false
+    cachedDomSignals = { running: false, awaiting: false, errorHit: false }
+    sizeDirty = true
   }
 
   const stopWatching = () => {
@@ -943,35 +993,48 @@ export function createConvAuraController(store, ctx, options = {}) {
     }, 64)
   }
 
+  const isDocBgHidden = () => Boolean(doc?.hidden && doc.visibilityState !== 'prerender')
+
   const ensureWatching = () => {
     if (destroyed) return
-    if (!pollTimer) pollTimer = setInterval(() => { if (!destroyed) sync() }, 1400)
+    if (!pollTimer) {
+      pollTimer = setInterval(() => {
+        if (!destroyed && !isDocBgHidden() && !winBlurred) {
+          sizeDirty = true
+          sync()
+        }
+      }, 1800)
+    }
     if (!mountObs && typeof MutationObserver === 'function') {
-      const obsRoot = doc.body || doc.documentElement
+      const obsRoot = doc.documentElement || doc.body
       if (obsRoot) {
         try {
           mountObs = new MutationObserver((records) => {
-            if (destroyed || syncTimer) return
+            if (destroyed || isDocBgHidden()) return
+            let shouldSync = false
             for (let i = 0; i < records.length; i += 1) {
               const rec = records[i]
               if (hostEl && rec.target && (rec.target === hostEl || hostEl.contains?.(rec.target))) continue
               if (rec.type === 'attributes') {
-                scheduleSync()
-                return
+                sizeDirty = true
+                lastDomSignalAt = 0
+                shouldSync = true
+                break
               }
               if (rec.type === 'childList' && (rec.addedNodes?.length || rec.removedNodes?.length)) {
                 if (!hostEl || !hostEl.isConnected || !seatParent?.isConnected) {
-                  scheduleSync()
-                  return
+                  shouldSync = true
+                  break
                 }
               }
             }
+            if (shouldSync && !syncTimer) scheduleSync()
           })
           mountObs.observe(obsRoot, {
             childList: true,
             subtree: true,
             attributes: true,
-            attributeFilter: ['data-content-phase', 'data-phase', 'data-global-panel', 'data-session-panel-reserve', 'hidden', 'aria-hidden', 'inert', 'data-conversation-session'],
+            attributeFilter: ['data-content-phase', 'data-phase', 'data-global-panel', 'data-session-panel-reserve', 'data-dsh-prism-ov-open', 'hidden', 'aria-hidden', 'inert', 'data-conversation-session'],
           })
         } catch { mountObs = null }
       }
@@ -980,7 +1043,11 @@ export function createConvAuraController(store, ctx, options = {}) {
       try {
         const sr = typeof ctx?.get === 'function' ? ctx.get('sidebarRight') : ctx?.sidebarRight
         if (typeof sr?.mounted?.subscribe === 'function') {
-          mountedUnsub = sr.mounted.subscribe(() => scheduleSync())
+          mountedUnsub = sr.mounted.subscribe(() => {
+            sizeDirty = true
+            lastDomSignalAt = 0
+            scheduleSync()
+          })
         }
       } catch { mountedUnsub = null }
     }
@@ -1006,13 +1073,14 @@ export function createConvAuraController(store, ctx, options = {}) {
 
   const syncCanvasSize = () => {
     if (!canvasEl || !hostEl) return false
+    sizeDirty = false
     syncEndCompensation()
     const rect = hostEl.getBoundingClientRect?.()
     const cw = Math.max(0, Math.round(rect?.width || seatParent?.clientWidth || 0))
     const ch = Math.max(0, Math.round(rect?.height || Math.min(260, seatParent?.clientHeight || 0)))
     if (cw < 24 || ch < 16) return false
     const rawDpr = Math.max(1, Math.min(2, Number(win?.devicePixelRatio) || 1))
-    const effDpr = glRenderer ? Math.max(0.5, Math.min(1, rawDpr * 0.65)) : Math.min(0.45, 320 / Math.max(320, cw))
+    const effDpr = glRenderer ? Math.max(0.5, Math.min(1, rawDpr * 0.6)) : Math.min(0.45, 320 / Math.max(320, cw))
     const bw = Math.max(64, Math.round(cw * effDpr))
     const bh = Math.max(24, Math.round(ch * effDpr))
     if (bw !== drawW || bh !== drawH || effDpr !== drawDpr) {
@@ -1027,7 +1095,7 @@ export function createConvAuraController(store, ctx, options = {}) {
   }
 
   const advancePhase = (now) => {
-    const sig = detectConvSignals(convRoot || seatParent)
+    const sig = detectConvSignals(convRoot || seatParent, now)
     const setPh = (next, at = now) => {
       phase = next
       phaseAt = at
@@ -1083,11 +1151,11 @@ export function createConvAuraController(store, ctx, options = {}) {
     const dark = isDarkTheme()
     const darkStyle = cfg.motionLevel === 'ultra' ? 'vivid' : cfg.motionLevel === 'standard' ? 'balanced' : 'subtle'
     const opt = computeConvAuraOptics(ph, phaseAt, now, dark, wasRunning, opticsBuf, darkStyle)
-    syncCanvasSize()
+    if (sizeDirty || drawW <= 0 || drawH <= 0) syncCanvasSize()
     if (drawW > 0 && drawH > 0) {
       const amb = caResolveAmbientIntensity(cfg) / 100
       const specCode = caResolveSpectrumCode(cfg)
-      const wpGlow = caReadWallpaperGlow(doc, cfg)
+      const wpGlow = readCachedWpGlow(cfg)
       if (glRenderer && !glRenderer.isLost()) {
         glRenderer.draw(drawW, drawH, drawDpr, now * 0.001, dark, amb, opt, specCode, wpGlow)
       } else if (ctx2d) {
@@ -1104,7 +1172,7 @@ export function createConvAuraController(store, ctx, options = {}) {
       stopLoop()
       return
     }
-    if (doc.hidden || winBlurred) {
+    if (isDocBgHidden() || winBlurred) {
       stopLoop()
       return
     }
@@ -1192,7 +1260,7 @@ export function createConvAuraController(store, ctx, options = {}) {
           if (!glRenderer) {
             replaceCanvasFor2D()
           }
-          if (!doc.hidden && !winBlurred && isEnabled()) tick()
+          if (!isDocBgHidden() && !winBlurred && isEnabled()) tick()
         })
       }
 
@@ -1208,7 +1276,7 @@ export function createConvAuraController(store, ctx, options = {}) {
             if (destroyed || !hostEl || !hostEl.isConnected) return
             // Resizing `canvas.width/height` clears the WebGL2/2D backbuffer;
             // repaint synchronously before browser composite to prevent strobing during sidebar transitions.
-            if (syncCanvasSize() && !doc.hidden && !winBlurred && isEnabled()) {
+            if (syncCanvasSize() && !isDocBgHidden() && !winBlurred && isEnabled()) {
               renderFrame(nowMs())
             }
           })
@@ -1216,7 +1284,7 @@ export function createConvAuraController(store, ctx, options = {}) {
         } catch { resizeObs = null }
       }
     }
-    if (!doc.hidden && !winBlurred && sleeping) {
+    if (!isDocBgHidden() && !winBlurred && sleeping) {
       tick()
     }
   }
@@ -1240,8 +1308,10 @@ export function createConvAuraController(store, ctx, options = {}) {
     onWinFocus()
   }
   const onVis = () => {
-    if (doc.hidden) stopLoop()
+    if (isDocBgHidden()) stopLoop()
     else if (!destroyed && isEnabled()) {
+      sizeDirty = true
+      lastDomSignalAt = 0
       try {
         if (typeof doc.hasFocus === 'function' && doc.hasFocus()) winBlurred = false
       } catch { /* ignore */ }
@@ -1249,11 +1319,16 @@ export function createConvAuraController(store, ctx, options = {}) {
     }
   }
 
+  const onWpOpticsChange = () => { cachedWpGlowKey = '' }
+  const onWinResize = () => { sizeDirty = true }
+
   win?.addEventListener?.('blur', onWinBlur, { passive: true })
   win?.addEventListener?.('focus', onWinFocus, { passive: true })
+  win?.addEventListener?.('resize', onWinResize, { passive: true })
+  win?.addEventListener?.('dsh-prism-wp-optics-change', onWpOpticsChange, { passive: true })
   doc.addEventListener?.('pointerdown', onUserInteract, { passive: true })
   doc.addEventListener?.('visibilitychange', onVis)
-  const unsub = store?.subscribe?.(() => sync())
+  const unsub = store?.subscribe?.(() => { invalidateAuraCaches(); sync() })
   sync()
 
   return {
@@ -1263,6 +1338,8 @@ export function createConvAuraController(store, ctx, options = {}) {
       destroyed = true
       win?.removeEventListener?.('blur', onWinBlur)
       win?.removeEventListener?.('focus', onWinFocus)
+      win?.removeEventListener?.('resize', onWinResize)
+      win?.removeEventListener?.('dsh-prism-wp-optics-change', onWpOpticsChange)
       doc.removeEventListener?.('pointerdown', onUserInteract)
       doc.removeEventListener?.('visibilitychange', onVis)
       try { unsub?.() } catch { /* ignore */ }

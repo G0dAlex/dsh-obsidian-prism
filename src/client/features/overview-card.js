@@ -1088,20 +1088,61 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     }
   }
 
-  // Pointer-proximity optical rim inside card (zero animation loop)
-  const onPointerMove = (e) => {
+  // Pointer-proximity optical rim inside card (zero animation loop; rAF-coalesced + TTL-cached rect)
+  let cardHoverRect = null
+  let cardHoverRectAt = 0
+  let cardHoverRaf = 0
+  let cardHoverX = 0
+  let cardHoverY = 0
+  const refreshCardHoverRect = () => {
     try {
-      const rect = card.getBoundingClientRect()
-      card.style.setProperty('--op-ov-px', `${(e.clientX - rect.left).toFixed(1)}px`)
-      card.style.setProperty('--op-ov-py', `${(e.clientY - rect.top).toFixed(1)}px`)
+      cardHoverRect = card.getBoundingClientRect()
+      cardHoverRectAt = Date.now()
+    } catch {
+      cardHoverRect = null
+      cardHoverRectAt = 0
+    }
+  }
+  const flushCardHover = () => {
+    cardHoverRaf = 0
+    if (disposed || !cardHoverRect) return
+    try {
+      card.style.setProperty('--op-ov-px', `${(cardHoverX - cardHoverRect.left).toFixed(1)}px`)
+      card.style.setProperty('--op-ov-py', `${(cardHoverY - cardHoverRect.top).toFixed(1)}px`)
       card.style.setProperty('--op-ov-hover', '1')
     } catch { /* ignore */ }
   }
+  const onPointerEnter = () => {
+    if (winBlurred) {
+      try { if (typeof document.hasFocus === 'function' && document.hasFocus()) winBlurred = false } catch { /* ignore */ }
+    }
+    refreshCardHoverRect()
+  }
+  const onPointerMove = (e) => {
+    if (!cardHoverRect || (Date.now() - cardHoverRectAt) > 200) {
+      refreshCardHoverRect()
+      if (!cardHoverRect) return
+    }
+    cardHoverX = e.clientX
+    cardHoverY = e.clientY
+    if (typeof requestAnimationFrame === 'function') {
+      if (!cardHoverRaf) cardHoverRaf = requestAnimationFrame(flushCardHover)
+    } else {
+      flushCardHover()
+    }
+  }
   const onPointerLeave = () => {
+    cardHoverRect = null
+    cardHoverRectAt = 0
+    if (cardHoverRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(cardHoverRaf)
+      cardHoverRaf = 0
+    }
     try {
       card.style.setProperty('--op-ov-hover', '0')
     } catch { /* ignore */ }
   }
+  card.addEventListener('pointerenter', onPointerEnter, { passive: true })
   card.addEventListener('pointermove', onPointerMove, { passive: true })
   card.addEventListener('pointerleave', onPointerLeave, { passive: true })
   card.addEventListener('pointercancel', onPointerLeave, { passive: true })
@@ -1396,15 +1437,16 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     }
   }
 
+  const SUBAGENT_BADGE_RE = /(\d+)\s*(?:个子智能体|subagents?)/i
   const scanDomSubagentBadge = () => {
     try {
       const candidates = document.querySelectorAll('header button, header span, [class*="header"] button, [class*="topBar"] button')
       for (const el of candidates) {
-        if (!ovIsElementVisible(el)) continue
         const txt = String(el.textContent || '').trim()
         if (!txt || txt.length > 40) continue
-        const m = /(\d+)\s*(?:个子智能体|subagents?)/i.exec(txt)
-        if (m) return Number(m[1]) || 0
+        const m = SUBAGENT_BADGE_RE.exec(txt)
+        if (!m) continue
+        if (ovIsElementVisible(el)) return Number(m[1]) || 0
       }
     } catch { /* ignore */ }
     return 0
@@ -1633,6 +1675,8 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     if (topPx !== lastTopPx || rightPx !== lastRightPx) {
       lastTopPx = topPx
       lastRightPx = rightPx
+      cardHoverRect = null
+      cardHoverRectAt = 0
       card.style.top = `${topPx}px`
       card.style.right = `${rightPx}px`
     }
@@ -1660,7 +1704,15 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       publishHeaderSnap({ showButton: false, open: false, running: false, totalCount: 0, label: t('ovToggleOpen') })
       return
     }
-    if (!pollTimer) pollTimer = setInterval(render, 650)
+    if (!pollTimer) {
+      pollTimer = setInterval(() => {
+        if (disposed || document.hidden) return
+        if (winBlurred) {
+          try { if (typeof document.hasFocus === 'function' && document.hasFocus()) winBlurred = false } catch { /* ignore */ }
+        }
+        if (!winBlurred) render()
+      }, 2000)
+    }
     const rightOpen = readRightSidebarOpen()
     const nativePanelRect = readNativeSessionPanelRect()
     const nativePanelOpen = Boolean(nativePanelRect)
@@ -1984,14 +2036,30 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     }
   }
 
-  // Event-driven subscriptions
+  // Event-driven subscriptions (coalesce high-frequency streaming list/job updates to 1 frame)
+  let renderRaf = 0
+  let winBlurred = false
+  const scheduleRender = () => {
+    if (disposed) return
+    if (typeof requestAnimationFrame === 'function') {
+      if (!renderRaf) {
+        renderRaf = requestAnimationFrame(() => {
+          renderRaf = 0
+          if (!disposed) render()
+        })
+      }
+    } else {
+      render()
+    }
+  }
+
   const unsubs = []
   unsubs.push(store.subscribe(() => render()))
 
   try {
     const sessSvc = getService('sessions')
     if (typeof sessSvc?.list?.subscribe === 'function') {
-      unsubs.push(sessSvc.list.subscribe(() => render()))
+      unsubs.push(sessSvc.list.subscribe(() => scheduleRender()))
     }
   } catch { /* ignore */ }
 
@@ -2008,24 +2076,34 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   try {
     const jobsSvc = getService('jobs')
     if (typeof jobsSvc?.state?.subscribe === 'function') {
-      unsubs.push(jobsSvc.state.subscribe(() => render()))
+      unsubs.push(jobsSvc.state.subscribe(() => scheduleRender()))
     }
   } catch { /* ignore */ }
 
   const onResize = () => {
     needTopSync = true
-    render()
+    cardHoverRect = null
+    scheduleRender()
   }
   const onVis = () => {
     if (document.hidden) onPointerLeave()
+    else if (winBlurred) {
+      try { if (typeof document.hasFocus === 'function' && document.hasFocus()) winBlurred = false } catch { /* ignore */ }
+    }
     render()
   }
   const onWinBlur = () => {
+    winBlurred = true
     closeCustomizeMenu()
     onPointerLeave()
   }
+  const onWinFocus = () => {
+    winBlurred = false
+    if (!disposed && !document.hidden) scheduleRender()
+  }
   window.addEventListener('resize', onResize, { passive: true })
   window.addEventListener('blur', onWinBlur)
+  window.addEventListener('focus', onWinFocus, { passive: true })
   document.addEventListener('visibilitychange', onVis)
 
   render()
@@ -2036,6 +2114,9 @@ export function createOverviewCardController(store, ctx, deps = {}) {
     getHeaderState: () => headerSnap,
     dispose() {
       disposed = true
+      if (renderRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(renderRaf); renderRaf = 0 }
+      if (cardHoverRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(cardHoverRaf); cardHoverRaf = 0 }
+      window.removeEventListener('focus', onWinFocus)
       closeCustomizeMenu()
       for (const tid of secAnimTimers) clearTimeout(tid)
       secAnimTimers.clear()
@@ -2076,6 +2157,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
       window.removeEventListener('resize', onResize)
       window.removeEventListener('blur', onWinBlur)
       document.removeEventListener('visibilitychange', onVis)
+      card.removeEventListener('pointerenter', onPointerEnter)
       card.removeEventListener('pointermove', onPointerMove)
       card.removeEventListener('pointerleave', onPointerLeave)
       card.removeEventListener('pointercancel', onPointerLeave)

@@ -79,7 +79,7 @@ export function initMascotTavernWebGL(root = typeof globalThis !== "undefined" ?
         antialias: false,
         depth: false,
         stencil: false,
-        powerPreference: 'high-performance',
+        powerPreference: 'low-power',
         preserveDrawingBuffer: false,
       });
       return isRealWebGL2Context(gl);
@@ -1066,7 +1066,7 @@ void main() {
         antialias: false,
         depth: false,
         stencil: false,
-        powerPreference: 'high-performance',
+        powerPreference: 'low-power',
         preserveDrawingBuffer: false,
       });
     } catch {
@@ -1347,6 +1347,8 @@ void main() {
       sceneFbo = bloomFboA = bloomFboB = blurFboA = blurFboB = null;
       sceneTex = emissiveTex = bloomTexA = bloomTexB = blurTexA = blurTexB = null;
       depthRbo = null;
+      fbW = 0;
+      fbH = 0;
     };
 
     const ensureFbos = (w, h) => {
@@ -1425,9 +1427,30 @@ void main() {
     canvas.addEventListener?.('webglcontextlost', onCtxLost, false);
     canvas.addEventListener?.('webglcontextrestored', onCtxRestored, false);
 
+    let sizeDirty = true;
+    let lastDpr = 0;
+    let canvasRo = null;
+    const markSizeDirtyAndWake = () => {
+      sizeDirty = true;
+      if (!disposed && !isDormant()) opts?.onWake?.(true);
+    };
+    const onWinResizeTavern = () => { markSizeDirtyAndWake(); };
+    win?.addEventListener?.('resize', onWinResizeTavern, { passive: true });
+    const RO = (win && typeof win.ResizeObserver === 'function')
+      ? win.ResizeObserver
+      : (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+    if (RO) {
+      try {
+        canvasRo = new RO(() => { markSizeDirtyAndWake(); });
+        canvasRo.observe(canvas);
+      } catch { canvasRo = null; }
+    }
+
     const resize = () => {
       if (disposed || contextLost) return false;
+      sizeDirty = false;
       const dpr = Math.min((win && win.devicePixelRatio) || 1, MAX_DPR);
+      lastDpr = dpr;
       const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
       const cssW = rect && rect.width > 120 ? Math.min(rect.width, 760) : STAGE_W;
       const tw = Math.min(960, Math.max(320, Math.round(cssW * dpr)));
@@ -1491,7 +1514,8 @@ void main() {
       if (disposed || contextLost) return false;
       if (isDormant()) { needsWakeRender = true; return true; }
       tryBindExternalAtlas();
-      if (!resize()) return false;
+      const curDpr = Math.min((win && win.devicePixelRatio) || 1, MAX_DPR);
+      if ((sizeDirty || !sceneFbo || fbW <= 0 || fbH <= 0 || curDpr !== lastDpr) && !resize()) return false;
 
       const dtSec = Math.min(0.08, Math.max(0.008, (state.dt || 45) / 1000));
       const timeSec = (now || 0) * 0.001;
@@ -1868,6 +1892,8 @@ void main() {
       if (disposed) return;
       disposed = true;
       bindDorm(false);
+      win?.removeEventListener?.('resize', onWinResizeTavern);
+      if (canvasRo) { try { canvasRo.disconnect(); } catch {} canvasRo = null; }
       canvas.removeEventListener?.('webglcontextlost', onCtxLost, false);
       canvas.removeEventListener?.('webglcontextrestored', onCtxRestored, false);
       for (const img of pendingImages) {

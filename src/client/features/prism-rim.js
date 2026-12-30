@@ -226,8 +226,28 @@ export function createPrismRimController(store) {
   let moveSeq = 0
   let boxesCache = []
   let boxesCacheAt = 0
+  let boxesRectsDirty = true
   let boxResizeObs = null
   const observedBoxes = new Set()
+  const path2dCache = new Map() // key -> Path2D (capped at 24)
+  const getCachedRimPath = (rx, ry, rw, rh, rr, cornerK) => {
+    if (typeof Path2D !== 'function') return null
+    const key = `${rx}|${ry}|${rw}|${rh}|${rr}|${cornerK}`
+    const hit = path2dCache.get(key)
+    if (hit) return hit
+    const p = new Path2D()
+    drawPrismRimRectPath({
+      beginPath() {},
+      moveTo: (x, y) => p.moveTo(x, y),
+      arcTo: (x1, y1, x2, y2, rad) => p.arcTo(x1, y1, x2, y2, rad),
+      lineTo: (x, y) => p.lineTo(x, y),
+      rect: (x, y, w, h) => p.rect(x, y, w, h),
+      closePath: () => p.closePath(),
+    }, rx, ry, rw, rh, rr, cornerK)
+    if (path2dCache.size >= 24) path2dCache.clear()
+    path2dCache.set(key, p)
+    return p
+  }
   const mountedCanvases = new Map() // el -> { cv, ctx, kind, drawn }
   const mountedGlassHosts = new Map() // cardEl -> glassDiv
   const causticTimers = new Map() // cardEl -> timerId
@@ -494,8 +514,11 @@ export function createPrismRimController(store) {
     return { r, cornerK, borderW, hidden }
   }
 
+  let boxesRectsAt = 0
+
   const collectTargetBoxes = (now) => {
     if (now - boxesCacheAt < 400 && boxesCache.length > 0) {
+      const needRectRefresh = boxesRectsDirty || (now - boxesRectsAt >= 90)
       let allConnected = true
       for (let i = 0; i < boxesCache.length; i++) {
         const b = boxesCache[i]
@@ -504,19 +527,29 @@ export function createPrismRimController(store) {
           allConnected = false
           break
         }
-        const rect = el.getBoundingClientRect()
-        if (rect.width < 120 || rect.height < 36) {
-          allConnected = false
-          break
+        if (needRectRefresh) {
+          const rect = el.getBoundingClientRect()
+          if (rect.width < 120 || rect.height < 36) {
+            allConnected = false
+            break
+          }
+          b.x = rect.left
+          b.y = rect.top
+          b.w = rect.width
+          b.h = rect.height
         }
-        b.x = rect.left
-        b.y = rect.top
-        b.w = rect.width
-        b.h = rect.height
       }
-      if (allConnected) return boxesCache
+      if (allConnected) {
+        if (needRectRefresh) {
+          boxesRectsDirty = false
+          boxesRectsAt = now
+        }
+        return boxesCache
+      }
     }
     boxesCacheAt = now
+    boxesRectsAt = now
+    boxesRectsDirty = false
     const seen = new Set()
     const next = []
 
@@ -559,6 +592,7 @@ export function createPrismRimController(store) {
       if (!boxResizeObs) {
         try {
           boxResizeObs = new ResizeObserver(() => {
+            boxesRectsDirty = true
             if (!destroyed && !blurred && !document.hidden && hasAnyDrawn && ptrX >= -1000) {
               scheduleDraw()
             }
@@ -594,12 +628,17 @@ export function createPrismRimController(store) {
     const gx = lx + pad
     const gy = ly + pad
 
+    const cachedPath = getCachedRimPath(rx, ry, rw, rh, rr, cornerK)
+
     // Layer 0: Subtle clipped inner specular light spill
     if (withInnerSpill && typeof ctx.clip === 'function' && typeof ctx.fillRect === 'function') {
       const spillR = radius * 0.36
       ctx.save()
-      drawPrismRimRectPath(ctx, rx, ry, rw, rh, rr, cornerK)
-      ctx.clip()
+      if (cachedPath) ctx.clip(cachedPath)
+      else {
+        drawPrismRimRectPath(ctx, rx, ry, rw, rh, rr, cornerK)
+        ctx.clip()
+      }
       const spillGrad = ctx.createRadialGradient(gx, gy, 0, gx, gy, spillR)
       if (dark) {
         spillGrad.addColorStop(0, `rgba(255,255,255,${(0.11 * strength).toFixed(4)})`)
@@ -619,17 +658,19 @@ export function createPrismRimController(store) {
     for (let s = 0; s < stops.length; s++) grad.addColorStop(stops[s][0], stops[s][1])
 
     ctx.save()
-    drawPrismRimRectPath(ctx, rx, ry, rw, rh, rr, cornerK)
+    if (!cachedPath) drawPrismRimRectPath(ctx, rx, ry, rw, rh, rr, cornerK)
     // Layer 1: Wide outer chromatic bloom (upstream 4.2px)
     ctx.strokeStyle = grad
     ctx.lineWidth = dark ? 4.2 : 3.2
     ctx.globalAlpha = Math.min(1, strength * (dark ? 0.42 : 0.26))
-    ctx.stroke()
+    if (cachedPath) ctx.stroke(cachedPath)
+    else ctx.stroke()
 
     // Layer 2: Crisp mid spectral rim (upstream 1.85px)
     ctx.lineWidth = lwMid
     ctx.globalAlpha = Math.min(1, strength * (dark ? 1.04 : 0.88))
-    ctx.stroke()
+    if (cachedPath) ctx.stroke(cachedPath)
+    else ctx.stroke()
 
     // Layer 3: Razor-sharp incandescent white specular core (upstream 1.15px)
     if (dark) {
@@ -642,7 +683,8 @@ export function createPrismRimController(store) {
       ctx.strokeStyle = coreGrad
       ctx.lineWidth = 1.15
       ctx.globalAlpha = Math.min(1, strength)
-      ctx.stroke()
+      if (cachedPath) ctx.stroke(cachedPath)
+      else ctx.stroke()
     }
     ctx.restore()
   }
@@ -943,7 +985,22 @@ export function createPrismRimController(store) {
     ptrTarget = null
   }
 
-  const onScrollOrLayout = () => {
+  const onScrollOrLayout = (ev) => {
+    const tgt = ev && ev.target
+    if (tgt && tgt !== document && tgt !== window && boxesCache.length > 0 && typeof tgt.contains === 'function') {
+      let affectsTracked = false
+      for (let i = 0; i < boxesCache.length; i++) {
+        const b = boxesCache[i]
+        const el = b.el
+        if (b.kind === 'menu' || (el && (el === tgt || tgt.contains(el)))) {
+          affectsTracked = true
+          break
+        }
+      }
+      if (!affectsTracked) return
+    }
+    boxesRectsDirty = true
+    boxesRectsAt = 0
     invalidateCache()
     if (isGlassBgEnabled()) {
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now()

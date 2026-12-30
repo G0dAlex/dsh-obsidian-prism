@@ -877,16 +877,32 @@ export function createNonGitDiffController(ctx, store, options = {}) {
     try {
       if (!observer) {
         observer = new MutationObserver((records) => {
-          if (destroyed) return
+          if (destroyed || timer !== null) return
           for (let i = 0; i < records.length; i += 1) {
             const r = records[i]
             if (r?.target?.getAttribute?.(OWN_BUTTON) === '1' || r?.target?.getAttribute?.(OWN_PANEL) === '1') continue
-            const onlyOwn = [...(r?.addedNodes || []), ...(r?.removedNodes || [])].every((n) =>
-              n && n.nodeType === 1 && (n.getAttribute?.(OWN_BUTTON) === '1' || n.getAttribute?.(OWN_PANEL) === '1')
-            )
-            if (onlyOwn && ((r?.addedNodes?.length || 0) + (r?.removedNodes?.length || 0)) > 0) continue
-            schedule()
-            break
+            const added = r?.addedNodes
+            if (added && added.length) {
+              for (let j = 0; j < added.length; j += 1) {
+                const n = added[j]
+                if (!n || n.nodeType !== 1) continue
+                if (n.getAttribute?.(OWN_BUTTON) === '1' || n.getAttribute?.(OWN_PANEL) === '1') continue
+                if (n.matches?.(DIFF_MARKER_SELECTOR) || (n.childElementCount > 0 && n.querySelector?.(DIFF_MARKER_SELECTOR))) {
+                  schedule()
+                  return
+                }
+              }
+            }
+            const removed = r?.removedNodes
+            if (removed && removed.length && listeners.size > 0 && r.target?.isConnected) {
+              for (let j = 0; j < removed.length; j += 1) {
+                const n = removed[j]
+                if (n && n.nodeType === 1 && n.getAttribute?.(OWN_BUTTON) === '1' && r.target.querySelector?.(DIFF_MARKER_SELECTOR)) {
+                  schedule()
+                  return
+                }
+              }
+            }
           }
         })
       }

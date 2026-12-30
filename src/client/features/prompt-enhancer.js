@@ -650,10 +650,27 @@ export function createPromptEnhancerController(store, options = {}) {
     try {
       if (!observer) {
         observer = new MutationObserver((records) => {
-          if (destroyed) return
+          if (destroyed || scanTimer) return
+          const mounted = Boolean(suiteEl && suiteEl.isConnected && anchorCard && anchorCard.isConnected && activeEditor && activeEditor.isConnected)
           for (let i = 0; i < records.length; i += 1) {
-            const t = records[i]?.target
+            const rec = records[i]
+            const t = rec?.target
             if (t?.getAttribute?.(PE_OWN_ATTR) === '1' || t?.closest?.(`[${PE_OWN_ATTR}="1"]`)) continue
+            if (mounted && t && t.nodeType === 1 && t.closest?.('[data-conversation-scroll]') && !t.closest?.('[data-composer-card], [data-composer-input]')) {
+              const added = rec.addedNodes
+              let hit = false
+              if (added) {
+                for (let j = 0; j < added.length; j += 1) {
+                  const n = added[j]
+                  if (n && n.nodeType === 1 && (n.tagName === 'TEXTAREA' || n.hasAttribute?.('data-composer-card') || n.hasAttribute?.('data-composer-input')
+                    || (n.childElementCount > 0 && n.querySelector?.('[data-composer-card], [data-composer-input], textarea')))) {
+                    hit = true
+                    break
+                  }
+                }
+              }
+              if (!hit) continue
+            }
             scheduleSync()
             break
           }
