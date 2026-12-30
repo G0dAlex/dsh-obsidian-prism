@@ -971,7 +971,7 @@ export function createConvAuraController(store, ctx, options = {}) {
             childList: true,
             subtree: true,
             attributes: true,
-            attributeFilter: ['data-content-phase', 'data-phase', 'hidden', 'aria-hidden', 'inert', 'data-conversation-session'],
+            attributeFilter: ['data-content-phase', 'data-phase', 'data-global-panel', 'data-session-panel-reserve', 'hidden', 'aria-hidden', 'inert', 'data-conversation-session'],
           })
         } catch { mountObs = null }
       }
@@ -986,8 +986,27 @@ export function createConvAuraController(store, ctx, options = {}) {
     }
   }
 
+  const syncEndCompensation = () => {
+    if (!hostEl || !seatParent) return
+    try {
+      const isComposerSeat = seatParent.getAttribute?.('data-op-conv-aura-mode') === 'composer-seat'
+      const ovOpen = doc.documentElement?.getAttribute?.('data-dsh-prism-ov-open') === '1'
+      if (isComposerSeat && !ovOpen && convRoot?.hasAttribute?.('data-session-panel-reserve')) {
+        const scroller = seatParent.parentElement
+        const padEnd = scroller && typeof win?.getComputedStyle === 'function'
+          ? parseFloat(win.getComputedStyle(scroller).paddingInlineEnd || '0')
+          : 0
+        const nextRight = Number.isFinite(padEnd) && padEnd > 0.5 ? `-${Math.round(padEnd)}px` : ''
+        if (hostEl.style.right !== nextRight) hostEl.style.right = nextRight
+      } else if (hostEl.style.right) {
+        hostEl.style.right = ''
+      }
+    } catch { /* ignore */ }
+  }
+
   const syncCanvasSize = () => {
     if (!canvasEl || !hostEl) return false
+    syncEndCompensation()
     const rect = hostEl.getBoundingClientRect?.()
     const cw = Math.max(0, Math.round(rect?.width || seatParent?.clientWidth || 0))
     const ch = Math.max(0, Math.round(rect?.height || Math.min(260, seatParent?.clientHeight || 0)))

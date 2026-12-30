@@ -359,6 +359,117 @@ async function caCopyText(text) {
   return false
 }
 
+export function computeSelectionPillPosition({
+  rect,
+  pillWidth = 0,
+  pillHeight = 0,
+  viewportWidth = 1280,
+  viewportHeight = 800,
+  nativeBarRect = null,
+  margin = 12,
+  gap = 6,
+} = {}) {
+  if (!rect) return { left: margin, top: margin }
+  const vw = Number(viewportWidth) > 0 ? Number(viewportWidth) : 1280
+  const vh = Number(viewportHeight) > 0 ? Number(viewportHeight) : 800
+  const w = Math.max(0, Number(pillWidth) || 0)
+  const h = Math.max(0, Number(pillHeight) || 0)
+  const rectTop = Number(rect.top) || 0
+  const rectLeft = Number(rect.left) || 0
+  const rectWidth = Number(rect.width) || 0
+  const rectBottom = Number.isFinite(rect.bottom) ? Number(rect.bottom) : rectTop + (Number(rect.height) || 0)
+
+  const clampTop = (y) => Math.round(Math.max(margin, Math.min(y, vh - h - margin)))
+  const left = Math.round(Math.max(margin, Math.min(rectLeft + (rectWidth - w) / 2, vw - w - margin)))
+  const aboveRaw = rectTop - h - gap
+  const belowRaw = rectBottom + gap
+  let top = clampTop(aboveRaw >= margin ? aboveRaw : belowRaw)
+
+  const nb = nativeBarRect && Number(nativeBarRect.width) > 0 && Number(nativeBarRect.height) > 0
+    ? {
+        left: Number(nativeBarRect.left) || 0,
+        top: Number(nativeBarRect.top) || 0,
+        right: Number.isFinite(nativeBarRect.right)
+          ? Number(nativeBarRect.right)
+          : (Number(nativeBarRect.left) || 0) + Number(nativeBarRect.width),
+        bottom: Number.isFinite(nativeBarRect.bottom)
+          ? Number(nativeBarRect.bottom)
+          : (Number(nativeBarRect.top) || 0) + Number(nativeBarRect.height),
+      }
+    : null
+
+  if (nb) {
+    const pad = 4
+    const overlapsBar = (candTop) => (
+      left - pad < nb.right
+      && left + w + pad > nb.left
+      && candTop - pad < nb.bottom
+      && candTop + h + pad > nb.top
+    )
+    const overlapsSelection = (candTop) => (
+      candTop < rectBottom && candTop + h > rectTop
+    )
+    if (overlapsBar(top)) {
+      const candidates = [
+        aboveRaw >= margin ? belowRaw : aboveRaw,
+        nb.top - h - 8,
+        nb.bottom + 8,
+      ]
+      let picked = null
+      // Pass 1: inside viewport and avoids both native bar and selected text
+      for (let i = 0; i < candidates.length; i += 1) {
+        const raw = candidates[i]
+        if (raw < margin || raw + h > vh - margin) continue
+        const snapped = Math.round(raw)
+        if (!overlapsBar(snapped) && !overlapsSelection(snapped)) {
+          picked = snapped
+          break
+        }
+      }
+      // Pass 2: inside viewport and avoids native bar
+      if (picked === null) {
+        for (let i = 0; i < candidates.length; i += 1) {
+          const raw = candidates[i]
+          if (raw < margin || raw + h > vh - margin) continue
+          const snapped = Math.round(raw)
+          if (!overlapsBar(snapped)) {
+            picked = snapped
+            break
+          }
+        }
+      }
+      // Pass 3: clamped fallback avoiding native bar
+      if (picked === null) {
+        for (let i = 0; i < candidates.length; i += 1) {
+          const snapped = clampTop(candidates[i])
+          if (!overlapsBar(snapped)) {
+            picked = snapped
+            break
+          }
+        }
+      }
+      if (picked !== null) top = picked
+    }
+  }
+
+  return { left, top }
+}
+
+function caReadNativeSelectionBarRect(doc) {
+  if (!doc || typeof doc.querySelectorAll !== 'function') return null
+  try {
+    const bars = doc.querySelectorAll('[data-selection-action-bar]')
+    for (let i = 0; i < bars.length; i += 1) {
+      const bar = bars[i]
+      if (!bar || !bar.isConnected) continue
+      if (bar.closest?.('[hidden], [inert], [aria-hidden="true"]')) continue
+      const r = bar.getBoundingClientRect?.()
+      if (r && r.width > 0 && r.height > 0) return r
+    }
+  } catch { /* ignore */ }
+  return null
+}
+
 export function createContextAnnotationsController(store, ctx) {
   if (typeof document === 'undefined' || !document.body) {
     return {
@@ -383,6 +494,7 @@ export function createContextAnnotationsController(store, ctx) {
   let shareModalEl = null
   let btwDrawerEl = null
   let selTimer = 0
+  let selPosRaf = 0
 
   const isEnabled = () => {
     const cfg = store.get()
@@ -404,6 +516,10 @@ export function createContextAnnotationsController(store, ctx) {
 
   const closeSelPill = () => {
     cancelSelectionTimer()
+    if (selPosRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(selPosRaf)
+      selPosRaf = 0
+    }
     removeEl(selPill)
     selPill = null
   }
@@ -777,18 +893,19 @@ export function createContextAnnotationsController(store, ctx) {
     pill.id = CA_SEL_PILL_ID
 
     // A second row or the note editor changes both dimensions. Let CSS wrap
-    // the controls before choosing which side of the selection has room.
+    // the controls before choosing which side of the selection has room, and
+    // avoid overlapping DSH 0.4.0-rc.2's native `[data-selection-action-bar]`.
     const positionPill = () => {
-      const vw = window.innerWidth || 1280
-      const vh = window.innerHeight || 800
-      const width = pill.offsetWidth || 0
-      const height = pill.offsetHeight || 0
-      const center = rect.left + (rect.width - width) / 2
-      const above = rect.top - height - 6
-      const below = (rect.bottom ?? rect.top + (rect.height || 0)) + 6
-      const top = above >= 12 ? above : below
-      pill.style.left = Math.round(Math.max(12, Math.min(center, vw - width - 12))) + 'px'
-      pill.style.top = Math.round(Math.max(12, Math.min(top, vh - height - 12))) + 'px'
+      const pos = computeSelectionPillPosition({
+        rect,
+        pillWidth: pill.offsetWidth || 0,
+        pillHeight: pill.offsetHeight || 0,
+        viewportWidth: window.innerWidth || 1280,
+        viewportHeight: window.innerHeight || 800,
+        nativeBarRect: caReadNativeSelectionBarRect(document),
+      })
+      pill.style.left = `${pos.left}px`
+      pill.style.top = `${pos.top}px`
     }
 
     const mkBtn = (label, onClick) => {
@@ -857,6 +974,12 @@ export function createContextAnnotationsController(store, ctx) {
     document.body.appendChild(pill)
     positionPill()
     selPill = pill
+    if (typeof requestAnimationFrame === 'function') {
+      selPosRaf = requestAnimationFrame(() => {
+        selPosRaf = 0
+        if (!disposed && selPill === pill && pill.isConnected) positionPill()
+      })
+    }
   }
 
   const showContextMenu = (ev, turnEl, codeEl, selectedText) => {

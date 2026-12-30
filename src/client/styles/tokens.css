@@ -666,9 +666,14 @@ html[data-dsh-prism="on"][data-dsh-prism-palette]:not([data-dsh-prism-palette="h
   --dsw-specific-sidebar-glass-collapsed-fill: var(--op-hover);
   --dsw-specific-sidebar-glass-collapsed-hover: var(--op-active);
   --dsw-specific-sidebar-wash-top: color-mix(in srgb, var(--op-accent) 7%, transparent);
+  --dsw-specific-sidebar-wash-top-clear: color-mix(in srgb, var(--op-accent) 0%, transparent);
   --dsw-specific-sidebar-wash-bottom: color-mix(in srgb, var(--op-accent) 4%, transparent);
+  --dsw-specific-sidebar-wash-bottom-clear: color-mix(in srgb, var(--op-accent) 0%, transparent);
+  --dsw-specific-sidebar-right-flash: var(--op-accent);
+  --dsw-alias-trajectory-accent: var(--op-accent);
   --dsw-specific-sidebar-nav-item-active: var(--op-accent-soft);
   --dsw-specific-sidebar-nav-item-active-accent: var(--op-accent-soft-2);
+  /* Legacy DSH 0.3.x alias (0.4.0-rc.2 uses --dsw-alias-interactive-bg-hover) */
   --dsw-specific-sidebar-nav-item-hover: var(--op-hover);
   --dsw-specific-input-major: var(--op-surface-1);
   --dsw-specific-selector: var(--op-surface-2);

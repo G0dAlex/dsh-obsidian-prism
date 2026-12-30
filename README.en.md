@@ -14,8 +14,8 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 
 <p>
   <a href="https://github.com/Lumid0uce/dsh-obsidian-prism/releases"><img src="https://img.shields.io/github/v/release/Lumid0uce/dsh-obsidian-prism?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-1.2.13-0f172a?style=flat-square" alt="Version 1.2.13" />
-  <img src="https://img.shields.io/badge/DSH-0.2.x%20%7C%200.3.x%20%7C%200.4.0--rc.1%2B-1e293b?style=flat-square" alt="DSH Compatibility" />
+  <img src="https://img.shields.io/badge/Version-1.2.14-0f172a?style=flat-square" alt="Version 1.2.14" />
+  <img src="https://img.shields.io/badge/DSH-0.2.3%2B%20%7C%200.3.x%20%7C%200.4.0--rc.2-1e293b?style=flat-square" alt="DSH Compatibility" />
   <img src="https://img.shields.io/badge/Dependencies-0%20Runtime-10b981?style=flat-square" alt="Zero Runtime Dependencies" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
@@ -82,7 +82,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 
 ## 04 · Wallpaper Studio v2, Annotation Share Cards & Zero-Leak Foundation
 
-- **Wallpaper Studio v2 (5-Zone Mica & `Alt+Shift+W` Admire Mode)**: Static (`JPG / PNG / WebP / GIF / AVIF`) & video (`MP4 / WebM`) wallpapers with a 12-item IndexedDB thumbnail library and anonymous HTTP `Range` host route; `30×17` 5-Zone Mica tinting with live Light/Dark resampling, `0fps` blur pause, and `dsh-plugin-wallpaper-engine` auto-yield.
+- **Wallpaper Studio v2 (5-Zone Mica & `Alt+Shift+W` Admire Mode)**: Static (`JPG / PNG / WebP / GIF / AVIF`) & video (`MP4 / WebM`) wallpapers with a 12-item IndexedDB thumbnail library and host-authenticated HTTP `Range` route; `30×17` 5-Zone Mica tinting with live Light/Dark resampling, `0fps` blur pause, and `dsh-plugin-wallpaper-engine` auto-yield.
 - **Adaptive wallpaper colors**: Preview four colors sampled from your wallpaper in Prism Dock → **Wallpaper**. Pick a swatch on the home screen plaque to apply one accent to the sidebar, composer, and overview card. Choose Auto, Editorial, Focus, or Immersive mode.
 - **Conversation Ambient Aura**: The glow below the composer changes as you send a message, receive a response, or wait for approval. `v1.2.10` restores the glow in new chats and after switching sessions, and fixes excess space between the workspace selector and composer when mascots are enabled.
 - **Annotation Basket, Context Menu & 2× HiDPI Share Card**: Highlight text to collect numbered (`①②③`) notes into the floating basket (auto-avoiding right sidebars & desktop pets); right-click turns/code blocks (`Shift+Right-Click` keeps stock menu) to copy, quote, or export pure Canvas 2D **2× HiDPI PNG Share Cards** (Obsidian / Alabaster / Porcelain).
@@ -94,7 +94,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 <summary><strong>Technical details: Cordis Web Bundle, DSH 0.4.0 contracts, security & tests (click to expand)</strong></summary>
 
 - **Standard DSH Cordis Web Bundle**: Deterministic zero-dep `scripts/build.mjs` compiles `src/` + stylesheets into `index.js` (host) and `client.js` (`window.__ModuleLoader__.load(...)`) with zero top-level globals for DSH `0.3.x / 0.4.0` `MainScriptRealm` & `dsh-unlag` hot-reload safety.
-- **Audited DSH `0.4.0-rc.1` Parity**: See [**Host Compatibility Matrix (`docs/host-compat/matrix.md`)**](./docs/host-compat/matrix.md) covering `engines.dsh` prerelease semver checks, `webServer.register`, `webserver/index-inject`, `[data-model-menu]`, `[data-session-panel]` 2px gutter preservation, `[data-chat-flow-kind="user"]`, `--dsw-font-family` / `--ds-font-family-code` sync, `sidebarRight.openTab('browser')`, and `theme.setTheme('light'|'dark')`.
+- **Audited DSH `0.4.0-rc.2` Parity**: See [**Host Compatibility Matrix (`docs/host-compat/matrix.md`)**](./docs/host-compat/matrix.md) covering `engines.dsh` (`>=0.2.3`) prerelease semver checks, authenticated `webServer.register({ kind: 'prefix', auth: 'required' })`, `webserver/index-inject`, `[data-model-menu]`, `[data-selection-action-bar]`, `[data-global-panel]`, `[data-queue-dock]`, `[data-session-panel]` 2px gutter preservation & bottom aura compensation, `[data-chat-flow-kind="user"]`, `--dsw-font-family` / `--ds-font-family-code` sync, `sidebarRight.openTab('browser')`, and `theme.setTheme('light'|'dark')`.
 - **Security & Zero-Leak Gates**: Strict allowlist + `lstatSync` no-symlink + traversal-checked wallpaper streaming with stream cleanup on close; zero `innerHTML`, zero undefined `--op-*` variables, zero `:has()`, explicit `corner-shape: round !important;` circular guards, and zero-dependency tests covering repeated mount and teardown.
 
 </details>
@@ -105,10 +105,10 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 
 ### Option A: Install from GitHub Release Tarball (Recommended)
 
-The command below installs [v1.2.10](https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.10). You can also paste the `.tgz` URL into the DSH Desktop plugin manager. Option B tracks `main`, which may differ from this release.
+The command below installs [v1.2.14](https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.14). You can also paste the `.tgz` URL into the DSH Desktop plugin manager. Option B tracks `main`, which may differ from this release.
 
 ```bash
-dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.2.10/dsh-obsidian-prism-1.2.10.tgz
+dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.2.14/dsh-obsidian-prism-1.2.14.tgz
 ```
 
 ### Option B: Install from GitHub `main` or Local Checkout
@@ -145,7 +145,7 @@ Press `Ctrl+R` in DSH to hot-reload client changes; use **Prism Dock → System 
 ## FAQ & DSH Compatibility
 
 - **Which DSH versions are supported?**
-  Verified on **`DSH 0.4.0-rc.1`**, **`0.3.x`**, and **`0.2.1-rc.5+`**. See [**`docs/host-compat/matrix.md`**](./docs/host-compat/matrix.md).
+  Verified on **`DSH 0.4.0-rc.2`**, **`0.4.0-rc.1`**, **`0.3.x`**, and **`0.2.3+`**. See [**`docs/host-compat/matrix.md`**](./docs/host-compat/matrix.md).
 - **Does it conflict with `dsh-theme-cyrene`, `dsh-plugin-wallpaper-engine`, or `@michengai/dsh-codex-ui`?**
   No. The built-in Conflict Guard (`smart` mode) preserves Cyrene's splash/watermark/pink shimmer and harmonizes overlays, yields wallpapers & Mica to Wallpaper Engine, yields double blur to Codex UI, yields effort slider ownership to `dsh-codex-effort-slider`, and shifts overlays clear of `dsh-pet`.
 - **How do I restore stock DSH instantly?**
@@ -203,9 +203,9 @@ For machine-readable citation metadata, see [`CITATION.cff`](./CITATION.cff).
   author       = {Lumid0uce and RMvdesi (Upstream)},
   title        = {{Prism Optical for DSH: Community GPL-3.0 Port of Obsidian Prism for DeepSeek Harness}},
   year         = {2026},
-  version      = {1.2.13},
+  version      = {1.2.14},
   license      = {GPL-3.0-only},
-  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.13}
+  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.14}
 }
 ```
 

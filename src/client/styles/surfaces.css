@@ -43,12 +43,14 @@ html[data-dsh-prism="on"][data-dsh-prism-chrome="canvas"]:not([data-dsh-prism-pa
 
 /* DSH MenuSurface outer frame (`+`/`/`/`@` trigger menus, dropdowns, context menus, submenus)
  * Mirrors `[data-composer-card]` pixel-for-pixel: borderless `0 0 0 1px` elevation hairline,
- * identical panel radius, specular top highlight & frosted glass backing for total visual unity. */
+ * identical panel radius, specular top highlight & frosted glass backing for total visual unity.
+ * Note: `[data-quote-popover]` in DSH 0.4.0-rc.2 is an inner `<span>` inside `<HoverCard>`,
+ * which already styles its outer `.media` container via `--dsw-specific-menu`, so it is
+ * intentionally excluded here to avoid clipping a double shadow inside the HoverCard. */
 html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]),
 html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-trigger-menu],
 html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-menu-popup]:not([data-op-mp-enhanced="1"]),
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-context-menu],
-html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-quote-popover] {
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-context-menu] {
   border-radius: var(--dsw-radius-panel, var(--op-radius-lg, 16px)) !important;
   border: 0 !important;
   box-shadow:
@@ -56,6 +58,30 @@ html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-pri
     0 0 0 1px var(--op-line-2, rgba(218, 228, 255, 0.12)),
     0 14px 36px -12px rgba(0, 0, 0, 0.62),
     0 2px 8px rgba(0, 0, 0, 0.30) !important;
+}
+
+/* DSH 0.4.0-rc.2 native message-quote floating selection bar (`[data-selection-action-bar]`) */
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-selection-action-bar] {
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  background-color: color-mix(in srgb, var(--op-popover, var(--op-surface-1, #141418)) 92%, transparent) !important;
+  box-shadow:
+    inset 0 1px 0 var(--op-specular, rgba(255, 255, 255, 0.14)),
+    0 0 0 1px var(--op-line-2, rgba(218, 228, 255, 0.14)),
+    0 10px 26px -8px rgba(0, 0, 0, 0.56) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]):not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) [data-selection-action-bar] {
+  backdrop-filter: blur(18px) saturate(136%);
+  -webkit-backdrop-filter: blur(18px) saturate(136%);
+}
+
+html[data-dsh-prism="on"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) body:not([data-ds-dark-theme]) [data-selection-action-bar] {
+  background-color: color-mix(in srgb, var(--op-popover, #FFFFFF) 94%, transparent) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 0 0 1px rgba(15, 23, 42, 0.11),
+    0 10px 24px -8px rgba(30, 58, 138, 0.16) !important;
 }
 
 /* Inner `_material` backdrop layer inside DSH MenuSurface — matches `.op-composer-glass-bg` 1:1 */
@@ -314,7 +340,9 @@ html[data-dsh-prism="on"][data-dsh-prism-glass="1"][data-cyrene="on"][data-dsh-p
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-message-bubble],
-html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [class*="_bubble_"] {
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [class*="_bubble_"],
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-conversation-content] [class$="_bubble"]:not([role="tooltip"]),
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-conversation-content] [class*="_bubble "]:not([role="tooltip"]) {
   position: relative !important;
   isolation: isolate !important;
   background-color: transparent !important;
@@ -326,7 +354,9 @@ html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [class*="_bubble_"] {
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-message-bubble]::before,
-html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [class*="_bubble_"]::before {
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [class*="_bubble_"]::before,
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-conversation-content] [class$="_bubble"]:not([role="tooltip"])::before,
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-conversation-content] [class*="_bubble "]:not([role="tooltip"])::before {
   content: "";
   position: absolute;
   inset: -1px;
@@ -343,7 +373,9 @@ html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [class*="_bubble_"]::be
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-message-bubble]::after,
-html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [class*="_bubble_"]::after {
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [class*="_bubble_"]::after,
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-conversation-content] [class$="_bubble"]:not([role="tooltip"])::after,
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-conversation-content] [class*="_bubble "]:not([role="tooltip"])::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -359,12 +391,18 @@ html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [class*="_bubble_"]::af
 html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-message-bubble]:hover::before,
 html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-message-bubble]:hover::after,
 html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [class*="_bubble_"]:hover::before,
-html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [class*="_bubble_"]:hover::after {
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [class*="_bubble_"]:hover::after,
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-conversation-content] [class$="_bubble"]:not([role="tooltip"]):hover::before,
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-conversation-content] [class$="_bubble"]:not([role="tooltip"]):hover::after,
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-conversation-content] [class*="_bubble "]:not([role="tooltip"]):hover::before,
+html[data-dsh-prism="on"][data-dsh-prism-bubble="prism"] [data-conversation-content] [class*="_bubble "]:not([role="tooltip"]):hover::after {
   opacity: 1;
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [data-message-bubble],
-html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [class*="_bubble_"] {
+html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [class*="_bubble_"],
+html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [data-conversation-content] [class$="_bubble"]:not([role="tooltip"]),
+html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [data-conversation-content] [class*="_bubble "]:not([role="tooltip"]) {
   position: relative !important;
   isolation: isolate !important;
   background-color: transparent !important;
@@ -374,7 +412,9 @@ html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [class*="_bubble_"] {
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [data-message-bubble]::after,
-html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [class*="_bubble_"]::after {
+html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [class*="_bubble_"]::after,
+html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [data-conversation-content] [class$="_bubble"]:not([role="tooltip"])::after,
+html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [data-conversation-content] [class*="_bubble "]:not([role="tooltip"])::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -387,7 +427,9 @@ html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [class*="_bubble_"]::aft
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [data-message-bubble]:hover::after,
-html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [class*="_bubble_"]:hover::after {
+html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [class*="_bubble_"]:hover::after,
+html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [data-conversation-content] [class$="_bubble"]:not([role="tooltip"]):hover::after,
+html[data-dsh-prism="on"][data-dsh-prism-bubble="aura"] [data-conversation-content] [class*="_bubble "]:not([role="tooltip"]):hover::after {
   opacity: 1;
 }
 
@@ -581,7 +623,7 @@ html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-pa
 
 html[data-dsh-prism="on"][data-dsh-prism-native-skin="1"]:not([data-dsh-prism-palette="host"]):not([data-dsh-prism-ext-theme-yield="1"]) :is([data-tool][data-error="true"], [data-tool][data-state="error"], [data-program-call][data-state="error"]) {
   border-color: rgba(248, 113, 113, 0.34);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-business-error, #e45858) 40%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-error-primary, var(--dsw-alias-state-business-error, #e45858)) 40%, transparent);
 }
 
 /* 4. Permission / Approval Cards (`[data-approval-key]`) */
@@ -710,11 +752,14 @@ html[data-dsh-prism="on"][data-dsh-prism-admire="1"] body > :not(#dsh-prism-wall
  * so `[data-composer-card]` keeps full frosted `backdrop-filter` and the wallpaper stays
  * 100% crisp with zero dark/blurred overlay strips).
  *
- * Exact scroll-pinning identity:
- *   M = H_viewport - H_composer (published live on `[data-conversation-scroll]`)
- *   When overflowing: height(_root) - M = H_chat + H_comp - H_view = maxScroll
- *   So animating `mask-position-y` from `0%` to `100%` along `scroll(nearest block)`
- *   tracks `scrollTop` to the exact subpixel across any transcript length. */
+ * Exact scroll-pinning identity (anchored strictly to the top border of `[data-composer-card]`):
+ *   Let P = `--op-chat-fade-seat-pad` (`56px` when mascots reserve roof padding-top on
+ *   `[data-composer-seat]`, `0px` otherwise).
+ *   Extend `_root`'s border-box via `padding-bottom: P; margin-bottom: -P;` (zero layout or
+ *   scrollHeight change since H_composer > P) and set mask height M = H_view - H_comp + P.
+ *   Then height(_root) - M = (H_chat + P) - (H_view - H_comp + P) = H_chat + H_comp - H_view = maxScroll.
+ *   Animating `mask-position-y` from `0%` to `100%` along `scroll(nearest block)` therefore tracks
+ *   `scrollTop` to 0px error while anchoring the bottom fade flush with the composer dialog box. */
 @keyframes op-chat-edge-mask-pin {
   from {
     -webkit-mask-position: 0 0%;
@@ -728,32 +773,44 @@ html[data-dsh-prism="on"][data-dsh-prism-admire="1"] body > :not(#dsh-prism-wall
 
 html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll] {
   scroll-padding-top: 40px !important;
-  scroll-padding-bottom: 36px !important;
+  scroll-padding-bottom: 28px !important;
 }
 
 html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll][style*="--dsh-conversation-viewport-height"] [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"] {
   --op-chat-fade-vh: var(--dsh-conversation-viewport-height);
   --op-chat-fade-ch: var(--dsh-composer-height, 152px);
+  --op-chat-fade-seat-pad: 0px;
+}
+
+html[data-dsh-prism="on"][data-ag-cs-has-crab="1"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll][style*="--dsh-conversation-viewport-height"] [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"] {
+  --op-chat-fade-seat-pad: 56px;
 }
 
 html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] [class*="_scroll"] {
   --op-chat-fade-vh: initial;
   --op-chat-fade-ch: initial;
+  --op-chat-fade-seat-pad: initial;
   padding-top: 36px !important;
-  padding-bottom: 36px !important;
+  padding-bottom: 30px !important;
+}
+
+html[data-dsh-prism="on"][data-ag-cs-has-crab="1"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] [class*="_scroll"] {
+  padding-bottom: 14px !important;
 }
 
 @supports (animation-timeline: scroll()) {
   html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conversation-content][data-content-phase="active"]:not([data-conversation-variant="embedded"]) [data-conversation-scroll][style*="--dsh-conversation-viewport-height"] [data-slot="conversation.view"] > [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-chat"] > [class*="_frame"] > [class*="_root"] {
+    padding-bottom: var(--op-chat-fade-seat-pad, 0px);
+    margin-bottom: calc(-1 * var(--op-chat-fade-seat-pad, 0px));
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0px,
       rgba(0, 0, 0, 0.28) 10px,
       rgba(0, 0, 0, 0.74) 22px,
       #000 34px,
-      #000 calc(100% - 32px),
-      rgba(0, 0, 0, 0.72) calc(100% - 20px),
-      rgba(0, 0, 0, 0.24) calc(100% - 9px),
+      #000 calc(100% - 28px),
+      rgba(0, 0, 0, 0.72) calc(100% - 17px),
+      rgba(0, 0, 0, 0.24) calc(100% - 7px),
       transparent 100%
     );
     mask-image: linear-gradient(
@@ -762,13 +819,13 @@ html[data-dsh-prism="on"]:not([data-dsh-prism-ext-theme-yield="1"]) [data-conver
       rgba(0, 0, 0, 0.28) 10px,
       rgba(0, 0, 0, 0.74) 22px,
       #000 34px,
-      #000 calc(100% - 32px),
-      rgba(0, 0, 0, 0.72) calc(100% - 20px),
-      rgba(0, 0, 0, 0.24) calc(100% - 9px),
+      #000 calc(100% - 28px),
+      rgba(0, 0, 0, 0.72) calc(100% - 17px),
+      rgba(0, 0, 0, 0.24) calc(100% - 7px),
       transparent 100%
     );
-    -webkit-mask-size: 100% max(96px, calc(var(--op-chat-fade-vh) - var(--op-chat-fade-ch)));
-    mask-size: 100% max(96px, calc(var(--op-chat-fade-vh) - var(--op-chat-fade-ch)));
+    -webkit-mask-size: 100% max(96px, calc(var(--op-chat-fade-vh) - var(--op-chat-fade-ch) + var(--op-chat-fade-seat-pad, 0px)));
+    mask-size: 100% max(96px, calc(var(--op-chat-fade-vh) - var(--op-chat-fade-ch) + var(--op-chat-fade-seat-pad, 0px)));
     -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
     -webkit-mask-position: 0 0%;

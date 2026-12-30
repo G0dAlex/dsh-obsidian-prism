@@ -432,6 +432,21 @@ export function ovIsElementVisible(el) {
   }
 }
 
+export function hasVisibleGlobalPanel(doc = typeof document !== 'undefined' ? document : null) {
+  if (!doc || typeof doc.querySelectorAll !== 'function') return false
+  try {
+    const panels = doc.querySelectorAll('[data-global-panel]')
+    for (let i = 0; i < panels.length; i += 1) {
+      const el = panels[i]
+      if (!el) continue
+      const val = typeof el.getAttribute === 'function' ? el.getAttribute('data-global-panel') : null
+      if (val === 'false' || val === '0') continue
+      if (ovIsElementVisible(el)) return true
+    }
+  } catch { /* ignore */ }
+  return false
+}
+
 export function resolveTrajectoryEntryInject(entry, sessionId) {
   if (!entry) return {}
   const injectFn = typeof entry.inject === 'function'
@@ -1371,6 +1386,7 @@ export function createOverviewCardController(store, ctx, deps = {}) {
   const readActiveSessionId = () => prismSessionId(ctx)
 
   const detectInConversation = (activeSessionId) => {
+    if (hasVisibleGlobalPanel(document)) return false
     if (activeSessionId) return true
     try {
       const composer = document.querySelector('[data-composer-card], [contenteditable="true"], textarea')

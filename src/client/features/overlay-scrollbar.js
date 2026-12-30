@@ -64,7 +64,7 @@ export function createOverlayScrollbarController(store, ctx) {
   const isPrimaryScrollport = (node) => {
     if (!node || !node.isConnected) return false
     if (typeof node.hasAttribute !== 'function' || !node.hasAttribute('data-conversation-scroll')) return false
-    if (node.closest?.('[hidden], [inert], [aria-hidden="true"], [data-conversation-variant="embedded"], [data-rightbar-col], [data-dockkit-float], [data-rightbar-fullscreen]')) return false
+    if (node.closest?.('[hidden], [inert], [aria-hidden="true"], [data-global-panel], [data-conversation-variant="embedded"], [data-rightbar-col], [data-dockkit-float], [data-rightbar-fullscreen]')) return false
     const rect = node.getBoundingClientRect?.()
     return Boolean(rect && rect.width >= 200 && rect.height >= 120)
   }
@@ -360,7 +360,7 @@ export function createOverlayScrollbarController(store, ctx) {
           // resize or child-list mutation on entry or exit.
           domObs.observe(rootTarget, {
             childList: true, subtree: true,
-            attributes: true, attributeFilter: ['data-rightbar-fullscreen', 'inert'],
+            attributes: true, attributeFilter: ['data-rightbar-fullscreen', 'data-global-panel', 'inert'],
           })
         } catch {
           domObs = null

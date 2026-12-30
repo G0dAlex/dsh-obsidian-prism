@@ -357,6 +357,11 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
   --dsw-specific-sidebar-nav-item-active: var(--op-wp-brand-soft);
   --dsw-specific-sidebar-nav-item-active-accent: var(--op-wp-brand-soft-2);
   --dsw-alias-bg-document-selection: rgba(var(--op-wp-brand-rgb), 0.28);
+  --dsw-alias-trajectory-accent: var(--op-wp-brand);
+  --dsw-specific-sidebar-right-flash: var(--op-wp-brand);
+  --dsw-menu-surface-fill: var(--op-menu);
+  --dsw-specific-menu: var(--op-menu);
+  --dsw-alias-menu-group-header-fill: var(--op-menu-head);
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-wp-brand="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body[data-ds-dark-theme] {
@@ -487,12 +492,13 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
 }
 
 /* Unified Floating Popovers, `+`/`/`/`@` Trigger Menus, Dropdowns, Context Menus & Dialogs
- * Shares the EXACT same 14px radius, translucent frosted glass, blur & rim as `[data-composer-card]`! */
+ * Shares the EXACT same 14px radius, translucent frosted glass, blur & rim as `[data-composer-card]`!
+ * Note: `[data-quote-popover]` in DSH 0.4.0-rc.2 is an inner `<span>` inside `<HoverCard>`,
+ * whose `.media` surface already consumes `--dsw-specific-menu` above. */
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]),
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-trigger-menu],
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-popup]:not([data-op-mp-enhanced="1"]),
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-context-menu],
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-quote-popover] {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-context-menu] {
   border-radius: 14px !important;
   border: 0 !important;
   box-shadow:
@@ -500,6 +506,30 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
     0 0 0 1px rgba(var(--op-wp-prism-0-rgb), 0.26),
     0 14px 36px -12px rgba(0, 0, 0, 0.52),
     0 2px 10px -2px rgba(0, 0, 0, 0.28) !important;
+}
+
+/* DSH 0.4.0-rc.2 native message-quote selection bar over wallpaper */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-selection-action-bar] {
+  border-radius: 999px !important;
+  corner-shape: round !important;
+  background-color: rgba(var(--op-wp-glass-rgb, 26, 20, 40), 0.78) !important;
+  box-shadow:
+    inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.18)),
+    0 0 0 1px rgba(var(--op-wp-prism-0-rgb), 0.28),
+    0 10px 26px -8px rgba(0, 0, 0, 0.52) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-selection-action-bar] {
+  backdrop-filter: blur(16px) saturate(138%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(138%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-selection-action-bar] {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.88) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 0 0 1px rgba(15, 23, 42, 0.12),
+    0 10px 24px -8px rgba(15, 23, 42, 0.16) !important;
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-menu-material="translucent"]:not([data-op-mp-enhanced="1"]) > div[aria-hidden="true"] {
@@ -739,19 +769,30 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
   padding-left: 10px;
 }
 
-/* Frosted user message bubbles over wallpaper (clears opaque `--op-bub-prism-fill` gradient) */
+/* Frosted user message bubbles over wallpaper (clears opaque `--op-bub-prism-fill` gradient)
+ * NOTE: matches both legacy `_bubble_<hash>` and DSH 0.4.0 `<hash>_bubble` (e.g. QuestionReplyView's
+ * `UserMessageBubble` and Goal bubble) inside `[data-conversation-content]` while strictly excluding
+ * `_bubbleWidth` layout wrappers and portaled Tooltip `.eHXGia_bubble` elements! */
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-message-bubble],
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_bubble"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_bubble_"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content] [class$="_bubble"]:not([role="tooltip"]),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content] [class*="_bubble "]:not([role="tooltip"]),
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-bubble]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-message-bubble],
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-bubble]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_bubble"] {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-bubble]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [class*="_bubble_"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-bubble]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content] [class$="_bubble"]:not([role="tooltip"]),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-bubble]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content] [class*="_bubble "]:not([role="tooltip"]) {
   background-color: rgba(var(--op-wp-l2-rgb), 0.60) !important;
   background-image: linear-gradient(174deg, rgba(255, 255, 255, 0.06), rgba(var(--op-wp-prism-0-rgb), 0.05) 48%, transparent) !important;
+  background-origin: padding-box !important;
+  background-clip: padding-box !important;
   border: 1px solid rgba(var(--op-wp-prism-0-rgb), 0.28) !important;
   box-shadow: inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)), 0 4px 14px -4px rgba(0, 0, 0, 0.32) !important;
 }
 
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-message-bubble],
-html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [class*="_bubble"] {
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [class*="_bubble_"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content] [class$="_bubble"]:not([role="tooltip"]),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content] [class*="_bubble "]:not([role="tooltip"]) {
   backdrop-filter: blur(12px) saturate(126%) !important;
   -webkit-backdrop-filter: blur(12px) saturate(126%) !important;
 }
@@ -826,6 +867,101 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
   box-shadow:
     inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)),
     0 18px 44px -14px rgba(0, 0, 0, 0.54) !important;
+}
+
+/* DSH 0.4.0-rc.2 inline conversation cards (`Deliverables`, `ChangedFiles`, `PlanPreview`, `ActionCards`)
+ * Harmonize opaque `--dsw-alias-card-fill` / `--dsw-alias-bg-layer-1` cards into translucent frosted glass
+ * matching user bubbles & tables over wallpaper. */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content] [data-presented-file],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content] [data-changed-files],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content] [data-plan-card],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-conversation-content] [data-action-card] {
+  --dsw-alias-card-fill: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.52);
+  --dsw-alias-card-fill-hover: rgba(var(--op-wp-prism-0-rgb, 180, 150, 230), 0.20);
+  --dsw-alias-card-tile-fill: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.42);
+  background-color: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.56) !important;
+  border-color: rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.20) !important;
+  box-shadow: inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.14)), 0 4px 16px -6px rgba(0, 0, 0, 0.30) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content] [data-presented-file],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content] [data-changed-files],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content] [data-plan-card],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-conversation-content] [data-action-card] {
+  backdrop-filter: blur(12px) saturate(124%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(124%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-conversation-content] [data-presented-file],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-conversation-content] [data-changed-files],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-conversation-content] [data-plan-card],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-conversation-content] [data-action-card] {
+  --dsw-alias-card-fill: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.72);
+  --dsw-alias-card-fill-hover: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.88);
+  --dsw-alias-card-tile-fill: rgba(255, 255, 255, 0.72);
+  background-color: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.76) !important;
+  border-color: rgba(15, 23, 42, 0.10) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), 0 4px 14px -6px rgba(15, 23, 42, 0.12) !important;
+}
+
+/* DSH 0.4.0-rc.2 Global Panels (`Plugins`, `Market`, `Automations`, `Skills`, etc. inside
+ * `AppFrame` `.mainPanel[data-global-panel]`) over wallpaper:
+ * Mount a calm frosted reading veil on `::before` (`z-index: -1`) and give sticky workspace headers
+ * (`.pageBarWorkspace`) a frosted backdrop so scrolled plugin cards never bleed behind header text. */
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-global-panel] {
+  position: relative;
+  isolation: isolate;
+  --dsw-alias-settings-card-fill: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.46);
+  --dsw-alias-card-fill: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.46);
+  --dsw-alias-card-fill-hover: rgba(var(--op-wp-prism-0-rgb, 180, 150, 230), 0.18);
+  --dsw-alias-bg-module-platform: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.44);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-global-panel]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), clamp(0.50, calc(var(--op-wp-glass-aux-a, 0.58) - 0.04), 0.64)) !important;
+  transition: background-color 280ms ease-out;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-global-panel]::before {
+  backdrop-filter: blur(18px) saturate(118%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(118%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="0"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-global-panel]::before {
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.84) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-global-panel] {
+  --dsw-alias-settings-card-fill: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.72);
+  --dsw-alias-card-fill: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.72);
+  --dsw-alias-card-fill-hover: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.88);
+  --dsw-alias-bg-module-platform: rgba(var(--op-wp-glass-rgb, 255, 255, 255), 0.66);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-global-panel]::before {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), clamp(0.68, var(--op-wp-glass-aux-a, 0.74), 0.82)) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="0"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-global-panel]::before {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.90) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) [data-global-panel] [class*="_pageBarWorkspace"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.78) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]):not([data-dsh-prism-ext-glass="1"]) [data-global-panel] [class*="_pageBarWorkspace"] {
+  backdrop-filter: blur(16px) saturate(122%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(122%) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-theme-yield="1"]):not([data-dsh-prism-ext-wallpaper="1"]) body:not([data-ds-dark-theme]) [data-global-panel] [class*="_pageBarWorkspace"] {
+  background-color: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.88) !important;
 }
 
 /* Overlay scrollbar thumb follows extracted wallpaper brand accent */

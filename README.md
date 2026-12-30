@@ -14,8 +14,8 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 <p>
   <a href="https://github.com/Lumid0uce/dsh-obsidian-prism/releases"><img src="https://img.shields.io/github/v/release/Lumid0uce/dsh-obsidian-prism?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-1.2.13-0f172a?style=flat-square" alt="Version 1.2.13" />
-  <img src="https://img.shields.io/badge/DSH-0.2.x%20%7C%200.3.x%20%7C%200.4.0--rc.1%2B-1e293b?style=flat-square" alt="DSH Compatibility" />
+  <img src="https://img.shields.io/badge/Version-1.2.14-0f172a?style=flat-square" alt="Version 1.2.14" />
+  <img src="https://img.shields.io/badge/DSH-0.2.3%2B%20%7C%200.3.x%20%7C%200.4.0--rc.2-1e293b?style=flat-square" alt="DSH Compatibility" />
   <img src="https://img.shields.io/badge/Dependencies-0%20Runtime-10b981?style=flat-square" alt="Zero Runtime Dependencies" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
@@ -82,7 +82,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 ## 04 · 壁纸工坊 v2、划词批注分享与零泄漏多插件底座
 
-- **壁纸工坊 v2（5 区 Mica 取色 & `Alt+Shift+W` 鉴赏）**：支持静态图（`JPG / PNG / WebP / GIF / AVIF`）与视频（`MP4 / WebM`），内置 12 项 IndexedDB 本地缩略图库（大小写不敏感去重）及匿名 HTTP `Range` 宿主路由；`30×17` 离屏 5 区 Mica 自动取色并随 DSH 明暗模式实时重采样，失焦自动 `0fps` 暂停，检测到 `dsh-plugin-wallpaper-engine` 自动退让。
+- **壁纸工坊 v2（5 区 Mica 取色 & `Alt+Shift+W` 鉴赏）**：支持静态图（`JPG / PNG / WebP / GIF / AVIF`）与视频（`MP4 / WebM`），内置 12 项 IndexedDB 本地缩略图库（大小写不敏感去重）及复用宿主鉴权的 HTTP `Range` 宿主路由；`30×17` 离屏 5 区 Mica 自动取色并随 DSH 明暗模式实时重采样，失焦自动 `0fps` 暂停，检测到 `dsh-plugin-wallpaper-engine` 自动退让。
 - **壁纸自适应配色**：在 Prism Dock → **壁纸工坊** 预览从壁纸提取的四种颜色。点击首页铭牌上的色点，即可让侧栏、输入框和概览卡共用所选强调色。可在自动匹配、画册编辑、专注护字和沉浸展示四种模式间切换。
 - **会话底部流光**：随发送、生成和等待审批等状态变化。`v1.2.10` 修复了新建或切换会话后流光消失、启用桌宠后工作区按钮与输入框间距过大的问题。
 - **划词批注篮、右键菜单与 2× HiDPI 分享卡片**：对话正文划词收集带编号（`①②③…`）修订批注一键填入输入框（自动避让右侧栏与桌宠）；右键菜单支持复制选区/代码块/全文、快速引用与纯 Canvas 2D **2× HiDPI PNG 分享卡片**（黑曜石 / 暖岩 / 瓷白三套主题；`Shift + 右键` 保留系统原版菜单）。
@@ -94,7 +94,7 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 <summary><strong>技术细节：Cordis Web Bundle 架构、DSH 0.4.0 契约、安全与测试门禁（点击展开）</strong></summary>
 
 - **标准 DSH Cordis Web Bundle 架构**：通过零依赖确定性构建脚本 `scripts/build.mjs` 将 `src/` 模块与样式表编译为 `index.js`（宿主端）与 `client.js`（浏览器端 `window.__ModuleLoader__.load(...)`），零顶层全局词法声明，原生兼容 DSH `0.3.x / 0.4.0` `MainScriptRealm` 经典脚本域与 `dsh-unlag` 热重载。
-- **DSH `0.4.0-rc.1` 逐项契约验证**：详见 [**宿主兼容矩阵 (`docs/host-compat/matrix.md`)**](./docs/host-compat/matrix.md)——覆盖 `engines.dsh` prerelease semver 门禁、`webServer.register({ kind: 'prefix', auth: 'anonymous' })`、`webserver/index-inject` 防首屏暗闪、`[data-model-menu]`、`[data-session-panel]` 2px 滚动条槽保护、`[data-chat-flow-kind="user"]`、`--dsw-font-family` / `--ds-font-family-code` 字体同步、`sidebarRight.openTab('browser')` 与 `theme.setTheme('light'|'dark')`。
+- **DSH `0.4.0-rc.2` 逐项契约验证**：详见 [**宿主兼容矩阵 (`docs/host-compat/matrix.md`)**](./docs/host-compat/matrix.md)——覆盖 `engines.dsh`（`>=0.2.3`）prerelease semver 门禁、`webServer.register({ kind: 'prefix', auth: 'required' })`、`webserver/index-inject` 防首屏暗闪、`[data-model-menu]`、`[data-selection-action-bar]`、`[data-global-panel]`、`[data-queue-dock]`、`[data-session-panel]` 2px 滚动条槽与底部流光补偿、`[data-chat-flow-kind="user"]`、`--dsw-font-family` / `--ds-font-family-code` 字体同步、`sidebarRight.openTab('browser')` 与 `theme.setTheme('light'|'dark')`。
 - **防泄漏与纵深安全**：宿主壁纸媒体路由采用严格白名单扩展名 + `lstatSync` 拒软链 + 目录前缀越界拦截 + 流关闭自动回收；全站 0 处 `innerHTML` 赋值、0 处未定义 `--op-*` CSS 变量、0 处 `:has()` 选择器、圆角显式声明 `corner-shape: round !important;` 防超椭圆变形；零依赖回归测试覆盖 VM 重复挂载与卸载。
 
 </details>
@@ -105,10 +105,10 @@ Classic 四色 × Borealis 4×2 素烧陶瓷画廊 · Antigravity 1:1 顶栏与�
 
 ### 方式一：从 GitHub 发行版直接安装（推荐）
 
-以下命令固定安装 [v1.2.10](https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.10)。也可以将命令中的 `.tgz` 地址粘贴到 DSH Desktop 插件管理中。方式二跟随 `main` 开发分支，可能与发行版不同。
+以下命令固定安装 [v1.2.14](https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.14)。也可以将命令中的 `.tgz` 地址粘贴到 DSH Desktop 插件管理中。方式二跟随 `main` 开发分支，可能与发行版不同。
 
 ```bash
-dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.2.10/dsh-obsidian-prism-1.2.10.tgz
+dsh plugin --profile desktop add https://github.com/Lumid0uce/dsh-obsidian-prism/releases/download/v1.2.14/dsh-obsidian-prism-1.2.14.tgz
 ```
 
 ### 方式二：从 GitHub 仓库或本地源码安装（适合开发调试）
@@ -146,7 +146,7 @@ dsh plugin --profile desktop add "$(pwd)"
 ## 常见问题与 DSH 兼容说明 (FAQ)
 
 - **当前验证兼容哪些 DSH 版本？**
-  已实测验证 **`DSH 0.4.0-rc.1`**、**`0.3.x`** 与 **`0.2.1-rc.5+`**，详见 [**宿主兼容矩阵 (`docs/host-compat/matrix.md`)**](./docs/host-compat/matrix.md)。
+  已实测验证 **`DSH 0.4.0-rc.2`**、**`0.4.0-rc.1`**、**`0.3.x`** 与 **`0.2.3+`**，详见 [**宿主兼容矩阵 (`docs/host-compat/matrix.md`)**](./docs/host-compat/matrix.md)。
 - **和昔涟主题（`dsh-theme-cyrene`）或 Wallpaper Engine 一起装会冲突吗？**
   不会。内置多插件冲突守卫默认启用「智能共存」：保留昔涟开屏/花标/水印/`♪` 思考流光并自动将概览卡、原生会话面板和模型菜单协调至昔涟色系；检测到 `dsh-plugin-wallpaper-engine` 时自动退让壁纸与 Mica；检测到 `@michengai/dsh-codex-ui` 时自动去重毛玻璃；检测到 `dsh-codex-effort-slider` 时自动让出推理滑块；检测到 `dsh-pet` 时自动让出桌宠并避让右下角浮层。
 - **如何彻底关闭或还原 DSH 原生界面？**
@@ -213,9 +213,9 @@ dsh-obsidian-prism/
   author       = {Lumid0uce and RMvdesi (Upstream)},
   title        = {{Prism Optical for DSH: Community GPL-3.0 Port of Obsidian Prism for DeepSeek Harness}},
   year         = {2026},
-  version      = {1.2.13},
+  version      = {1.2.14},
   license      = {GPL-3.0-only},
-  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.13}
+  url          = {https://github.com/Lumid0uce/dsh-obsidian-prism/releases/tag/v1.2.14}
 }
 ```
 

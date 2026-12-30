@@ -63,8 +63,31 @@ test('Built host index.js registers webserver/index-inject defensively', async (
   assert.equal(registeredRoutes[0].kind, 'prefix')
   assert.equal(registeredRoutes[0].path, '/api/dsh-obsidian-prism/wallpapers')
   assert.equal(registeredRoutes[0].path.endsWith('/'), false, 'DSH 0.3.0 prefix routes must not end with trailing slash')
-  assert.equal(registeredRoutes[0].auth, 'anonymous')
+  assert.equal(registeredRoutes[0].auth, 'required')
   assert.equal(typeof effectCleanup, 'function')
+
+  // Cross-site browser requests are rejected even if invoked directly
+  const crossRes = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v }, end() {} }
+  registeredRoutes[0].handler({ method: 'GET', url: '/api/dsh-obsidian-prism/wallpapers', headers: { 'sec-fetch-site': 'cross-site' } }, crossRes)
+  assert.equal(crossRes.statusCode, 403)
+
+  // Legacy hosts without peer admission defer to connection.admit / requestRejection
+  const admittedRoutes = []
+  hostMod.apply({
+    on() {},
+    inject(deps, cb) {
+      if (deps.includes('webServer')) {
+        cb({
+          connection: { admit: () => ({ rejection: 401 }) },
+          webServer: { register(route) { admittedRoutes.push(route); return () => {} } },
+        })
+      }
+    },
+  })
+  const deniedRes = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v }, end() {} }
+  admittedRoutes[0].handler({ method: 'GET', url: '/api/dsh-obsidian-prism/wallpapers', headers: {} }, deniedRes)
+  assert.equal(deniedRes.statusCode, 401)
+
   effectCleanup()
   assert.equal(disposedCount, 1)
 

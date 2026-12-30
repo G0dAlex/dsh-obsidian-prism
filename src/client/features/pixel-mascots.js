@@ -546,7 +546,7 @@ export function findQueuedRoofAnchor(card) {
     return false
   }
 
-  const QUEUED_ROOF_SEL = '[data-testid="queued-messages-card"], [data-queued-messages], [data-composer-queue], [data-pending-steering]'
+  const QUEUED_ROOF_SEL = '[data-queue-dock], [data-testid="queued-messages-card"], [data-queued-messages], [data-composer-queue], [data-pending-steering]'
   const DSH_QUEUE_DOCK_SEL = '[data-slot="conversation.input.dock"], [class*="_dock"]:not([data-composer-dock])'
 
   const measureCandidate = (el) => {

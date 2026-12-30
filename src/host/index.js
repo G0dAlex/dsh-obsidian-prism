@@ -6,9 +6,10 @@
  * 2. Inject a minimal, non-blocking anti-FOUC boot attribute sync script into
  *    the web index (`webserver/index-inject`) so the optical canvas background
  *    paints before client JS hydrates.
- * 3. Optionally mount defensive read-only HTTP routes on `webServer` serving
- *    user-dropped local wallpapers from `~/.dsh/plugin-data/dsh-obsidian-prism/wallpapers/`
- *    with strict extension allowlist, symlink/traversal guards, and HTTP Range support.
+ * 3. Optionally mount defensive authenticated read-only HTTP routes on `webServer`
+ *    (`auth: 'required'` + host `connection` admission fallback) serving user-dropped
+ *    local wallpapers from `~/.dsh/plugin-data/dsh-obsidian-prism/wallpapers/` with
+ *    strict extension allowlist, symlink/traversal guards, and HTTP Range support.
  *
  * Strictly defensive: headless/TUI hosts without `webserver/index-inject` or
  * `webServer` still activate cleanly without throwing.
@@ -173,12 +174,51 @@ function pipeMediaStream(res, filePath, options) {
   stream.pipe(res)
 }
 
-function createWallpaperHandler(wallpaperDir) {
-  return (req, res) => {
+function createWallpaperHandler(wallpaperDir, getConnection) {
+  return (req, res, peer) => {
     const isHead = req.method === 'HEAD'
     if (req.method && req.method !== 'GET' && !isHead) {
       sendJson(res, 405, { ok: false, error: 'Method Not Allowed' })
       return
+    }
+    const fetchSite = req.headers && typeof req.headers['sec-fetch-site'] === 'string'
+      ? req.headers['sec-fetch-site'].trim().toLowerCase()
+      : ''
+    if (fetchSite === 'cross-site') {
+      sendJson(res, 403, { ok: false, error: 'Forbidden' }, isHead)
+      return
+    }
+    // Defense-in-depth for hosts that did not already admit via `webserver/authorize`:
+    if (!peer && typeof getConnection === 'function') {
+      const conn = getConnection()
+      if (conn) {
+        try {
+          if (typeof conn.requestRejection === 'function') {
+            const rej = conn.requestRejection(req)
+            if (rej) {
+              const status = typeof rej === 'number' ? rej : 403
+              sendJson(res, status, { ok: false, error: status === 401 ? 'Unauthorized' : 'Forbidden' }, isHead)
+              return
+            }
+          } else if (typeof conn.admit === 'function') {
+            const adm = conn.admit({
+              headers: req.headers || {},
+              method: req.method || 'GET',
+              url: req.url || '/',
+              transport: 'http',
+              socket: req.socket,
+            })
+            if (adm && typeof adm === 'object' && 'rejection' in adm && adm.rejection) {
+              const status = typeof adm.rejection === 'number' ? adm.rejection : 403
+              sendJson(res, status, { ok: false, error: status === 401 ? 'Unauthorized' : 'Forbidden' }, isHead)
+              return
+            }
+          }
+        } catch {
+          sendJson(res, 403, { ok: false, error: 'Forbidden' }, isHead)
+          return
+        }
+      }
     }
     let urlPath = ''
     try {
@@ -244,13 +284,23 @@ function mountWallpaperRoutes(scope, logger) {
       : (typeof ws.addRoute === 'function' ? ws.addRoute.bind(ws) : null))
   if (!reg) return
   const wallpaperDir = resolveWallpaperDir()
-  const handler = createWallpaperHandler(wallpaperDir)
+  const getConnection = () => {
+    try {
+      return (scope && scope.connection)
+        || (scope && typeof scope.get === 'function' ? scope.get('connection') : null)
+        || null
+    } catch {
+      return null
+    }
+  }
+  const handler = createWallpaperHandler(wallpaperDir, getConnection)
   const registerAll = () => {
     const disposers = []
     try {
-      // DSH 0.3.0+ WebServer `prefix` route takes an absolute path with NO trailing slash
-      // and matches both `path` verbatim (JSON list) and `path/<file>` (media stream).
-      const d1 = reg({ kind: 'prefix', path: WALLPAPER_ROUTE_PREFIX, auth: 'anonymous', handler })
+      // DSH 0.2.3+ / 0.3.0+ WebServer `prefix` route takes an absolute path with NO trailing slash
+      // and matches both `path` verbatim (JSON list) and `path/<file>` (media stream),
+      // enforcing host `webserver/authorize` authentication via `auth: 'required'`.
+      const d1 = reg({ kind: 'prefix', path: WALLPAPER_ROUTE_PREFIX, auth: 'required', handler })
       if (typeof d1 === 'function') disposers.push(d1)
     } catch (error) {
       logger?.debug?.('[dsh-obsidian-prism] wallpaper route registration skipped:', error?.message ?? error)

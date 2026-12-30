@@ -2,6 +2,19 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.14] - 2026-12-30 (DSH 0.4.0-rc.2 全量适配、壁纸宿主路由鉴权加固与插件市场上架准备)
+
+- **DSH `0.4.0-rc.2` 全量宿主契约适配（`tokens.css`, `surfaces.css`, `wallpaper-optics.css`, `context-annotations.js`, `overview-card.js`, `overlay-scrollbar.js`, `conv-aura.js`, `pixel-mascots.js`, `docs/host-compat/matrix.md`）**：
+  - **设计令牌同步**：将已移除的 `--dsw-alias-state-business-error` 迁移至 `--dsw-alias-state-error-primary`（保留旧版回退）；映射新增的 macOS 侧栏淡出令牌（`--dsw-specific-sidebar-wash-top-clear` / `-bottom-clear`）、`--dsw-specific-sidebar-right-flash` 与 `--dsw-alias-trajectory-accent`。
+  - **引用预览与原生划词引用浮条**：移除 `[data-quote-popover]` 的外层阴影规则以修复 `HoverCard` 内双层裁剪框；为 `dsh-message-quotes` 原生 `[data-selection-action-bar]` 统一磨砂胶囊外观（显式 `corner-shape: round !important`），并通过 `computeSelectionPillPosition()` 自动翻面/堆叠避让，确保 `#dsh-prism-sel-pill` 既不与原生引用条重叠也不遮挡选区正文。
+  - **全局页面 `[data-global-panel]` 隔离与壁纸磨砂**：切入插件/市场/技能/自动化等全局页时，概览卡与悬浮滚动条自动隐藏并释放布局推移；为 `[data-global-panel]` 及粘性顶栏 `[class*="_pageBarWorkspace"]` 补齐磨砂底衬，同时为 `[data-presented-file]`、`[data-changed-files]`、`[data-plan-card]`、`[data-action-card]` 及菜单表面统一壁纸磨砂变量。
+  - **队列停靠与原生会话面板适配**：`pixel-mascots.js` 直接锚定 `[data-queue-dock]` 顶缘；`conv-aura.js` 监听 `[data-session-panel-reserve]` 并在 `.op-conv-aura-host` 上直接补偿右侧边距，在不污染聊天流继承 CSS 变量的前提下铺满底部光效。
+- **对话底部边缘渐隐与用户气泡统一微调（`surfaces.css`, `wallpaper-optics.css`）**：
+  - 为激活桌宠时的底部羽化下限补充 56px 屋顶让位补偿，并统一所有用户消息气泡（含纯文本与带引用气泡）的选择器质感。
+- **宿主 HTTP 路由安全加固与插件市场上架资产（`src/host/index.js`, `package.json`, `assets/icon-192.png`）**：
+  - 将 `/api/dsh-obsidian-prism/wallpapers` 路由从 `auth: 'anonymous'` 切换为 `auth: 'required'`，全面接入 DSH 宿主 `webserver/authorize` 鉴权，并补充 `sec-fetch-site: cross-site` 拦截与旧版宿主 `connection.requestRejection` / `connection.admit` 纵深兜底；将 `engines.dsh` 升级至 `>=0.2.3`。
+  - 新增 `assets/icon-192.png`（192×192 RGBA 位图图标）与专属回归测试集 `test/dsh-040-rc2-compat.test.mjs`。
+
 ## [1.2.13] - 2026-12-29 (设置页光学设计语言统一、对话边缘纯 Alpha 羽化渐隐重做与 PR #13 全部 10 项修复)
 
 - **设置页全局设计语言统一（`studio-panel.js`, `settings-ui.css`, `surfaces.css`, `wallpaper-optics.css`, `i18n.js`）**：

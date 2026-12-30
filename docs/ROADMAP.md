@@ -22,7 +22,7 @@ This project brings the optical design language, **Classic (4 Palettes) × Borea
 - [x] **Smooth Caret** (with ancestor scroll-clipping) & 4-tier damped-spring WAAPI choreography honoring `prefers-reduced-motion`
 
 ## Phase 3 — Wallpaper Studio v2 & 5-Zone Mica (Done)
-- [x] 12-item local IndexedDB thumbnail library (case-insensitive deduplication) + anonymous prefix host HTTP `Range` media route with traversal & stream cleanup guards
+- [x] 12-item local IndexedDB thumbnail library (case-insensitive deduplication) + host-authenticated prefix HTTP `Range` media route with traversal & stream cleanup guards
 - [x] **L1 5-Zone Mica Sampler** (`30×17` APCA-safe surface tinting with live Light/Dark resampling), `0fps` blur pause, Wallpaper Engine auto-yield & `Alt+Shift+W` Admire Mode
 
 ## Phase 4 — Unified Model Selector, Antigravity 1:1 Topbar/Overview & WebGL2 Vial (Done)
