@@ -3,8 +3,8 @@
  *
  * Zero external runtime dependencies. Supports two zero-friction backends:
  * 1. `dsh` (default, zero API key required): directly calls DSH host `ctx.llm`
- *    using the fastest available non-thinking model (auto-ranked Flash/Mini/Lite/Haiku
- *    or user-selected provider/model) with reasoning/thinking explicitly minimized/off.
+ *    with a user-selected or automatically ranked model. Requests the lowest
+ *    supported reasoning effort when available.
  * 2. `custom`: optional custom OpenAI-compatible / Anthropic / Gemini fast endpoint
  *    with strict SSRF protection, host-only secret storage (`0o600`), and SSE streaming.
  *
@@ -110,8 +110,8 @@ const PE_DEFAULT_HOST_CONFIG = Object.freeze({
 })
 
 const PE_FILE_WRITE_TOOLS = new Set([
-  'read', 'read_file', 'write', 'write_file', 'edit', 'edit_file',
-  'multi_edit', 'multiedit', 'apply_patch', 'view_file', 'replace_file_content',
+  'write', 'write_file', 'edit', 'edit_file',
+  'multi_edit', 'multiedit', 'apply_patch', 'replace_file_content',
 ])
 
 const PE_URL_RE = /\bhttps?:\/\/[^\s<>"'`)\]}]+/gi
@@ -239,7 +239,10 @@ export function peSanitizeHostConfig(raw, existing = PE_DEFAULT_HOST_CONFIG) {
   const backend = PE_VALID_BACKENDS.has(String(src.backend || base.backend)) ? String(src.backend || base.backend) : 'dsh'
   const customBaseUrl = typeof src.customBaseUrl === 'string' ? src.customBaseUrl.trim().slice(0, 512) : String(base.customBaseUrl || '')
   const customProtocol = peInferProtocol(src.customProtocol ?? base.customProtocol, customBaseUrl)
-  let customApiKey = String(base.customApiKey || '')
+  // A masked/omitted key means “keep” only for the saved endpoint. Both
+  // connection tests and saves use this same binding before any request.
+  const sameEndpoint = customBaseUrl === base.customBaseUrl && customProtocol === base.customProtocol
+  let customApiKey = sameEndpoint ? String(base.customApiKey || '') : ''
   if (src.clearCustomApiKey === true) {
     customApiKey = ''
   } else if (typeof src.customApiKey === 'string') {
@@ -405,104 +408,108 @@ function extractTextBlocks(content) {
     .trim()
 }
 
-export function peExtractHostSessionContext(events, header = null, maxTurns = 3) {
+// Paths must originate in a write operation in a selected host turn. Never
+// resolve relative paths against the plugin process' own working directory.
+function peWorkspaceFile(raw, cwd) {
+  if (typeof raw !== 'string' || !raw.trim() || !cwd) return ''
+  const windows = /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(cwd)
+  const paths = windows ? path.win32 : path.posix
+  const file = raw.trim().replace(/\\/g, '/')
+  if (!paths.isAbsolute(cwd) || /[\u0000-\u001f<>]/.test(file)) return ''
+  if (/^[a-z]:[^/]/i.test(file) || (!windows && /^[a-z]:/i.test(file))) return ''
+  const rel = paths.relative(cwd, paths.resolve(cwd, file)).replace(/\\/g, '/')
+  if (!rel || rel === '..' || rel.startsWith('../') || paths.isAbsolute(rel) || rel.includes(':')) return ''
+  return rel
+}
+
+function peSelectTurns(rounds, maxTurns) {
   const turns = []
-  const files = []
-  const seenFiles = new Set()
+  const files = new Set()
+  let remaining = PE_MAX_CONTEXT_CHARS
+  for (let i = rounds.length - 1; i >= Math.max(0, rounds.length - maxTurns); i -= 1) {
+    const round = rounds[i]
+    const messages = [{ role: round.role, text: peCompactText(round.text) }]
+    if (round.replies.length) {
+      messages.push({ role: 'assistant', text: peCompactText(round.replies.join('\n')) })
+    }
+    const size = messages.reduce((len, m) => len + m.text.length + 16, 0)
+    if (size > remaining) break
+    remaining -= size
+    turns.unshift(...messages)
+    for (let n = round.files.length - 1; n >= 0 && files.size < 8; n -= 1) {
+      const file = round.files[n]
+      if (!file.failed) files.add(file.path)
+    }
+  }
+  return { turns, files: [...files] }
+}
+
+export function peExtractHostSessionContext(events, header = null, maxTurns = 3) {
+  if (!Array.isArray(events) || maxTurns <= 0) return { workspace: '', turns: [], files: [] }
   const cwd = typeof header?.cwd === 'string' ? header.cwd.trim() : ''
-  const workspace = cwd ? path.basename(cwd.replace(/[\\/]+$/, '')) : ''
-
-  if (Array.isArray(events) && events.length > 0) {
-    const visible = []
-    for (let i = 0; i < events.length; i += 1) {
-      const ev = events[i]
-      if (!ev || typeof ev !== 'object') continue
-      if (ev.type === 'user/message') {
-        const kind = ev.data?.source?.kind
-        const role = kind === 'user' ? 'user' : (typeof kind === 'string' && /compact/i.test(kind) ? 'summary' : '')
-        const txt = role ? extractTextBlocks(ev.data?.content) : ''
-        if (role && txt) visible.push({ role, text: txt })
-      } else if (ev.type === 'assistant/message') {
-        const txt = extractTextBlocks(ev.data?.message?.content)
-        if (txt) visible.push({ role: 'assistant', text: txt })
-      } else if (ev.type === 'tool/call' && typeof ev.data?.name === 'string') {
-        const toolName = ev.data.name.toLowerCase()
-        if (PE_FILE_WRITE_TOOLS.has(toolName)) {
-          try {
-            const args = typeof ev.data.arguments === 'string' ? JSON.parse(ev.data.arguments) : ev.data.arguments
-            const fp = args?.file_path || args?.path || args?.TargetFile || args?.AbsolutePath || ''
-            if (typeof fp === 'string' && fp.trim()) {
-              let rel = fp.trim().replace(/\\/g, '/')
-              if (cwd) {
-                const normCwd = cwd.replace(/\\/g, '/').replace(/\/+$/, '') + '/'
-                if (rel.toLowerCase().startsWith(normCwd.toLowerCase())) {
-                  rel = rel.slice(normCwd.length)
-                }
-              }
-              if (rel.length > 96) rel = rel.split('/').slice(-3).join('/')
-              if (rel && !seenFiles.has(rel)) {
-                seenFiles.add(rel)
-                files.push(rel)
-              }
-            }
-          } catch { /* ignore partial tool args */ }
-        }
+  const workspace = path.posix.basename(cwd.replace(/\\/g, '/'))
+  const rounds = []
+  const writes = new Map()
+  let round = null
+  let start = events.length
+  let count = 0
+  while (start > 0 && count < maxTurns) {
+    const ev = events[--start]
+    if (ev?.type !== 'user/message') continue
+    const kind = ev.data?.source?.kind
+    if (/compact/i.test(kind || '')) break
+    if (kind === 'user') count++
+  }
+  for (let i = start; i < events.length; i++) {
+    const ev = events[i]
+    const data = ev?.data
+    if (!data) continue
+    if (ev.type === 'user/message') {
+      const kind = data.source?.kind
+      const role = kind === 'user' ? 'user' : /compact/i.test(kind || '') ? 'summary' : ''
+      if (!role) continue
+      const text = extractTextBlocks(data.content)
+      round = text ? { role, text, replies: [], files: [] } : null
+      if (round) rounds.push(round)
+    } else if (round && ev.type === 'assistant/message') {
+      const text = extractTextBlocks(data.message?.content)
+      if (text) round.replies.push(text)
+    } else if (round && ev.type === 'tool/call' && PE_FILE_WRITE_TOOLS.has(String(data.name || '').toLowerCase())) {
+      if (data.isError || data.error || data.success === false) continue
+      try {
+        const args = typeof data.arguments === 'string' ? JSON.parse(data.arguments) : data.arguments
+        const file = peWorkspaceFile(args?.file_path || args?.path || args?.TargetFile || args?.AbsolutePath, cwd)
+        if (!file) continue
+        const write = { path: file, failed: false }
+        round.files.push(write)
+        const id = data.id || data.toolCallId || data.callId
+        if (id) writes.set(id, write)
+      } catch { /* ignore partial tool args */ }
+    } else if (ev.type === 'tool/result' || ev.type === 'tool/error') {
+      const write = writes.get(data.toolCallId || data.callId || data.id)
+      if (write && (ev.type === 'tool/error' || data.isError || data.error || data.success === false || data.result?.isError)) {
+        write.failed = true
       }
     }
-
-    if (maxTurns > 0 && visible.length > 0) {
-      const keepCount = Math.min(visible.length, maxTurns * 2)
-      let total = 0
-      const picked = []
-      for (let i = visible.length - 1; i >= Math.max(0, visible.length - keepCount - 2); i -= 1) {
-        const item = visible[i]
-        const text = peCompactText(item.text, PE_MAX_MESSAGE_CHARS)
-        if (!text) continue
-        if (total + text.length > PE_MAX_CONTEXT_CHARS && picked.length > 0) break
-        picked.unshift({ role: item.role, text })
-        total += text.length + 16
-        if (picked.length >= keepCount) break
-      }
-      turns.push(...picked)
-    }
   }
-
-  return {
-    workspace,
-    files: files.slice(-8),
-    turns,
-  }
+  return { workspace, ...peSelectTurns(rounds, maxTurns) }
 }
 
 export function peSanitizeClientContext(payload = {}, maxTurns = 3) {
-  const turns = []
-  let total = 0
-  const rawTurns = Array.isArray(payload?.turns) ? payload.turns : []
-  if (maxTurns > 0 && rawTurns.length > 0) {
-    const slice = rawTurns.slice(-(maxTurns * 2))
-    for (let i = slice.length - 1; i >= 0; i -= 1) {
-      const item = slice[i]
-      if (!item || typeof item !== 'object') continue
-      const role = item.role === 'assistant' ? 'assistant' : (item.role === 'summary' ? 'summary' : 'user')
-      const text = peCompactText(item.text, PE_MAX_MESSAGE_CHARS)
-      if (!text) continue
-      if (total + text.length > PE_MAX_CONTEXT_CHARS && turns.length > 0) break
-      turns.unshift({ role, text })
-      total += text.length + 16
+  if (maxTurns <= 0) return { workspace: '', turns: [], files: [] }
+  const rounds = []
+  for (const item of Array.isArray(payload?.turns) ? payload.turns : []) {
+    const text = peCompactText(item?.text)
+    if (!text) continue
+    if (item.role === 'user' || item.role === 'summary') {
+      rounds.push({ role: item.role, text, replies: [], files: [] })
+    } else if (item.role === 'assistant') {
+      rounds.at(-1)?.replies.push(text)
     }
   }
-  const files = []
-  const seen = new Set()
-  const rawFiles = Array.isArray(payload?.files) ? payload.files : []
-  for (const f of rawFiles) {
-    const s = String(f || '').replace(/\\/g, '/').replace(PE_TAG_ESCAPE_RE, '').trim().slice(0, 120)
-    if (!s || seen.has(s)) continue
-    seen.add(s)
-    files.push(s)
-    if (files.length >= 8) break
-  }
+  // Client-supplied paths have no verified workspace or write provenance.
   const workspace = String(payload?.workspace || '').replace(PE_TAG_ESCAPE_RE, '').trim().slice(0, 80)
-  return { workspace, files, turns }
+  return { workspace, ...peSelectTurns(rounds, maxTurns) }
 }
 
 // ============================================================================
@@ -560,6 +567,8 @@ export function peCleanEnhancedOutput(raw, original = '') {
     const inner = text.slice(1, -1).trim()
     if (inner && !inner.includes('"')) text = inner
   }
+  // Never turn empty model output into a successful URL-only replacement.
+  if (!text) return ''
   // Restore any URL from original that the model dropped
   if (original) {
     const origUrls = original.match(PE_URL_RE) || []
@@ -571,7 +580,8 @@ export function peCleanEnhancedOutput(raw, original = '') {
       text = `${text}\n\n${missing.join('\n')}`
     }
   }
-  return text.slice(0, PE_MAX_ENHANCED_CHARS).trim()
+  peCheckOutputLength(text.length)
+  return text
 }
 
 // ============================================================================
@@ -722,12 +732,52 @@ export function peBuildCustomStreamRequest({ baseUrl, apiKey, protocol, model, s
   return { url, headers, body, protocol: 'openai-compat' }
 }
 
+function peRequireCompleteFinish(reason, accepted) {
+  if (reason && !accepted.includes(reason)) {
+    throw Object.assign(new Error('Model stopped before completing the rewrite'), { code: 'incomplete_reply' })
+  }
+}
+
+function peCheckCustomFinish(protocol, obj) {
+  if (protocol === 'anthropic') {
+    const reason = obj?.delta?.stop_reason || obj?.stop_reason
+    peRequireCompleteFinish(reason, ['end_turn', 'stop_sequence'])
+  } else if (protocol === 'gemini') {
+    peRequireCompleteFinish(obj?.candidates?.[0]?.finishReason, ['STOP'])
+  } else {
+    peRequireCompleteFinish(obj?.choices?.[0]?.finish_reason, ['stop', 'null'])
+  }
+}
+
+function peCheckOutputLength(length) {
+  if (length > PE_MAX_ENHANCED_CHARS) {
+    throw Object.assign(new Error('Model output exceeds the rewrite limit'), { code: 'incomplete_reply' })
+  }
+}
+
+function peTestReply(rawText, signal) {
+  if (signal.aborted) throw signal.reason || new Error('Test cancelled')
+  if (!peCleanEnhancedOutput(rawText)) throw Object.assign(new Error('Model returned empty output'), { code: 'empty_reply' })
+  // A probe only confirms that the endpoint produced text. Never echo its response.
+  return 'OK'
+}
+
+function peOpenAiText(content) {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content.map(part => {
+    if (typeof part === 'string') return part
+    return (!part?.type || part.type === 'text') && typeof part?.text === 'string' ? part.text : ''
+  }).join('')
+}
+
 export function peExtractCustomSseDelta(protocol, eventName, obj) {
   if (!obj || typeof obj !== 'object') return { text: '', done: false }
   if (eventName === 'error' || obj.error || obj.type === 'error') {
     const msg = obj?.error?.message || (typeof obj?.error === 'string' ? obj.error : '') || obj?.message || 'Upstream stream error'
     throw new Error(String(msg))
   }
+  peCheckCustomFinish(protocol, obj)
   if (protocol === 'anthropic') {
     const kind = eventName || String(obj.type || '').toLowerCase()
     if (kind === 'message_stop') return { text: '', done: true }
@@ -741,13 +791,10 @@ export function peExtractCustomSseDelta(protocol, eventName, obj) {
     const text = Array.isArray(parts)
       ? parts.filter((p) => p && p.thought !== true && typeof p.text === 'string').map((p) => p.text).join('')
       : ''
-    return { text, done: false }
+    return { text, done: obj?.candidates?.[0]?.finishReason === 'STOP' }
   }
   const choice = obj?.choices?.[0]
-  const delta = choice?.delta?.content
-  const text = typeof delta === 'string'
-    ? delta
-    : (Array.isArray(delta) ? delta.map((p) => (typeof p === 'string' ? p : (typeof p?.text === 'string' ? p.text : ''))).join('') : '')
+  const text = peOpenAiText(choice?.delta?.content)
   const done = Boolean(choice?.finish_reason && choice.finish_reason !== 'null')
   return { text, done }
 }
@@ -800,6 +847,8 @@ async function streamCustomEndpoint({ fetchImpl, cfg, systemPrompt, userMessage,
   const contentType = String(res.headers?.get?.('content-type') || '').toLowerCase()
   if (contentType.includes('application/json') && !contentType.includes('event-stream')) {
     const parsed = await res.json()
+    if (parsed?.error) throw new Error('Model returned an error')
+    peCheckCustomFinish(reqSpec.protocol, parsed)
     let txt = ''
     if (reqSpec.protocol === 'anthropic') {
       txt = Array.isArray(parsed?.content) ? parsed.content.filter((b) => b?.type === 'text').map((b) => b.text).join('') : ''
@@ -807,9 +856,9 @@ async function streamCustomEndpoint({ fetchImpl, cfg, systemPrompt, userMessage,
       const parts = parsed?.candidates?.[0]?.content?.parts
       txt = Array.isArray(parts) ? parts.filter((p) => p && p.thought !== true && typeof p.text === 'string').map((p) => p.text).join('') : ''
     } else {
-      txt = String(parsed?.choices?.[0]?.message?.content || '')
+      txt = peOpenAiText(parsed?.choices?.[0]?.message?.content)
     }
-    if (txt) onDelta(txt)
+    peCheckOutputLength(txt.length)
     return { rawText: txt, model: cfg.customModel, provider: 'custom' }
   }
 
@@ -825,12 +874,9 @@ async function streamCustomEndpoint({ fetchImpl, cfg, systemPrompt, userMessage,
     if (!piece) return
     const filtered = thinkFilter.push(piece)
     if (!filtered) return
-    const remain = PE_MAX_ENHANCED_CHARS - fullText.length
-    if (remain <= 0) { doneFlag = true; return }
-    const take = filtered.length > remain ? filtered.slice(0, remain) : filtered
-    fullText += take
-    onDelta(take)
-    if (fullText.length >= PE_MAX_ENHANCED_CHARS) doneFlag = true
+    peCheckOutputLength(fullText.length + filtered.length)
+    fullText += filtered
+    onDelta(filtered)
   }
 
   const flushEvent = () => {
@@ -839,9 +885,11 @@ async function streamCustomEndpoint({ fetchImpl, cfg, systemPrompt, userMessage,
     const payload = dataLines.join('\n').trim()
     dataLines = []
     if (!payload) return
-    if (payload === '[DONE]') { doneFlag = true; return }
+    if (payload === '[DONE]' && reqSpec.protocol === 'openai-compat') { doneFlag = true; return }
     let obj
-    try { obj = JSON.parse(payload) } catch { return }
+    try { obj = JSON.parse(payload) } catch {
+      throw Object.assign(new Error('Invalid model stream event'), { code: 'incomplete_reply' })
+    }
     const { text, done } = peExtractCustomSseDelta(reqSpec.protocol, ev, obj)
     if (text) emitClean(text)
     if (done) doneFlag = true
@@ -898,8 +946,12 @@ async function streamCustomEndpoint({ fetchImpl, cfg, systemPrompt, userMessage,
     feedText(await res.text(), true)
   }
   feedText(decoder.decode(), true)
+  // EOF alone is not confirmation. A broken stream may contain valid initial
+  // text, so accepting any prefix here would also poison the result cache.
+  if (!doneFlag) throw Object.assign(new Error('Model stream ended early'), { code: 'incomplete_reply' })
   const tail = thinkFilter.flush()
-  if (tail && fullText.length < PE_MAX_ENHANCED_CHARS) {
+  if (tail) {
+    peCheckOutputLength(fullText.length + tail.length)
     fullText += tail
     onDelta(tail)
   }
@@ -1048,7 +1100,17 @@ export function createPromptEnhancerApiHandler(opts = {}) {
     }
   }
 
-  const resolveActiveDshRoute = async (cfg, sessionPreferredProvider = '') => {
+  const recommendDshRoute = (models) => {
+    let current = null
+    try { current = getDefaultModel()?.currentSelection?.() } catch { /* no default */ }
+    const picked = pePickFastestRoute(models, String(current?.provider || ''))
+    if (picked) return picked
+    return current?.provider && current?.model
+      ? { provider: String(current.provider), model: String(current.model) }
+      : null
+  }
+
+  const resolveActiveDshRoute = async (cfg) => {
     const llm = getLlm()
     if (!llm || typeof llm.stream !== 'function') {
       return { ok: false, code: 'dsh_llm_unavailable', error: 'DSH LLM service is unavailable' }
@@ -1057,24 +1119,10 @@ export function createPromptEnhancerApiHandler(opts = {}) {
       return { ok: true, provider: cfg.dshProvider, model: cfg.dshModel, auto: false }
     }
     const models = await listDshModels(false)
-    let preferredProvider = sessionPreferredProvider
-    if (!preferredProvider) {
-      try {
-        const def = getDefaultModel()?.currentSelection?.()
-        if (def?.provider) preferredProvider = String(def.provider)
-      } catch { /* ignore */ }
-    }
-    const picked = pePickFastestRoute(models, preferredProvider)
+    const picked = recommendDshRoute(models)
     if (picked) {
       return { ok: true, provider: picked.provider, model: picked.model, name: picked.name, auto: true }
     }
-    // Fallback to DSH default selection if listModels returned empty
-    try {
-      const def = getDefaultModel()?.currentSelection?.()
-      if (def?.provider && def?.model) {
-        return { ok: true, provider: String(def.provider), model: String(def.model), auto: true }
-      }
-    } catch { /* ignore */ }
     return { ok: false, code: 'no_dsh_models', error: 'No configured DSH models found' }
   }
 
@@ -1098,46 +1146,47 @@ export function createPromptEnhancerApiHandler(opts = {}) {
     }
 
     let fullText = ''
-    let finishFailure = null
+    let completed = false
     for await (const chunk of llm.stream(streamOpts)) {
       if (signal?.aborted) break
       if (!chunk || typeof chunk !== 'object') continue
       if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
         const cleanPiece = thinkFilter.push(chunk.text)
         if (cleanPiece) {
-          const remain = PE_MAX_ENHANCED_CHARS - fullText.length
-          if (remain <= 0) break
-          const take = cleanPiece.length > remain ? cleanPiece.slice(0, remain) : cleanPiece
-          fullText += take
-          onDelta(take)
+          peCheckOutputLength(fullText.length + cleanPiece.length)
+          fullText += cleanPiece
+          onDelta(cleanPiece)
         }
       } else if (chunk.type === 'finish') {
         const kind = chunk.reason?.kind
         if (kind === 'error') {
-          finishFailure = chunk.reason?.failure?.message || chunk.reason?.failure?.code || 'DSH LLM stream error'
+          throw new Error(chunk.reason?.failure?.message || chunk.reason?.failure?.code || 'DSH LLM stream error')
         } else if (kind === 'aborted') {
           const err = new Error('Request aborted')
           err.name = 'AbortError'
           throw err
         }
+        peRequireCompleteFinish(kind, ['completed', 'stop', 'success'])
+        completed = Boolean(kind)
       }
     }
+    if (signal?.aborted) throw signal.reason || Object.assign(new Error('Request aborted'), { name: 'AbortError' })
+    if (!completed) throw Object.assign(new Error('DSH model stream ended early'), { code: 'incomplete_reply' })
     const tail = thinkFilter.flush()
-    if (tail && !signal?.aborted && fullText.length < PE_MAX_ENHANCED_CHARS) {
+    if (tail) {
+      peCheckOutputLength(fullText.length + tail.length)
       fullText += tail
       onDelta(tail)
-    }
-    if (!fullText.trim() && finishFailure) {
-      throw new Error(String(finishFailure))
     }
     return { rawText: fullText, model: route.model, provider: route.provider, effort: effort || 'default' }
   }
 
-  const getCacheKey = ({ backend, routeKey, preset, draft, ctxData }) => {
+  const getCacheKey = ({ backend, routeKey, preset, draft, ctxData, isZh }) => {
     return crypto.createHash('sha256')
       .update(backend).update('\0')
       .update(routeKey).update('\0')
       .update(preset).update('\0')
+      .update(isZh ? 'zh' : 'auto').update('\0')
       .update(draft).update('\0')
       .update(JSON.stringify(ctxData || {}))
       .digest('hex')
@@ -1190,11 +1239,11 @@ export function createPromptEnhancerApiHandler(opts = {}) {
         const force = urlObj.searchParams.get('refresh') === '1'
         const cfg = loadPeConfig(dataDir)
         const models = await listDshModels(force)
-        const recommended = pePickFastestRoute(models)
+        const recommended = recommendDshRoute(models)
         const llmReady = Boolean(getLlm() && typeof getLlm().stream === 'function')
         const activeLabel = cfg.backend === 'custom'
           ? (cfg.customModel || '')
-          : (cfg.dshModel || recommended?.model || '')
+          : (cfg.dshProvider && cfg.dshModel ? cfg.dshModel : recommended?.model || '')
         sendJson(res, 200, {
           ok: true,
           dshLlmAvailable: llmReady,
@@ -1260,7 +1309,7 @@ export function createPromptEnhancerApiHandler(opts = {}) {
               backend: 'custom',
               model: resObj.model,
               latencyMs,
-              reply: peCleanEnhancedOutput(resObj.rawText).slice(0, 40) || 'OK',
+              reply: peTestReply(resObj.rawText, ctl.signal),
             })
             return
           }
@@ -1287,7 +1336,7 @@ export function createPromptEnhancerApiHandler(opts = {}) {
             model: route.model,
             effort: resObj.effort,
             latencyMs,
-            reply: peCleanEnhancedOutput(resObj.rawText).slice(0, 40) || 'OK',
+            reply: peTestReply(resObj.rawText, ctl.signal),
           })
           return
         } catch (err) {
@@ -1327,7 +1376,7 @@ export function createPromptEnhancerApiHandler(opts = {}) {
         const spec = PE_PRESET_SPECS[preset]
         const includeContext = body.includeContext !== false && cfg.maxContextTurns > 0
         const maxTurns = includeContext
-          ? peClampInt(body.maxContextTurns ?? cfg.maxContextTurns, 0, 6, cfg.maxContextTurns)
+          ? peClampInt(body.maxContextTurns ?? cfg.maxContextTurns, 0, cfg.maxContextTurns, cfg.maxContextTurns)
           : 0
         const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim().slice(0, 256) : ''
         const wantSse = body.stream !== false && (
@@ -1387,15 +1436,16 @@ export function createPromptEnhancerApiHandler(opts = {}) {
         if (includeContext && maxTurns > 0) {
           const clientCtx = peSanitizeClientContext(body.context || body, maxTurns)
           const hostCtx = sessionId ? await resolveHostSessionContext(sessionId, maxTurns, ctl.signal) : null
-          const mergedFiles = [...new Set([...(hostCtx?.files || []), ...(clientCtx.files || [])])].slice(0, 8)
           ctxData = {
             workspace: hostCtx?.workspace || clientCtx.workspace || '',
-            files: mergedFiles,
+            files: hostCtx?.files || [],
             turns: (hostCtx?.turns && hostCtx.turns.length > 0) ? hostCtx.turns : clientCtx.turns,
           }
         }
 
-        const cacheKey = getCacheKey({ backend: route.backend, routeKey, preset, draft: rawDraft, ctxData })
+        const isZh = /[\u4e00-\u9fff]/.test(rawDraft) || String(body.lang || '').toLowerCase().startsWith('zh')
+        const contextTurns = ctxData.turns.filter(message => message.role !== 'assistant').length
+        const cacheKey = getCacheKey({ backend: route.backend, routeKey, preset, draft: rawDraft, ctxData, isZh })
         const cached = resultCache.get(cacheKey)
         if (cached && (Date.now() - cached.at) < PE_RESULT_CACHE_TTL_MS) {
           cleanupReq()
@@ -1405,18 +1455,17 @@ export function createPromptEnhancerApiHandler(opts = {}) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
             res.setHeader('X-Accel-Buffering', 'no')
             res.flushHeaders?.()
-            writeSseEvent(res, 'meta', { backend: route.backend, provider: route.provider, model: route.model, cached: true, contextTurns: ctxData.turns.length, contextFiles: ctxData.files.length })
+            writeSseEvent(res, 'meta', { backend: route.backend, provider: route.provider, model: route.model, cached: true, contextTurns, contextFiles: ctxData.files.length })
             writeSseEvent(res, 'delta', { delta: cached.enhanced })
-            writeSseEvent(res, 'done', { ok: true, enhanced: cached.enhanced, model: route.model, provider: route.provider, backend: route.backend, cached: true, latencyMs: 1, contextTurns: ctxData.turns.length, contextFiles: ctxData.files.length })
+            writeSseEvent(res, 'done', { ok: true, enhanced: cached.enhanced, model: route.model, provider: route.provider, backend: route.backend, cached: true, latencyMs: 1, contextTurns, contextFiles: ctxData.files.length })
             res.end()
           } else {
-            sendJson(res, 200, { ok: true, enhanced: cached.enhanced, model: route.model, provider: route.provider, backend: route.backend, cached: true, latencyMs: 1, contextTurns: ctxData.turns.length, contextFiles: ctxData.files.length })
+            sendJson(res, 200, { ok: true, enhanced: cached.enhanced, model: route.model, provider: route.provider, backend: route.backend, cached: true, latencyMs: 1, contextTurns, contextFiles: ctxData.files.length })
           }
           return
         }
 
         const hasContext = Boolean(ctxData.turns.length || ctxData.files.length || ctxData.workspace)
-        const isZh = /[\u4e00-\u9fff]/.test(rawDraft) || String(body.lang || '').toLowerCase().startsWith('zh')
         const systemPrompt = peBuildSystemPrompt(preset, { hasContext, isZh })
         const userMessage = peBuildUserMessage(rawDraft, hasContext ? ctxData : null)
         const maxTokens = Math.min(
@@ -1437,7 +1486,7 @@ export function createPromptEnhancerApiHandler(opts = {}) {
             provider: route.provider,
             model: route.model,
             auto: Boolean(route.auto),
-            contextTurns: ctxData.turns.length,
+            contextTurns,
             contextFiles: ctxData.files.length,
           })
         }
@@ -1501,7 +1550,7 @@ export function createPromptEnhancerApiHandler(opts = {}) {
             provider: runRes.provider,
             backend: route.backend,
             latencyMs,
-            contextTurns: ctxData.turns.length,
+            contextTurns,
             contextFiles: ctxData.files.length,
           }
           if (wantSse) {

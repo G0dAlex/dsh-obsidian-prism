@@ -169,7 +169,7 @@ dsh plugin --profile desktop add "$(pwd)"
 - **`Ctrl + Alt + O`**：打开 / 收起 **Prism Dock v3 控制中心**（也可直接点右上角 **`△`** 图标）
 - **`Ctrl + Alt + Shift + X`**：一键无损开关黑曜棱镜（与昔涟 `Ctrl + Alt + X` 错开；支持 URL 参数 `?prism=off` 应急关闭）
 - **`Alt + Shift + L`**：在编辑器外打开会话大纲，用 `Alt + ↑ / ↓` 在已加载的轮次间跳转
-- **`Alt + Shift + E`**：在输入框中应用本地提示词预设，可撤回，不会自动发送
+- **`Alt + Shift + E`**：优化输入框中的草稿，默认使用本地模板。可以撤回，不会自动发送聊天消息
 - **`Alt + Shift + W`**：进入 / 退出 **壁纸纯净鉴赏模式**（`Esc` 或点击任意处退出）
 - **`Shift + 左键点击底部统计栏`**：直通 DSH 原生会话统计/上下文弹窗
 - **`Shift + 右键点击对话区`**：打开系统原版右键菜单
@@ -178,6 +178,10 @@ dsh plugin --profile desktop add "$(pwd)"
 ---
 
 ## 常见问题与 DSH 兼容说明 (FAQ)
+
+- **提示词优化会把哪些内容发给模型？**
+  默认的本地模板在设备上处理草稿。右键点击 ✦ 或在控制中心选择 AI 后，点击 ✦ 或按快捷键会把草稿交给所选模型，可能产生费用。启用上下文时还会附上近期对话、工作区名称和最近改动文件的相对路径。将上下文轮数设为「关闭」即可只发送草稿。
+  流式预览结束后才会替换草稿。按 Esc 取消，或在生成时继续编辑，都能保留当前输入。切换自定义 API 地址或协议后，请按需重新填写密钥，留空保存会清除旧密钥。
 
 - **当前验证兼容哪些 DSH 版本？**
   已实测验证 **`DSH 0.4.0-rc.2`**、**`0.4.0-rc.1`**、**`0.3.x`** 与 **`0.2.3+`**，详见 [**宿主兼容矩阵 (`docs/host-compat/matrix.md`)**](./docs/host-compat/matrix.md)。
@@ -192,7 +196,7 @@ dsh plugin --profile desktop add "$(pwd)"
 #### 常用命令
 ```bash
 npm run build      # 编译 src/ 与 CSS 生成零依赖 index.js 与 client.js
-npm test           # 运行 415 项零依赖测试
+npm test           # 运行测试，安装开发依赖后同时运行 DOM 用例
 npm run verify     # 依次运行 npm run build 和 npm test
 npm run test:dom   # 可选的 DOM 回归；先用 npm install 安装开发依赖（含 jsdom）
 npm pack           # 打包可分发的 .tgz 插件安装包

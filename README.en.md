@@ -169,7 +169,7 @@ Press `Ctrl+R` in DSH to hot-reload client changes; use **Prism Dock → System 
 - **`Ctrl + Alt + O`**: Toggle **Prism Dock v3 Control Center** (or click top-right **`△`**)
 - **`Ctrl + Alt + Shift + X`**: Lossless master toggle (non-colliding with Cyrene's `Ctrl + Alt + X`; `?prism=off` URL escape hatch also supported)
 - **`Alt + Shift + L`**: Open the conversation outline outside the editor. Use `Alt + ↑ / ↓` to jump between loaded turns.
-- **`Alt + Shift + E`**: Apply a local prompt preset to the draft. You can undo the change; nothing is sent automatically.
+- **`Alt + Shift + E`**: Rewrite the draft using local templates by default. You can undo the change. This never posts a chat message.
 - **`Alt + Shift + W`**: Toggle **Wallpaper Admire Mode** (`Esc` or click to exit)
 - **`Shift + Click` on bottom telemetry dock**: Open DSH's native stats/context popover
 - **`Shift + Right-Click` in conversation**: Open stock browser/host context menu
@@ -177,6 +177,10 @@ Press `Ctrl+R` in DSH to hot-reload client changes; use **Prism Dock → System 
 ---
 
 ## FAQ & DSH Compatibility
+
+- **What does prompt rewriting send to the model?**
+  Local templates process drafts on your device by default. After you choose AI in the ✦ context menu or Control Center, clicking ✦ or using the shortcut sends the draft to the selected model. Charges may apply. Context can include recent messages, the workspace name and relative paths of recently edited files. Set context turns to Off to send only the draft.
+  The streaming preview replaces your draft only after completion. Press Esc or keep editing to keep your current text. After changing the custom API endpoint or protocol, enter a new key if needed. Saving with a blank field clears the old key.
 
 - **Which DSH versions are supported?**
   Verified on **`DSH 0.4.0-rc.2`**, **`0.4.0-rc.1`**, **`0.3.x`**, and **`0.2.3+`**. See [**`docs/host-compat/matrix.md`**](./docs/host-compat/matrix.md).
@@ -190,7 +194,7 @@ Press `Ctrl+R` in DSH to hot-reload client changes; use **Prism Dock → System 
 
 ```bash
 npm run build      # Compile zero-dep index.js and client.js from src/
-npm test           # Run 415 tests without installing dependencies
+npm test           # Run tests, including DOM cases when dev dependencies are installed
 npm run verify     # Run npm run build followed by npm test
 npm run test:dom   # Optional DOM tests; run npm install first for jsdom
 npm pack           # Create distributable .tgz plugin tarball
