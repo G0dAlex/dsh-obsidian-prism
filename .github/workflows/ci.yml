@@ -40,5 +40,8 @@ jobs:
             exit 1
           fi
 
+      - name: Install DOM test dependencies
+        run: npm install --include=dev --no-package-lock --ignore-scripts --no-audit --no-fund
+
       - name: Run build and full test suite
         run: npm run verify

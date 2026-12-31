@@ -265,8 +265,9 @@ html[data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) .op-pe-toast 
 }
 
 .op-pe-root[data-pe-dock="right"] .op-pe-menu {
-  left: calc(100% + 6px);
-  bottom: 16px;
+  right: 0;
+  bottom: calc(100% + 10px);
+  transform-origin: right bottom;
 }
 
 .op-pe-root[data-pe-dock="top"] .op-pe-menu {
@@ -360,7 +361,21 @@ html[data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) .op-pe-toast 
   z-index: 10;
 }
 
+.op-pe-root[data-pe-dock="top"] .op-pe-float {
+  bottom: calc(100% + 36px);
+}
+
+.op-pe-toast[data-pe-streaming="1"] {
+  max-height: min(9em, 30vh);
+  white-space: pre-wrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .op-pe-toast {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   pointer-events: auto;
   contain: layout style;
   padding: 5px 10px;

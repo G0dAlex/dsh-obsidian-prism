@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
-import { JSDOM } from 'jsdom'
+import { DEFAULT_CONFIG, normalizeConfig } from '../src/shared/config-schema.js'
+import { JSDOM, domTest } from './prompt-enhancer-dom-helper.mjs'
 import {
   PE_ROUTE_PREFIX,
   createPromptEnhancerApiHandler,
@@ -84,6 +85,12 @@ function parseSseEvents(raw) {
   }
   return events
 }
+
+test('AI rewriting requires an explicit opt-in, including for existing configurations', () => {
+  assert.equal(DEFAULT_CONFIG.promptEnhancerMode, 'local')
+  assert.equal(normalizeConfig({ promptEnhancer: true }).promptEnhancerMode, 'local')
+  assert.equal(normalizeConfig({ promptEnhancerMode: 'ai' }).promptEnhancerMode, 'ai')
+})
 
 test('Fast model auto-selector favors Flash/Lite/Haiku/Mini and penalizes slow reasoners', () => {
   const models = [
@@ -250,7 +257,7 @@ test('Host API streams via DSH ctx.llm with thinking OFF, reads session context,
   assert.equal(cachedRes.json().cached, true)
 })
 
-test('Host API custom fast endpoint masks API key on disk/read, adapts on 400, and supports Anthropic/Gemini deltas', async (t) => {
+test('Host API custom fast endpoint masks API key in client responses, adapts on 400, and supports Anthropic/Gemini deltas', async (t) => {
   const dataDir = makeTempDir(t)
   const secretKey = 'sk-super-secret-fast-key-987654'
   const fetchBodies = []
@@ -347,7 +354,7 @@ test('Host API custom fast endpoint masks API key on disk/read, adapts on 400, a
   )
 })
 
-test('Client enhancer streams SSE deltas into composer, supports undo, cancel-restore, and local fallback', async () => {
+domTest('Client enhancer applies a complete SSE rewrite, supports undo and local fallback', async () => {
   const dom = new JSDOM(`<!doctype html><body>
     <main data-session-id="s1">
       <div data-conversation-content>
@@ -382,7 +389,7 @@ test('Client enhancer streams SSE deltas into composer, supports undo, cancel-re
   let postedBody = null
   const mockFetch = async (url, init) => {
     if (url.endsWith('/config')) {
-      return { ok: true, status: 200, json: async () => ({ ok: true, config: { autoFallbackLocal: true } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, config: { autoFallbackLocal: true, maxContextTurns: 3 } }) }
     }
     postedBody = JSON.parse(init.body)
     if (mode === '404') {
@@ -421,6 +428,7 @@ test('Client enhancer streams SSE deltas into composer, supports undo, cancel-re
     await new Promise((r) => setTimeout(r, 80))
     assert.equal(postedBody.sessionId, 's1')
     assert.equal(postedBody.context.turns.length, 2)
+    assert.deepEqual(Object.keys(postedBody.context), ['turns'])
     assert.equal(textarea.value, '请调亮 src/client/styles/surfaces.css 中顶栏背景色的亮度并保持深浅模式对比度。')
     assert.equal(ctrl.undo(), true)
     assert.equal(textarea.value, '把刚刚那个颜色调亮一点')
@@ -437,7 +445,7 @@ test('Client enhancer streams SSE deltas into composer, supports undo, cancel-re
   }
 })
 
-test('Prism Dock AI config card renders models, switches to custom, saves, and runs speed test', async () => {
+domTest('Prism Dock AI config card renders models, switches to custom, saves, and runs speed test', async () => {
   const dom = new JSDOM('<!doctype html><body></body>', { url: 'http://127.0.0.1:3000/' })
   const win = dom.window
   const doc = win.document

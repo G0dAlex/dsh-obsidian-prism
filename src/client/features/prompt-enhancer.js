@@ -1,14 +1,14 @@
 /**
  * Ch23 Prompt Enhancer — Folded-Ear Composer Trigger, Ultra-Fast Context-Aware
- * Streaming AI Rewriter, 4 Presets & 1-Click Undo (`prompt-enhancer.js`)
+ * Streaming AI preview, 4 Presets & 1-Click Undo (`prompt-enhancer.js`)
  *
  * Faithful community port of upstream RMvdesi/obsidian-prism upgraded for DSH:
- *   - Default AI mode streams real-time SSE deltas from `/api/dsh-obsidian-prism/prompt-enhancer/enhance`
- *     using DSH's native `ctx.llm` (zero API key needed, auto-picks fastest non-thinking
- *     model with reasoning forced OFF) or an optional custom fast API endpoint.
+ *   - Opt-in AI mode streams real-time SSE deltas from `/api/dsh-obsidian-prism/prompt-enhancer/enhance`
+ *     using DSH's native `ctx.llm` with a configured or automatically ranked
+ *     model, or an optional custom API endpoint.
  *   - Reads active session conversation turns & recently changed files (host session store
  *     + isolated client DOM fallback) for accurate pronoun/reference disambiguation.
- *   - Supports 1-click / Esc cancellation (instantly restoring original draft), 1-click Undo,
+ *   - Keeps the original draft intact until a successful response, supports Esc and 1-click Undo,
  *     and seamless local template fallback when offline or in local mode.
  *
  * Pure DOM construction (no raw HTML injection), on-demand MutationObserver, lossless dispose().
@@ -23,6 +23,7 @@ const PE_API_BASE = '/api/dsh-obsidian-prism/prompt-enhancer'
 const PE_SVG_NS = 'http://www.w3.org/2000/svg'
 const PE_MAX_CHARS = 10000
 const PE_UNDO_TTL_MS = 900000
+const PE_CONFIG_EVENT = 'prism:prompt-enhancer-config'
 const PE_MAX_UNDO = 24
 const PE_PRESETS = Object.freeze(['concise', 'architecture', 'debug', 'elaborate'])
 const PE_PRESET_SET = new Set(PE_PRESETS)
@@ -70,7 +71,7 @@ export function peWriteEditorText(doc, win, ed, text, stillCurrent = () => true)
       if (desc && typeof desc.set === 'function') desc.set.call(ed, text)
       else ed.value = text
     } catch {
-      ed.value = text
+      try { ed.value = text } catch { return false }
     }
     try { ed.selectionStart = ed.selectionEnd = text.length } catch { /* ignore */ }
     try {
@@ -159,89 +160,61 @@ function peCompactDomTurn(text, maxChars = 520) {
 }
 
 export function peExtractRecentContext(doc, scopeEl = null, limit = 3, session = null) {
-  if (!doc || limit <= 0) return { files: [], summary: '', turns: [], workspace: '' }
-  const view = scopeEl?.closest?.('[data-conversation-content]') || doc.querySelector?.('[data-conversation-content]') || doc
-  if (!view || typeof view.querySelectorAll !== 'function') return { files: [], summary: '', turns: [], workspace: '' }
-  const files = []
-  const seenFiles = new Set()
-  try {
-    const cards = view.querySelectorAll('[data-changed-files], [data-file-path]')
-    for (let i = cards.length - 1; i >= 0 && files.length < 8; i -= 1) {
-      if (session && !prismOwnsNode(cards[i], session)) continue
-      const raw = `${cards[i].getAttribute?.('data-file-path') || ''} ${cards[i].textContent || ''}`
-      for (const m of raw.matchAll(PE_FILE_TOKEN_RE)) {
-        const f = m[0].replace(/\\/g, '/')
-        if (seenFiles.has(f) || PE_BRAND_RE.test(f)) continue
-        seenFiles.add(f)
-        files.push(f)
-        if (files.length >= 8) break
-      }
-    }
-  } catch { /* ignore */ }
+  const empty = { files: [], summary: '', turns: [], workspace: '' }
+  if (!doc || !Number.isInteger(limit) || limit <= 0) return empty
+  const visible = (node) => !node.closest?.('[hidden],[inert],[aria-hidden="true"],[data-conversation-variant="embedded"],[role="dialog"]') &&
+    (!session || prismOwnsNode(node, session))
+  const local = scopeEl?.closest?.('[data-conversation-content]')
+  const views = local ? [local] : Array.from(doc.querySelectorAll?.('[data-conversation-content]') || [])
+  const candidates = views.filter(visible)
+  // A detached composer may sit outside the conversation. Never borrow a hidden
+  // or ambiguous sibling conversation for the current draft.
+  if (views.length && candidates.length !== 1) return empty
+  const view = candidates[0] || doc.querySelector?.('[data-conversation-content]') || doc
+  if (!view?.querySelectorAll || !visible(view)) return empty
 
-  const prompts = []
+  const all = Array.from(view.querySelectorAll('[data-chat-turn]')).filter(visible)
+  const nodes = all.length ? all : Array.from(view.querySelectorAll('[data-message-bubble]')).filter(visible)
+  const recent = nodes.slice(-Math.min(limit, 6))
   const turns = []
-  try {
-    // Prefer full turn containers (`[data-chat-turn]`) so we capture both user & assistant replies cleanly.
-    const turnNodes = view.querySelectorAll('[data-chat-turn]')
-    if (turnNodes && turnNodes.length > 0) {
-      const start = Math.max(0, turnNodes.length - (limit * 2 + 2))
-      for (let i = start; i < turnNodes.length; i += 1) {
-        const turnEl = turnNodes[i]
-        if (session && !prismOwnsNode(turnEl, session)) continue
-        const bubble = turnEl.querySelector?.('[data-message-bubble]')
-        if (bubble) {
-          const uTxt = peExtractCleanTextFromDom(bubble)
-          if (uTxt) {
-            turns.push({ role: 'user', text: peCompactDomTurn(uTxt, 520) })
-            const oneLine = uTxt.replace(/\s+/g, ' ').trim()
-            prompts.push(oneLine.length > 72 ? `${oneLine.slice(0, 70)}…` : oneLine)
-          }
-        }
-        // Extract assistant markdown / prose text outside the user bubble and tool/thinking cards
-        const mdNodes = turnEl.querySelectorAll?.('[data-markdown-content], [class*="_markdown_"], [data-assistant-text]')
-        if (mdNodes && mdNodes.length > 0) {
-          const parts = []
-          for (let j = 0; j < mdNodes.length; j += 1) {
-            const mn = mdNodes[j]
-            if (bubble && (mn === bubble || bubble.contains?.(mn))) continue
-            if (mn.closest?.(PE_CTX_SKIP_SEL)) continue
-            const part = peExtractCleanTextFromDom(mn)
-            if (part) parts.push(part)
-          }
-          const aTxt = parts.join('\n').trim()
-          if (aTxt) turns.push({ role: 'assistant', text: peCompactDomTurn(aTxt, 520) })
-        }
-      }
-    } else {
-      const bubbles = view.querySelectorAll('[data-message-bubble]')
-      const start = Math.max(0, bubbles.length - limit)
-      for (let i = start; i < bubbles.length; i += 1) {
-        if (session && !prismOwnsNode(bubbles[i], session)) continue
-        const txt = peExtractCleanTextFromDom(bubbles[i])
-        if (txt) {
-          turns.push({ role: 'user', text: peCompactDomTurn(txt, 520) })
-          const oneLine = txt.replace(/\s+/g, ' ').trim()
-          prompts.push(oneLine.length > 72 ? `${oneLine.slice(0, 70)}…` : oneLine)
-        }
-      }
+  const prompts = []
+  for (const node of recent) {
+    const bubble = all.length ? node.querySelector?.('[data-message-bubble]') : node
+    const user = bubble && visible(bubble) ? peExtractCleanTextFromDom(bubble) : ''
+    if (user) {
+      turns.push({ role: 'user', text: peCompactDomTurn(user) })
+      const oneLine = user.replace(/\s+/g, ' ').trim()
+      prompts.push(oneLine.length > 72 ? `${oneLine.slice(0, 70)}…` : oneLine)
     }
-  } catch { /* ignore */ }
-
-  let workspace = ''
-  try {
-    const titleEl = doc.querySelector?.('[data-conversation-title], [data-session-title], header h1')
-    if (titleEl && (!session || prismOwnsNode(titleEl, session))) {
-      workspace = String(titleEl.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 64)
+    const parts = []
+    for (const el of node.querySelectorAll?.('[data-markdown-content], [class*="_markdown_"], [data-assistant-text]') || []) {
+      if (el === bubble || bubble?.contains?.(el) || !visible(el) || el.closest?.(PE_CTX_SKIP_SEL)) continue
+      const part = peExtractCleanTextFromDom(el)
+      if (part) parts.push(part)
     }
-  } catch { /* ignore */ }
-
-  return {
-    files,
-    summary: prompts.slice(-limit).join(' / '),
-    turns: turns.slice(-(limit * 2)),
-    workspace,
+    if (parts.length) turns.push({ role: 'assistant', text: peCompactDomTurn(parts.join('\n')) })
   }
+
+  const files = []
+  const cards = view.querySelectorAll('[data-changed-files], [data-file-path]')
+  for (let i = cards.length - 1; i >= 0 && files.length < 8; i -= 1) {
+    const card = cards[i]
+    if (!visible(card)) continue
+    const owner = card.closest?.('[data-chat-turn]')
+    // Some hosts render the files separately below the last turn. Drop
+    // unowned paths whenever we cannot attribute them to the selected turns.
+    if (owner ? !recent.includes(owner) : nodes.length > recent.length) continue
+    const raw = `${card.getAttribute?.('data-file-path') || ''} ${card.textContent || ''}`
+    for (const m of raw.matchAll(PE_FILE_TOKEN_RE)) {
+      const f = m[0].replace(/\\/g, '/')
+      if (files.includes(f) || PE_BRAND_RE.test(f)) continue
+      files.push(f)
+      if (files.length >= 8) break
+    }
+  }
+  const title = view.querySelector?.('[data-conversation-title], [data-session-title], header h1')
+  const workspace = title && visible(title) ? String(title.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 64) : ''
+  return { files, summary: prompts.join(' / '), turns, workspace }
 }
 
 /**
@@ -251,24 +224,27 @@ export function peExtractRecentContext(doc, scopeEl = null, limit = 3, session =
  * automatic offline fallback.
  */
 export function peEnhancePromptDraft(raw, preset = 'concise', ctx = null, lang = 'auto') {
-  const cleaned = String(raw || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim()
-  if (!cleaned) return ''
+  const compact = String(raw ?? '')
+  if (!compact.trim()) return ''
   const mode = peNormalizePreset(preset)
-  const isZh = /[\u4e00-\u9fff]/.test(cleaned) || String(lang || '').toLowerCase().startsWith('zh')
-  const files = Array.isArray(ctx?.files) && ctx.files.length > 0 ? ctx.files.slice(0, 5) : []
-  const fileLine = files.length > 0
-    ? (isZh ? `相关文件：${files.join('、')}` : `Relevant files: ${files.join(', ')}`)
-    : ''
-  const lines = cleaned.split('\n').map((l) => l.replace(/[ \t]+$/g, '')).filter((l, idx, arr) => l || (idx > 0 && arr[idx - 1]))
-  const compact = lines.join('\n')
+  const isZh = /[\u4e00-\u9fff]/.test(compact) || String(lang || '').toLowerCase().startsWith('zh')
+  const files = Array.isArray(ctx?.files) ? ctx.files.slice(0, 5) : []
+  const summary = String(ctx?.summary || '').trim()
+  const context = []
+  if (summary) context.push(isZh ? `近期请求：${summary}` : `Recent requests: ${summary}`)
+  if (files.length) context.push(isZh ? `相关文件：${files.join('、')}` : `Relevant files: ${files.join(', ')}`)
+  const fileLine = context.join('\n')
+  // Do not trim the draft: indentation, Markdown hard breaks and blank lines
+  // are part of the user's text. A second press should not append the same footer.
+  const finish = (parts) => compact.endsWith(parts[parts.length - 1]) ? compact : parts.join('\n\n')
 
   if (mode === 'concise') {
     const out = [compact]
-    if (fileLine) out.push('', fileLine)
-    out.push('', isZh
+    if (fileLine) out.push(fileLine)
+    out.push(isZh
       ? '要求：直接定位核心并给出可执行结果，避免冗余铺垫；如有改动请附简要验证结果。'
       : 'Constraints: Focus directly on the core objective with actionable output; avoid filler and include concise verification.')
-    return out.join('\n')
+    return finish(out)
   }
 
   if (mode === 'debug') {
@@ -283,7 +259,7 @@ export function peEnhancePromptDraft(raw, preset = 'concise', ctx = null, lang =
           ...(fileLine ? [`## Context\n${fileLine}`] : []),
           '## Debugging Requirements\n1. Identify the exact root cause and reproduction path before editing;\n2. Apply a minimal, side-effect-free fix;\n3. Verify the fix and confirm no regressions.',
         ]
-    return parts.join('\n\n')
+    return finish(parts)
   }
 
   if (mode === 'architecture') {
@@ -298,7 +274,7 @@ export function peEnhancePromptDraft(raw, preset = 'concise', ctx = null, lang =
           ...(fileLine ? [`## Context\n${fileLine}`] : []),
           '## Plan & Constraints\n1. Outline step-by-step architecture and module boundaries first;\n2. Call out edge cases, compatibility, and rollback safety;\n3. Implement incrementally with clear acceptance verification.',
         ]
-    return parts.join('\n\n')
+    return finish(parts)
   }
 
   // elaborate (Pro & Rigorous)
@@ -313,7 +289,7 @@ export function peEnhancePromptDraft(raw, preset = 'concise', ctx = null, lang =
         ...(fileLine ? [`## Context & Files\n${fileLine}`] : []),
         '## Execution Standards\n- Completeness: Cover primary flows, edge cases, and error handling;\n- Quality: Keep changes modular, clean, and aligned with repository conventions;\n- Deliverable: Summarize key edits, verification commands, and concrete results.',
       ]
-  return parts.join('\n\n')
+  return finish(parts)
 }
 
 /**
@@ -439,7 +415,8 @@ export function createPromptEnhancerController(store, options = {}) {
   let menuOpen = false
   let restoredRelPos = null
   let activeStream = null
-  let cachedAutoFallback = true
+  let hostConfig = null
+  let configRequest = null
   const undoMap = new Map()
 
   const readPreset = () => {
@@ -469,13 +446,15 @@ export function createPromptEnhancerController(store, options = {}) {
 
   const isAiMode = () => {
     const cfg = store?.get?.()
-    return (cfg?.promptEnhancerMode || 'ai') !== 'local' && Boolean(getFetchImpl())
+    return cfg?.promptEnhancerMode === 'ai' && Boolean(getFetchImpl())
   }
 
   const tr = () => createTranslator(store?.get?.().language || 'auto').t
 
   const showToast = (msg, durationMs = 2600) => {
     if (!toastEl || !msg) return
+    toastEl.removeAttribute('data-pe-streaming')
+    toastEl.removeAttribute('aria-live')
     toastEl.textContent = msg
     toastEl.hidden = false
     if (toastTimer) clearTimeout(toastTimer)
@@ -503,11 +482,38 @@ export function createPromptEnhancerController(store, options = {}) {
     try { return String(win?.location?.pathname || 'default') } catch { return 'default' }
   }
 
+  const isCurrentDraft = (editor, key, expected) => !destroyed && isEnabled() && editor === activeEditor &&
+    key === getUndoKey() && findPrimaryComposer()?.editor === editor && peReadEditorText(editor) === expected
+
   const writeDraft = (editor, key, previous, text) => {
-    const current = () => !destroyed && isEnabled() && editor === activeEditor &&
-      key === getUndoKey() && findPrimaryComposer()?.editor === editor
+    const current = () => isCurrentDraft(editor, key, previous)
     if (!current()) return false
-    return peWriteEditorText(doc, win, editor, text, () => current() && peNormCmp(peReadEditorText(editor)) === peNormCmp(previous))
+    const ok = peWriteEditorText(doc, win, editor, text, current)
+    const written = peReadEditorText(editor)
+    if (!isCurrentDraft(editor, key, written)) return false
+    // Rich editors may represent a paragraph break with two newlines.
+    const comparable = value => typeof editor.value === 'string' ? value : peNormCmp(value).replace(/\n+/g, '\n')
+    if (ok && comparable(written) === comparable(text)) return true
+    // A command may clear the selection or insert only a prefix before
+    // failing. Roll back only that write, never an unrelated user edit.
+    if (written !== previous && text.startsWith(written)) {
+      const unchanged = () => isCurrentDraft(editor, key, written)
+      peWriteEditorText(doc, win, editor, previous, unchanged)
+    }
+    return false
+  }
+
+  const rememberDraft = (key, original, enhanced, local) => {
+    undoMap.delete(key)
+    if (undoMap.size >= PE_MAX_UNDO) undoMap.delete(undoMap.keys().next().value)
+    undoMap.set(key, { original, enhanced, local, at: Date.now() })
+  }
+
+  const savedDraft = (key) => {
+    const entry = undoMap.get(key)
+    if (entry && Date.now() - entry.at <= PE_UNDO_TTL_MS) return entry
+    undoMap.delete(key)
+    return null
   }
 
   const syncBusyUi = () => {
@@ -533,9 +539,8 @@ export function createPromptEnhancerController(store, options = {}) {
       return
     }
     const key = getUndoKey()
-    const entry = undoMap.get(key)
-    const fresh = entry && (Date.now() - entry.at <= PE_UNDO_TTL_MS) && peNormCmp(draft) === peNormCmp(entry.enhanced)
-    undoBtn.hidden = !fresh
+    const entry = savedDraft(key)
+    undoBtn.hidden = !entry || draft !== entry.enhanced
   }
 
   const updateDockPosition = () => {
@@ -559,7 +564,7 @@ export function createPromptEnhancerController(store, options = {}) {
     suiteEl.setAttribute('data-pe-undo-pos', undoPos)
   }
 
-  const cancelActiveStream = ({ restore = true, notify = true } = {}) => {
+  const cancelActiveStream = ({ notify = true } = {}) => {
     const req = activeStream
     if (!req) return false
     activeStream = null
@@ -571,9 +576,6 @@ export function createPromptEnhancerController(store, options = {}) {
       req.rafId = 0
     }
     try { req.abortCtl.abort() } catch { /* ignore */ }
-    if (restore && req.wrotePartial && req.editor && req.editor === activeEditor) {
-      writeDraft(req.editor, req.key, req.lastWritten, req.orig)
-    }
     syncDraftAndUndoUi()
     if (notify) showToast(tr()('peCancelled'), 1800)
     else hideToast()
@@ -582,16 +584,13 @@ export function createPromptEnhancerController(store, options = {}) {
 
   const applyLocalEnhance = (editor, key, orig, ctxData, fallbackReason = '') => {
     const t = tr()
-    const enhanced = peEnhancePromptDraft(orig, curPreset, ctxData, store?.get?.().language || 'auto')
-    if (!enhanced || peNormCmp(enhanced) === peNormCmp(orig)) return false
+    const saved = savedDraft(key)
+    const source = saved?.local && saved.enhanced === orig ? saved.original : orig
+    const enhanced = peEnhancePromptDraft(source, curPreset, ctxData, store?.get?.().language || 'auto')
+    if (!enhanced || enhanced === orig) return false
     if (writeDraft(editor, key, orig, enhanced)) {
       const written = peReadEditorText(editor)
-      if (peNormCmp(written).replace(/\n+/g, '\n') !== peNormCmp(enhanced).replace(/\n+/g, '\n')) return false
-      if (undoMap.size >= PE_MAX_UNDO) {
-        const firstKey = undoMap.keys().next().value
-        if (firstKey !== undefined) undoMap.delete(firstKey)
-      }
-      undoMap.set(key, { original: orig, enhanced: written, at: Date.now() })
+      rememberDraft(key, source, written, true)
       syncDraftAndUndoUi()
       showToast(fallbackReason ? t('peReplacedFallback', { reason: fallbackReason }) : t('peReplaced'), fallbackReason ? 3400 : 2200)
       return true
@@ -649,6 +648,7 @@ export function createPromptEnhancerController(store, options = {}) {
     ctxItem.addEventListener('click', (ev) => {
       ev.preventDefault()
       ev.stopPropagation()
+      cancelActiveStream({ notify: false })
       includeCtx = !includeCtx
       try { win?.localStorage?.setItem?.(PE_CTX_KEY, includeCtx ? '1' : '0') } catch { /* ignore */ }
       renderMenu()
@@ -656,7 +656,7 @@ export function createPromptEnhancerController(store, options = {}) {
     menuEl.appendChild(ctxItem)
 
     // AI semantic mode switch (instant toggle between Fast AI and Local Template)
-    const curAi = (store?.get?.()?.promptEnhancerMode || 'ai') !== 'local'
+    const curAi = store?.get?.()?.promptEnhancerMode === 'ai'
     const aiItem = doc.createElement('button')
     aiItem.type = 'button'
     aiItem.className = 'op-pe-mi'
@@ -672,9 +672,12 @@ export function createPromptEnhancerController(store, options = {}) {
     aiItem.addEventListener('click', (ev) => {
       ev.preventDefault()
       ev.stopPropagation()
+      cancelActiveStream({ notify: false })
       store?.update?.({ promptEnhancerMode: curAi ? 'local' : 'ai' })
-      renderMenu()
+      closeMenu()
       syncBusyUi()
+      if (!curAi) showToast(t('peAiEnabled'), 6000)
+      else hideToast()
     })
     menuEl.appendChild(aiItem)
 
@@ -700,9 +703,9 @@ export function createPromptEnhancerController(store, options = {}) {
     menuEl.appendChild(cfgItem)
   }
 
-  const startAiEnhance = (editor, key, orig, ctxData) => {
+  const startAiEnhance = (editor, key, orig) => {
     const fetchFn = getFetchImpl()
-    if (!fetchFn) return applyLocalEnhance(editor, key, orig, ctxData)
+    if (!fetchFn) return false
 
     const t = tr()
     const abortCtl = new AbortController()
@@ -710,8 +713,6 @@ export function createPromptEnhancerController(store, options = {}) {
       editor,
       key,
       orig,
-      lastWritten: orig,
-      wrotePartial: false,
       streamRaw: '',
       rafId: 0,
       abortCtl,
@@ -727,32 +728,45 @@ export function createPromptEnhancerController(store, options = {}) {
       return setTimeout(fn, 32)
     }
 
-    const flushStreamingDraft = () => {
+    const flushPreview = () => {
       req.rafId = 0
       if (destroyed || activeStream !== req || req.abortCtl.signal.aborted) return
-      const preview = req.streamRaw.replace(PE_STREAM_THINK_OPEN, '').trimStart()
-      if (!preview) return
-      if (writeDraft(req.editor, req.key, req.lastWritten, preview)) {
-        req.lastWritten = peReadEditorText(req.editor)
-        req.wrotePartial = true
-      } else {
-        // User edited draft or switched sessions mid-stream — abort quietly without overwriting user input
-        cancelActiveStream({ restore: false, notify: false })
+      if (!isCurrentDraft(editor, key, orig) || !isAiMode()) {
+        cancelActiveStream({ notify: false })
+        return
+      }
+      // The composer remains authoritative. Only a completed result may
+      // replace it, so interrupted responses never leak into draft autosave.
+      const text = req.streamRaw.replace(PE_STREAM_THINK_OPEN, '').trimStart()
+      if (text && toastEl) {
+        toastEl.setAttribute('aria-live', 'off')
+        toastEl.setAttribute('data-pe-streaming', '1')
+        toastEl.textContent = text.length > 240 ? `…${text.slice(-240)}` : text
+        toastEl.scrollTop = toastEl.scrollHeight
       }
     }
 
-    const sid = prismSessionId(options.ctx) || ''
-    const payload = {
-      prompt: orig,
-      preset: curPreset,
-      includeContext: includeCtx,
-      sessionId: sid,
-      lang: store?.get?.().language || 'auto',
-      stream: true,
-      context: ctxData || { files: [], turns: [], workspace: '' },
-    }
-
     void (async () => {
+      const config = await loadHostConfig()
+      if (activeStream !== req || destroyed) return
+      if (!config || !isAiMode() || !isCurrentDraft(editor, key, orig)) {
+        cancelActiveStream({ notify: false })
+        if (!config) showToast(t('peRestartHint'))
+        return
+      }
+      const maxContextTurns = includeCtx ? config.maxContextTurns : 0
+      const sid = prismSessionId(options.ctx) || ''
+      const ctxData = maxContextTurns ? peExtractRecentContext(doc, anchorCard, maxContextTurns, sid) : null
+      const payload = {
+        prompt: orig,
+        preset: curPreset,
+        includeContext: maxContextTurns > 0,
+        maxContextTurns,
+        sessionId: sid,
+        lang: store?.get?.().language || 'auto',
+        stream: true,
+        ...(ctxData && { context: { turns: ctxData.turns } }),
+      }
       let completed = false
       let streamError = null
       let donePayload = null
@@ -786,7 +800,7 @@ export function createPromptEnhancerController(store, options = {}) {
               if (destroyed || activeStream !== req || req.abortCtl.signal.aborted) return
               if (typeof chunk?.delta === 'string' && chunk.delta) {
                 req.streamRaw += chunk.delta
-                if (!req.rafId) req.rafId = scheduleFrame(flushStreamingDraft)
+                if (!req.rafId) req.rafId = scheduleFrame(flushPreview)
               }
             },
             onDone(done) {
@@ -799,7 +813,7 @@ export function createPromptEnhancerController(store, options = {}) {
           })
         }
       } catch (err) {
-        if (req.abortCtl.signal.aborted || err?.name === 'AbortError') return
+        if (req.abortCtl.signal.aborted) return
         streamError = { code: 'network_error', error: String(err?.message || 'Network error') }
       }
 
@@ -814,16 +828,17 @@ export function createPromptEnhancerController(store, options = {}) {
 
       activeStream = null
 
-      if (completed && donePayload?.enhanced) {
-        const finalText = String(donePayload.enhanced)
-        const expectedPrev = req.wrotePartial ? req.lastWritten : req.orig
-        if (writeDraft(req.editor, req.key, expectedPrev, finalText)) {
-          const written = peReadEditorText(req.editor)
-          if (undoMap.size >= PE_MAX_UNDO) {
-            const firstKey = undoMap.keys().next().value
-            if (firstKey !== undefined) undoMap.delete(firstKey)
-          }
-          undoMap.set(req.key, { original: req.orig, enhanced: written, at: Date.now() })
+      if (!isAiMode() || !isCurrentDraft(editor, key, orig)) {
+        syncDraftAndUndoUi()
+        hideToast()
+        return
+      }
+
+      if (completed && donePayload?.ok === true && typeof donePayload.enhanced === 'string' && donePayload.enhanced.trim()) {
+        const finalText = donePayload.enhanced
+        if (writeDraft(editor, key, orig, finalText)) {
+          const written = peReadEditorText(editor)
+          rememberDraft(key, orig, written, false)
           syncDraftAndUndoUi()
           const ms = Number(donePayload.latencyMs) || Math.max(1, Date.now() - req.startedAt)
           const sec = (ms / 1000).toFixed(1)
@@ -837,10 +852,6 @@ export function createPromptEnhancerController(store, options = {}) {
         return
       }
 
-      // Restore original text if partial streaming tokens were written before failing
-      if (req.wrotePartial) {
-        writeDraft(req.editor, req.key, req.lastWritten, req.orig)
-      }
       syncDraftAndUndoUi()
 
       if (streamError?.code === 'cancelled') {
@@ -852,8 +863,8 @@ export function createPromptEnhancerController(store, options = {}) {
         ? t('peRestartHint')
         : String(streamError?.error || 'AI unavailable').slice(0, 80)
 
-      if (cachedAutoFallback && streamError?.code !== 'empty_prompt' && streamError?.code !== 'prompt_too_long') {
-        applyLocalEnhance(req.editor, req.key, req.orig, ctxData, reasonShort)
+      if (config.autoFallbackLocal && !req.streamRaw && streamError?.code !== 'empty_prompt' && streamError?.code !== 'prompt_too_long') {
+        if (!applyLocalEnhance(editor, key, orig, ctxData, reasonShort)) hideToast()
       } else {
         showToast(t('peErrorPrefix', { err: reasonShort }), 3600)
       }
@@ -864,9 +875,9 @@ export function createPromptEnhancerController(store, options = {}) {
 
   const runEnhance = () => {
     if (!activeEditor || !isEnabled()) return false
-    // Clicking the ear while streaming cancels and immediately restores the original draft
+    // Cancelling only discards the preview. The user still owns the composer.
     if (activeStream) {
-      cancelActiveStream({ restore: true, notify: true })
+      cancelActiveStream()
       return false
     }
     const t = tr()
@@ -876,37 +887,38 @@ export function createPromptEnhancerController(store, options = {}) {
       showToast(t('peEmptyInput'))
       return false
     }
-    if (trimmed.length > PE_MAX_CHARS) {
+    if (orig.length > PE_MAX_CHARS) {
       showToast(t('peTooLong'))
       return false
     }
     const key = getUndoKey()
     // Synchronous guard check matching writeDraft() invariants before starting any async work
-    const found = findPrimaryComposer()
-    if (!found || found.editor !== activeEditor) return false
-    const ctxData = includeCtx ? peExtractRecentContext(doc, anchorCard, 3, prismSessionId(options.ctx)) : null
+    const editor = activeEditor
+    if (!isCurrentDraft(editor, key, orig)) return false
 
     if (isAiMode()) {
       // Probe focus guard cleanly before starting async stream so session switches reject synchronously
-      try { activeEditor.focus?.() } catch { /* ignore */ }
-      if (key !== getUndoKey() || findPrimaryComposer()?.editor !== activeEditor) return false
-      return startAiEnhance(activeEditor, key, orig, ctxData)
+      try { editor.focus?.() } catch { /* ignore */ }
+      if (!isCurrentDraft(editor, key, orig)) return false
+      return startAiEnhance(editor, key, orig)
     }
-    return applyLocalEnhance(activeEditor, key, orig, ctxData)
+    const budget = hostConfig?.maxContextTurns ?? (getFetchImpl() ? 0 : 3)
+    const context = includeCtx && budget ? peExtractRecentContext(doc, anchorCard, budget, prismSessionId(options.ctx)) : null
+    return applyLocalEnhance(editor, key, orig, context)
   }
 
   const runUndo = () => {
     if (activeStream) {
-      cancelActiveStream({ restore: true, notify: true })
+      cancelActiveStream()
       return true
     }
     if (!activeEditor) return false
     const t = tr()
     const key = getUndoKey()
-    const entry = undoMap.get(key)
+    const entry = savedDraft(key)
     if (!entry) return false
     const cur = peReadEditorText(activeEditor)
-    if (peNormCmp(cur) !== peNormCmp(entry.enhanced)) {
+    if (cur !== entry.enhanced) {
       undoMap.delete(key)
       syncDraftAndUndoUi()
       showToast(t('peRestoreConflict'))
@@ -921,34 +933,65 @@ export function createPromptEnhancerController(store, options = {}) {
     return false
   }
 
+  const onCompositionStart = (event) => {
+    if (activeStream && activeEditor?.contains?.(event.target)) cancelActiveStream({ notify: false })
+  }
+
   const onEditorInput = () => {
     if (destroyed) return
     if (activeStream && activeStream.editor === activeEditor) {
-      const cur = peReadEditorText(activeEditor)
-      if (peNormCmp(cur) !== peNormCmp(activeStream.lastWritten)) {
-        cancelActiveStream({ restore: false, notify: false })
-        return
-      }
+      cancelActiveStream({ notify: false })
+      return
     }
     syncDraftAndUndoUi()
   }
 
-  // Quietly read autoFallbackLocal preference from host once mounted (non-blocking)
-  const syncHostStatusQuietly = () => {
+  const readHostSettings = (data) => {
+    if (typeof data?.autoFallbackLocal !== 'boolean') return null
+    const turns = data.maxContextTurns
+    return {
+      autoFallbackLocal: data.autoFallbackLocal,
+      maxContextTurns: Number.isInteger(turns) && turns >= 0 && turns <= 6 ? turns : 0,
+    }
+  }
+
+  // Read committed settings before each AI request, including changes saved
+  // from another window. Share any pending read with the local preview.
+  const loadHostConfig = () => {
+    if (configRequest) return configRequest.promise
     const fetchFn = getFetchImpl()
-    if (!fetchFn || destroyed) return
-    void Promise.resolve(fetchFn(`${PE_API_BASE}/config`, { method: 'GET' }))
-      .then((res) => (res && res.ok ? res.json() : null))
-      .then((data) => {
-        if (!destroyed && data?.ok && typeof data.config?.autoFallbackLocal === 'boolean') {
-          cachedAutoFallback = data.config.autoFallbackLocal
-        }
-      })
-      .catch(() => {})
+    if (!fetchFn || destroyed) return null
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(), 5000)
+    const request = { ctl }
+    configRequest = request
+    request.promise = Promise.resolve().then(async () => {
+      if (ctl.signal.aborted) return null
+      const res = await fetchFn(`${PE_API_BASE}/config`, { method: 'GET', signal: ctl.signal })
+      const data = res?.ok && await res.json()
+      return data?.ok ? readHostSettings(data.config) : null
+    }).catch(() => null).then((config) => {
+      if (configRequest === request && !destroyed) {
+        hostConfig = config
+        configRequest = null
+      }
+      clearTimeout(timer)
+      return hostConfig
+    })
+    return request.promise
+  }
+
+  const onConfigChanged = (event) => {
+    const config = readHostSettings(event.detail)
+    if (!config || destroyed) return
+    configRequest?.ctl.abort()
+    configRequest = null
+    hostConfig = config
+    cancelActiveStream({ notify: false })
   }
 
   const unmountSuite = () => {
-    cancelActiveStream({ restore: false, notify: false })
+    cancelActiveStream({ notify: false })
     dockObserver?.disconnect()
     dockObserver = null
     closeMenu()
@@ -1000,6 +1043,9 @@ export function createPromptEnhancerController(store, options = {}) {
     startObserving()
 
     const found = findPrimaryComposer()
+    if (activeStream && (!isAiMode() || activeStream.editor !== found?.editor || activeStream.key !== getUndoKey())) {
+      cancelActiveStream({ notify: false })
+    }
     if (!found) {
       unmountSuite()
       return
@@ -1089,6 +1135,7 @@ export function createPromptEnhancerController(store, options = {}) {
       floatBox.className = 'op-pe-float'
       const toast = doc.createElement('div')
       toast.className = 'op-pe-toast'
+      toast.setAttribute('role', 'status')
       toast.hidden = true
       floatBox.appendChild(toast)
 
@@ -1109,10 +1156,9 @@ export function createPromptEnhancerController(store, options = {}) {
       menuEl = menu
       toastEl = toast
       try { activeEditor.addEventListener('input', onEditorInput, { passive: true }) } catch { /* ignore */ }
-      syncHostStatusQuietly()
+      if (!isAiMode()) void loadHostConfig()
     } else {
       if (activeEditor !== found.editor) {
-        cancelActiveStream({ restore: false, notify: false })
         try { activeEditor?.removeEventListener?.('input', onEditorInput) } catch { /* ignore */ }
         activeEditor = found.editor
         try { activeEditor.addEventListener('input', onEditorInput, { passive: true }) } catch { /* ignore */ }
@@ -1183,7 +1229,7 @@ export function createPromptEnhancerController(store, options = {}) {
       if (activeStream) {
         ev.preventDefault()
         ev.stopPropagation()
-        cancelActiveStream({ restore: true, notify: true })
+        cancelActiveStream()
         return
       }
       if (menuOpen) { closeMenu(); return }
@@ -1209,6 +1255,8 @@ export function createPromptEnhancerController(store, options = {}) {
 
   const onResize = () => { if (!destroyed && suiteEl) updateDockPosition() }
 
+  doc.addEventListener?.('compositionstart', onCompositionStart, true)
+  doc.addEventListener?.(PE_CONFIG_EVENT, onConfigChanged)
   doc.addEventListener?.('keydown', onKeyDown, true)
   doc.addEventListener?.('pointerdown', onPointerDown, true)
   win?.addEventListener?.('resize', onResize, { passive: true })
@@ -1225,12 +1273,16 @@ export function createPromptEnhancerController(store, options = {}) {
   return {
     sync,
     enhance: runEnhance,
-    cancel: () => cancelActiveStream({ restore: true, notify: true }),
+    cancel: () => cancelActiveStream(),
     undo: runUndo,
     dispose() {
       if (destroyed) return
       destroyed = true
-      cancelActiveStream({ restore: false, notify: false })
+      cancelActiveStream({ notify: false })
+      configRequest?.ctl.abort()
+      configRequest = null
+      doc.removeEventListener?.('compositionstart', onCompositionStart, true)
+      doc.removeEventListener?.(PE_CONFIG_EVENT, onConfigChanged)
       stopObserving()
       doc.removeEventListener?.('keydown', onKeyDown, true)
       doc.removeEventListener?.('pointerdown', onPointerDown, true)

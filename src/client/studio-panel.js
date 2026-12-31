@@ -3885,7 +3885,7 @@ export function createStudioPanel(store, services = {}) {
     if (!isOpen || activeTab !== 'wallpaper' || modifiedOnly) {
       disposeWeZone()
     }
-    if (!isOpen || activeTab !== 'workbench' || modifiedOnly || cfg.promptEnhancer === false || cfg.promptEnhancerMode === 'local') {
+    if (!isOpen || activeTab !== 'workbench' || modifiedOnly || cfg.promptEnhancer === false || cfg.promptEnhancerMode !== 'ai') {
       disposePeAiCard()
     }
 
@@ -4724,7 +4724,7 @@ export function createStudioPanel(store, services = {}) {
             renderSegmented(
               t('lblPromptEnhancerMode'),
               t('descPromptEnhancerMode'),
-              cfg.promptEnhancerMode || 'ai',
+              cfg.promptEnhancerMode || 'local',
               [
                 ['ai', t('optPeModeAi')],
                 ['local', t('optPeModeLocal')],
@@ -4732,7 +4732,7 @@ export function createStudioPanel(store, services = {}) {
               (v) => store.update({ promptEnhancerMode: v }),
             ),
           ]
-          if (cfg.promptEnhancer !== false && (cfg.promptEnhancerMode || 'ai') !== 'local') {
+          if (cfg.promptEnhancer !== false && cfg.promptEnhancerMode === 'ai') {
             if (!peAiCardCtrl || peAiCardLocale !== locale) {
               disposePeAiCard()
               peAiCardCtrl = createPromptEnhancerStudioCard({
