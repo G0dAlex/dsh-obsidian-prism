@@ -830,7 +830,7 @@ test('CSS & JS hard repo gates: ambient=0 visibility, ultra styling, stable geom
 
   // Single-scope bundle identifier uniqueness across all client JS in scripts/build.mjs (in-memory check)
   const buildSrc = fs.readFileSync(path.join(ROOT, 'scripts/build.mjs'), 'utf8')
-  const jsFiles = [...buildSrc.matchAll(/'(src\/[^']+\.js)'/g)].map((m) => m[1])
+  const jsFiles = [...buildSrc.matchAll(/'(src\/(?:shared|client)\/[^']+\.js)'/g)].map((m) => m[1])
   const stripEsm = (src) => src
     .replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
     .replace(/^export\s+(?=(?:const|let|var|function|async\s+function|class)\b)/gm, '')

@@ -2,9 +2,14 @@
  * opt-in: the host measures its own buttons, menu rows and drag surfaces. */
 :is(.op-inline-diff-btn, .op-omni-preview-btn, .op-side-stage-btn, .op-prompt-hints-btn,
     .op-pulse-tab, .op-pulse-range-pill, .op-pulse-filter-select, .op-pulse-filter-clear,
-    .op-cg-close, .op-nav-fold-steps-btn, .op-ann-clear, .op-ann-toggle) {
+    .op-cg-close, .op-nav-fold-steps-btn, .op-ann-clear, .op-ann-toggle,
+    .op-we-filter-pill, .op-we-btn-sm) {
   box-sizing: border-box;
   min-height: var(--op-control-sm, 24px);
+}
+
+:is(.op-we-badge, .op-we-filter-pill, .op-we-type-tag, .op-we-we-dot) {
+  corner-shape: round !important;
 }
 
 :is(.op-inline-diff-copy, .op-inline-diff-close, .op-inline-diff-native,
@@ -20,7 +25,8 @@
   line-height: 1.4;
 }
 
-:is(.op-omni-table-filter, .op-sel-note-input, .op-nav-outline-search, .op-prompt-hints-preset) {
+:is(.op-omni-table-filter, .op-sel-note-input, .op-nav-outline-search, .op-prompt-hints-preset,
+    .op-we-input, .op-we-select, .op-we-btn) {
   box-sizing: border-box;
   min-height: var(--op-control-lg, 32px);
   border-radius: var(--op-control-radius, 8px);
@@ -48,14 +54,16 @@
     .op-mp-team-info, .op-mp-team-switch, .op-mp-provider-pill, .op-mp-search-clear,
     .op-cf-gallery-head, .op-cf-gallery-thumb, .op-cf-gallery-more, .op-cf-row-thumb,
     .op-cf-lightbox-close, .op-cf-lightbox-nav, .op-cf-lightbox-thumb, .op-ann-clear, .op-ann-fill, .op-ann-toggle,
-    .op-hd-hs-pool-btn, .op-hd-models-more, [data-op-pulse-footer="1"]):focus-visible {
+    .op-hd-hs-pool-btn, .op-hd-models-more, [data-op-pulse-footer="1"],
+    .op-we-btn, .op-we-filter-pill, .op-we-collapse-btn, .op-we-input, .op-we-select):focus-visible {
   outline: 2px solid var(--op-control-focus, Highlight);
   outline-offset: -2px;
 }
 
 :is(.op-action-btn, .op-seg-btn, .op-inline-diff-btn, .op-inline-diff-copy,
     .op-side-stage-copy, .op-omni-wb-btn, .op-omni-preview-btn, .op-ov-menu-item,
-    .op-pulse-act, .op-pulse-filter-clear, .op-share-btn, .op-share-theme-btn):disabled {
+    .op-pulse-act, .op-pulse-filter-clear, .op-share-btn, .op-share-theme-btn,
+    .op-we-btn, .op-we-filter-pill):disabled {
   opacity: var(--op-control-disabled, .52);
   cursor: not-allowed;
 }
@@ -132,7 +140,9 @@ html:is([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) {
     .op-cf-gallery-head,
     .op-cf-gallery-more,
     .op-cf-lightbox-nav,
-    .op-cf-lightbox-close
+    .op-cf-lightbox-close,
+    .op-we-btn,
+    .op-we-filter-pill
   ):not(:disabled, [aria-disabled="true"], [role="slider"], [role="switch"], [data-dragging], [data-dragging="1"], [data-op-conv-dragging="1"], [data-dsh-motion-pop], .op-pulse-sess-row, .op-pulse-mcard-btn, .ag-cs-codex-pet) {
     transition:
       scale 240ms var(--op-ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1)),
@@ -197,7 +207,9 @@ html:is([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) {
     .op-cf-gallery-head,
     .op-cf-gallery-more,
     .op-cf-lightbox-nav,
-    .op-cf-lightbox-close
+    .op-cf-lightbox-close,
+    .op-we-btn,
+    .op-we-filter-pill
   ):not(:disabled, [aria-disabled="true"], [role="slider"], [role="switch"], [data-dragging], [data-dragging="1"], [data-op-conv-dragging="1"], [data-dsh-motion-pop], .op-pulse-sess-row, .op-pulse-mcard-btn, .ag-cs-codex-pet):active {
     scale: 0.94;
     transition-duration: 65ms;

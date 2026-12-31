@@ -81,6 +81,7 @@ function minifyCss(css) {
 
 function buildHost() {
   const hostSrc = readUtf8('src/host/index.js')
+    .replace(/(\bfrom\s+|\bimport\s*\(\s*)(['"])\.\/we-/g, '$1$2./src/host/we-')
   const banner = [
     '/**',
     ` * ${pkg.name} v${pkg.version} — Built Host Entry (do not edit directly; edit src/host/index.js)`,
@@ -131,6 +132,7 @@ function buildClient() {
     'src/client/features/smooth-caret.js',
     'src/client/features/wallpaper-procedural.js',
     'src/client/features/wallpaper-optics.js',
+    'src/client/features/wallpaper-live-scene.js',
     'src/client/features/wallpaper.js',
     'src/client/features/home-plaque.js',
     'src/client/features/mascot-winter-decor.js',
@@ -178,6 +180,7 @@ function buildClient() {
     'src/client/features/turn-rail.js',
     'src/client/features/reading-nav.js',
     'src/client/dock-tools.js',
+    'src/client/features/wallpaper-we-ui.js',
     'src/client/studio-panel.js',
     'src/client/settings-rows.js',
     'src/client/hot-reload.js',

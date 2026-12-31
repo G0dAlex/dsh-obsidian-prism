@@ -99,7 +99,8 @@ export const CONFIG_SCHEMA = Object.freeze({
   chromeMatch: Object.freeze({ type: 'enum', values: Object.freeze(['sidebar', 'canvas']), default: 'sidebar' }),
   toggleShortcut: Object.freeze({ type: 'string', default: 'ctrl+alt+shift+x', maxLength: 40 }),
   panelShortcut: Object.freeze({ type: 'string', default: 'ctrl+alt+o', maxLength: 40 }),
-  studioPlacement: Object.freeze({ type: 'enum', values: Object.freeze(['center', 'right']), default: 'center' }),
+  studioPlacement: Object.freeze({ type: 'enum', values: Object.freeze(['center', 'right']), default: 'right' }),
+  studioPinned: Object.freeze({ type: 'boolean', default: true }),
   studioWidth: Object.freeze({ type: 'integer', min: 400, max: 560, default: 480 }),
 })
 

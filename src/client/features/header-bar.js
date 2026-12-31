@@ -384,12 +384,22 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     try { document.documentElement?.classList?.remove?.(AG_THEME_SW_CLASS) } catch { /* ignore */ }
   }
 
+  const readStudioOpen = () => {
+    try {
+      if (typeof deps.studio?.isOpen === 'function') return Boolean(deps.studio.isOpen())
+      return document.documentElement?.getAttribute?.('data-dsh-prism-dock-open') === '1'
+    } catch {
+      return false
+    }
+  }
+
   const readSnap = () => {
     const cfg = store.get()
     const { t } = createTranslator(cfg.language)
     return {
       active: Boolean(cfg.enabled) && cfg.antigravityHeader !== false,
       dark: readIsDark(),
+      studioOpen: readStudioOpen(),
       themeLabel: readIsDark() ? t('agHeaderSwitchLight') : t('agHeaderSwitchDark'),
       prismLabel: t('agHeaderPrismStudio'),
     }
@@ -401,6 +411,7 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     if (
       next.active === snap.active
       && next.dark === snap.dark
+      && next.studioOpen === snap.studioOpen
       && next.themeLabel === snap.themeLabel
       && next.prismLabel === snap.prismLabel
     ) return
@@ -689,6 +700,8 @@ export function createHeaderBarController(store, ctx, deps = {}) {
           className: 'op-ag-header-btn',
           'data-op-ag-btn': '1',
           'data-op-ag-prism': '1',
+          'data-active': s.studioOpen ? '1' : '0',
+          'aria-expanded': s.studioOpen ? 'true' : 'false',
           'aria-label': s.prismLabel,
           title: s.prismLabel,
           onClick: (ev) => {
@@ -728,6 +741,11 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     }
   } catch { /* fail-open */ }
 
+  const onStudioState = () => publish()
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('dsh-prism-studio-state', onStudioState)
+  }
+
   const unsubStore = store.subscribe(() => {
     syncObservers()
     syncDom()
@@ -745,6 +763,9 @@ export function createHeaderBarController(store, ctx, deps = {}) {
       disposed = true
       ++vtGen
       clearThemeTransition()
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('dsh-prism-studio-state', onStudioState)
+      }
       if (syncRaf && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(syncRaf)
         syncRaf = 0

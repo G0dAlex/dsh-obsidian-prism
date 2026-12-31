@@ -59,17 +59,24 @@ test('Built host index.js registers webserver/index-inject defensively', async (
       }
     },
   })
-  assert.equal(registeredRoutes.length, 1)
-  assert.equal(registeredRoutes[0].kind, 'prefix')
-  assert.equal(registeredRoutes[0].path, '/api/dsh-obsidian-prism/wallpapers')
-  assert.equal(registeredRoutes[0].path.endsWith('/'), false, 'DSH 0.3.0 prefix routes must not end with trailing slash')
-  assert.equal(registeredRoutes[0].auth, 'required')
+  assert.equal(registeredRoutes.length, 2)
+  const wpRoute = registeredRoutes.find((r) => r.path === '/api/dsh-obsidian-prism/wallpapers')
+  const weRoute = registeredRoutes.find((r) => r.path === '/api/dsh-obsidian-prism/we')
+  assert.ok(wpRoute, 'Expected /api/dsh-obsidian-prism/wallpapers prefix route')
+  assert.ok(weRoute, 'Expected /api/dsh-obsidian-prism/we prefix route')
+  for (const route of [wpRoute, weRoute]) {
+    assert.equal(route.kind, 'prefix')
+    assert.equal(route.path.endsWith('/'), false, 'DSH 0.3.0 prefix routes must not end with trailing slash')
+    assert.equal(route.auth, 'required')
+  }
   assert.equal(typeof effectCleanup, 'function')
 
   // Cross-site browser requests are rejected even if invoked directly
-  const crossRes = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v }, end() {} }
-  registeredRoutes[0].handler({ method: 'GET', url: '/api/dsh-obsidian-prism/wallpapers', headers: { 'sec-fetch-site': 'cross-site' } }, crossRes)
-  assert.equal(crossRes.statusCode, 403)
+  for (const [route, url] of [[wpRoute, '/api/dsh-obsidian-prism/wallpapers'], [weRoute, '/api/dsh-obsidian-prism/we/status']]) {
+    const crossRes = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v }, end() {} }
+    route.handler({ method: 'GET', url, headers: { 'sec-fetch-site': 'cross-site' } }, crossRes)
+    assert.equal(crossRes.statusCode, 403)
+  }
 
   // Legacy hosts without peer admission defer to connection.admit / requestRejection
   const admittedRoutes = []
@@ -84,12 +91,17 @@ test('Built host index.js registers webserver/index-inject defensively', async (
       }
     },
   })
-  const deniedRes = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v }, end() {} }
-  admittedRoutes[0].handler({ method: 'GET', url: '/api/dsh-obsidian-prism/wallpapers', headers: {} }, deniedRes)
-  assert.equal(deniedRes.statusCode, 401)
+  const admittedWp = admittedRoutes.find((r) => r.path === '/api/dsh-obsidian-prism/wallpapers')
+  const admittedWe = admittedRoutes.find((r) => r.path === '/api/dsh-obsidian-prism/we')
+  assert.ok(admittedWp && admittedWe)
+  for (const [route, url] of [[admittedWp, '/api/dsh-obsidian-prism/wallpapers'], [admittedWe, '/api/dsh-obsidian-prism/we/status']]) {
+    const deniedRes = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v }, end() {} }
+    route.handler({ method: 'GET', url, headers: {} }, deniedRes)
+    assert.equal(deniedRes.statusCode, 401)
+  }
 
   effectCleanup()
-  assert.equal(disposedCount, 1)
+  assert.equal(disposedCount, 2)
 
   // Headless host without ctx.on must not throw
   assert.doesNotThrow(() => hostMod.apply({}))

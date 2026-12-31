@@ -978,7 +978,7 @@ test('CSS & JS static gates: keyboard highlight styles, hint strip, zero :has(),
 
   // Single-scope bundle parse check (zero duplicate top-level identifiers)
   const buildSrc = fs.readFileSync(path.join(ROOT, 'scripts/build.mjs'), 'utf8')
-  const jsFiles = [...buildSrc.matchAll(/'(src\/[^']+\.js)'/g)].map((m) => m[1])
+  const jsFiles = [...buildSrc.matchAll(/'(src\/(?:shared|client)\/[^']+\.js)'/g)].map((m) => m[1])
   const stripEsm = (src) => src
     .replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
     .replace(/^export\s+(?=(?:const|let|var|function|async\s+function|class)\b)/gm, '')

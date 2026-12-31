@@ -4,11 +4,11 @@ import { createTranslator } from '../shared/i18n.js'
 // Metadata only: never mount dormant tabs (some of them access the wallpaper library).
 const DOCK_INDEX = {
   appearance: 'lblPalette lblLightPreset lblAccentTone lblThemeGallery lblBorealisGallery lblNativeSkin lblChromeMatch lblPermissionIconTone lblGlassSurfaces lblBubbleStyle lblSpinnerTone lblCornerStyle lblChatFont lblChatFontSize lblChatFontWeight lblCodeFont lblCodeLigatures lblCjkReading lblLanguage',
-  wallpaper: 'secWallpaper lblWallpaperEnabled lblWallpaperAdaptiveTint lblWallpaperDirectorMood lblWallpaperBuiltin lblWallpaperFit lblWallpaperHomePlaque lblWallpaperMica lblWallpaperParallax lblWallpaperFilmGrain lblWallpaperOpacity lblWallpaperCohesion lblWallpaperBlur lblWallpaperScrim lblWallpaperConvOverlay',
+  wallpaper: 'secWallpaper lblWallpaperEnabled lblWallpaperAdaptiveTint lblWallpaperDirectorMood lblWallpaperBuiltin lblWallpaperFit lblWallpaperHomePlaque lblWallpaperMica lblWallpaperParallax lblWallpaperFilmGrain lblWallpaperOpacity lblWallpaperCohesion lblWallpaperBlur lblWallpaperScrim lblWallpaperConvOverlay weZoneTitle',
   motion: 'lblMotionLevel lblAnimatedIcons lblStreamFade lblConvAura lblRippleMode lblAmbientIntensity lblPrismRim lblPrismRimTone lblSmoothCaret lblSpringMotion lblBatterySaver',
   workbench: 'lblUnifiedModelPicker lblHomeDashboardMode lblOverviewCardMode lblOverviewLayoutPush lblOverlayScrollbar lblAgHeader lblTitlebarIconBlend lblNavRail lblConvReorder lblContextTools lblInlineDiff lblOmniPreview lblChatFileChips lblSideStage lblCodexFlow lblThinkingFlowStyle lblTodoDisplayMode lblSidePanelVtabs lblPromptEnhancer lblPromptHints turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus lblSingleTildeGuard',
   companions: 'lblVialEnabled lblCapsuleSkin lblVialCeiling lblMascot lblMascotWinter lblMascotHabitat lblMascotCodex masTavernTitle',
-  system: 'dockPlace lblConflictMode lblCustomCss shortcutPanelLabel shortcutToggleLabel secConfig secAbout lblEnabled btnHotReloadHost',
+  system: 'dockPlace lblStudioPinned lblConflictMode lblCustomCss shortcutPanelLabel shortcutToggleLabel secConfig secAbout lblEnabled btnHotReloadHost',
 }
 const DOCK_TERMS = {
   lblEnabled: '总开关 主题开关 master switch enable disable',
@@ -47,6 +47,7 @@ const DOCK_TERMS = {
   lblWallpaperParallax: '视差 指针 纵深 跟随 晃动 parallax depth pointer motion',
   lblWallpaperFilmGrain: '蓝噪 颗粒 胶片 去条带 blue noise film grain banding',
   lblWallpaperHomePlaque: '画廊 铭牌 首页 透视 gallery plaque hero peek',
+  weZoneTitle: 'Wallpaper Engine 创意工坊 431960 动态场景 Steam 引擎扩展包 scene dlc 烘焙 参数',
   lblInlineDiff: '非 git 行内 diff 代码高亮 差异 non-git inline diff syntax',
   lblOmniPreview: 'omni 全能 文件 预览 预览台 json csv svg markdown preview workbench',
   lblSideStage: '审查 舞台 放大 diff side stage review',
@@ -62,7 +63,8 @@ const DOCK_TERMS = {
   lblTelemetryOrder: '统计 排序 顺序 缓存 速度 延迟 cache speed latency sort',
   turnOutline: '导航 跳转 搜索 outline navigation',
   lblHideTelemetryCache: '缓存命中率 cache hit',
-  dockPlace: '停靠 宽度 侧边位置 靠右 resize position docking',
+  dockPlace: '停靠 宽度 侧边位置 靠右 右侧展开 抽屉 resize position docking drawer',
+  lblStudioPinned: '固定 分栏 推开 悬浮 抽屉 pin split overlay push aside',
   secConfig: '导出 导入 备份 重置 import export reset',
 }
 export function prismSettingIndex(tabs, services) {

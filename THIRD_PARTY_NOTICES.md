@@ -11,9 +11,13 @@
 
 ### `RMvdesi/obsidian-prism`
 - **Repository**: <https://github.com/RMvdesi/obsidian-prism>
-- **Copyright**: `Copyright (C) 2026 RMvdesi`
+- **Copyright**: `Copyright (C) 2026 RMvdesi` / `Copyright (c) 2026 Obsidian Prism Contributors`
 - **License**: GNU General Public License v3.0 (`GPL-3.0-only`)
 - **Scope in this port**: Four optical theme palettes (`obsidian`, `warm`, `crystal`, `alabaster`), smoked glass surface hierarchy, five industrial accent tones (`follow`, `cobalt`, `iris`, `amber`, `mono`), corner scale presets, WebGL2 volumetric prism horizon glow with foreground idle micro-motion (`ripple-core.js` / `conv-aura.js`), top-right Overview card volumetric canopy & running halo styling, Ch22 user bubble accents (`prism` / `aura`), Ch19 custom CSS hot-editor, Ch24/Ch25 context guard & composer draft persistence, Windows middle-click autoscroll, strict focus guard, low-battery transient power saver, dark aura styles (`prism` / `neon`), typography & CJK reading rhythm, and Phase 2–5 animation/ambient architecture.
+- **Wallpaper Engine & Live Scene Bridge Components (`GPL-3.0-only`)**:
+  - **`tools/wgc-scene-bridge/`** — Ported from `RMvdesi/obsidian-prism` (`ObsidianPrismWgcBridge.csproj`, `app.manifest`, and 20 C# source modules): Windows Graphics Capture (WGC) / `PrintWindow` zero-occlusion live scene capture bridge, D3D11/MediaFoundation/H.264 stream encoder, local loopback WebSocket control server, host foreground tracker, and bake recorder.
+  - **Steam `431960` Connector & Wallpaper Engine Property Schema/Bridge** — Steam library/Workshop `431960` discovery, `project.json` user property schema parsing and live property bridge, and WebCodecs live scene stage rendering architecture derived from `RMvdesi/obsidian-prism`.
+  - **Optional Scene Engine DLC Packaging** — `wallpaper-scene-engine` DLC archive (`scripts/build-we-dlc.mjs`, `.github/workflows/build-we-dlc.yml`) bundles `bin/obsidian-prism-wgc-bridge.exe` together with `dlc.manifest.json`, `LICENSE`, and `NOTICE` under `GPL-3.0-only`.
 
 ---
 

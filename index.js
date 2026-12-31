@@ -1,5 +1,5 @@
 /**
- * dsh-obsidian-prism v1.2.17 — Built Host Entry (do not edit directly; edit src/host/index.js)
+ * dsh-obsidian-prism v1.2.18 — Built Host Entry (do not edit directly; edit src/host/index.js)
  * License: GPL-3.0-only — see LICENSE, NOTICE, and THIRD_PARTY_NOTICES.md
  */
 /**
@@ -10,10 +10,14 @@
  * 2. Inject a minimal, non-blocking anti-FOUC boot attribute sync script into
  *    the web index (`webserver/index-inject`) so the optical canvas background
  *    paints before client JS hydrates.
- * 3. Optionally mount defensive authenticated read-only HTTP routes on `webServer`
- *    (`auth: 'required'` + host `connection` admission fallback) serving user-dropped
- *    local wallpapers from `~/.dsh/plugin-data/dsh-obsidian-prism/wallpapers/` with
- *    strict extension allowlist, symlink/traversal guards, and HTTP Range support.
+ * 3. Mount defensive authenticated HTTP routes on `webServer` (`auth: 'required'`
+ *    + `sec-fetch-site: cross-site` 403 + host `connection` admission fallback):
+ *    - `/api/dsh-obsidian-prism/wallpapers`: local user-dropped wallpapers with
+ *      strict extension allowlist, symlink/traversal/ADS guards, and HTTP Range.
+ *    - `/api/dsh-obsidian-prism/we`: Steam Workshop 431960 detection, explicit
+ *      directory authorization, Workshop scanning, authenticated media streaming,
+ *      Wallpaper Engine scene properties, WGC Scene Engine DLC management, and
+ *      offscreen live scene streaming/baking lifecycle with lossless cleanup.
  *
  * Strictly defensive: headless/TUI hosts without `webserver/index-inject` or
  * `webServer` still activate cleanly without throwing.
@@ -25,10 +29,46 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import {
+  DEFAULT_DLC_DOWNLOAD_URL,
+  DLC_PACK_ID,
+  MAX_DLC_ZIP_BYTES,
+  downloadDlcFromUrl,
+  inspectDlcStatus,
+  uninstallDlc,
+  verifyAndInstallDlcZip,
+} from './src/host/we-dlc.js'
+import {
+  extractSchemaDefaults,
+  loadWePropsStore,
+  normalizePropertyValues,
+  parseWeProjectProperties,
+  resetWePropsStore,
+  saveWePropsStore,
+} from './src/host/we-properties.js'
+import { createWeSceneRunner } from './src/host/we-scene-runner.js'
+import {
+  WE_MEDIA_URL_PREFIX,
+  WORKSHOP_ID_RE,
+  detectSteamEnvironment,
+  hasNonDriveColonPath,
+  hasTrailingDotOrSpaceSegment,
+  loadWeState,
+  resolvePluginDataDir,
+  resolveWorkshopMediaFile,
+  resolveWorkshopProjectPath,
+  saveWeState,
+  scanSteamWorkshop,
+  validateSteamRootPath,
+} from './src/host/we-steam.js'
 
 export const name = 'ui-obsidian-prism'
+export { hasNonDriveColonPath, hasTrailingDotOrSpaceSegment, resolvePluginDataDir }
 
 const WALLPAPER_ROUTE_PREFIX = '/api/dsh-obsidian-prism/wallpapers'
+const WE_ROUTE_PREFIX = '/api/dsh-obsidian-prism/we'
+const MAX_JSON_BODY_BYTES = 512 * 1024
+
 const ALLOWED_MEDIA_MIME = Object.freeze({
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -78,61 +118,9 @@ export function resolveWallpaperDir(customRoot) {
 const INVALID_NAME_RE = /[\x00-\x1f\x7f<>:"|?*]/
 const EDGE_DOT_SPACE_RE = /^\.|[. ]$/
 const LEADING_SLASHES_RE = /^\/+/
-const NON_FS_SCHEME_RE = /^(?:https?:\/\/|dsh-resource:|blob:|data:|mailto:|javascript:|sidebar:|about:)/i
 const RANGE_RE = /^bytes=(\d*)-(\d*)$/
 const WALLPAPER_LIST_CACHE = new Map()
 const WALLPAPER_LIST_TTL_MS = 800
-
-function stripHostFileScheme(raw) {
-  let s = typeof raw === 'string' ? raw : String(raw || '')
-  s = s.replace(/^[ \t\r\n]+/, '')
-  if (!s) return ''
-  if (/^file:\/\//i.test(s)) {
-    s = s.slice(7)
-    if (/^localhost(?=[\\/])/i.test(s)) s = s.slice(9)
-    try { s = decodeURIComponent(s) } catch { /* keep undecoded */ }
-    if (/^\/[A-Za-z]:[\\/]/.test(s)) s = s.slice(1)
-    return s
-  }
-  if (/^file:(?=[A-Za-z]:[\\/]|\/)/i.test(s)) {
-    s = s.slice(5)
-    try { s = decodeURIComponent(s) } catch { /* keep undecoded */ }
-    return s
-  }
-  if (s.includes('%')) {
-    try { s = decodeURIComponent(s) } catch { /* keep undecoded */ }
-  }
-  if (/^\/[A-Za-z]:[\\/]/.test(s)) s = s.slice(1)
-  return s
-}
-
-export function hasNonDriveColonPath(raw) {
-  if (typeof raw !== 'string') return false
-  const trimmed = raw.trim()
-  if (!trimmed || NON_FS_SCHEME_RE.test(trimmed)) return false
-  const value = stripHostFileScheme(raw)
-  if (!value) return false
-  const rawSegs = value.replace(/\\/g, '/').split('/').filter(Boolean)
-  for (let idx = 0; idx < rawSegs.length; idx += 1) {
-    const seg = rawSegs[idx]
-    if (seg.includes(':') && !(idx === 0 && /^[a-zA-Z]:$/.test(seg))) return true
-  }
-  return false
-}
-
-export function hasTrailingDotOrSpaceSegment(raw) {
-  if (typeof raw !== 'string') return false
-  const trimmed = raw.trim()
-  if (!trimmed || NON_FS_SCHEME_RE.test(trimmed)) return false
-  const value = stripHostFileScheme(raw)
-  if (!value) return false
-  const rawSegs = value.replace(/\\/g, '/').split('/').filter(Boolean)
-  for (let idx = 0; idx < rawSegs.length; idx += 1) {
-    const seg = rawSegs[idx]
-    if (seg !== '.' && seg !== '..' && /[. ]$/.test(seg)) return true
-  }
-  return false
-}
 
 function ifNoneMatchMatches(header, etag) {
   if (!header || !etag) return false
@@ -287,6 +275,166 @@ function pipeMediaStream(res, filePath, options) {
   stream.pipe(res)
 }
 
+function serveMediaFile(req, res, resolved, isHead = false) {
+  const etag = Number.isFinite(resolved.mtimeMs)
+    ? `W/"${resolved.size}-${Math.trunc(resolved.mtimeMs)}-${Number.isFinite(resolved.ctimeMs) ? Math.trunc(resolved.ctimeMs) : 0}"`
+    : `W/"${resolved.size}"`
+  res.setHeader('Content-Type', resolved.mime)
+  res.setHeader('Accept-Ranges', 'bytes')
+  res.setHeader('Cache-Control', 'private, max-age=300')
+  res.setHeader('ETag', etag)
+
+  const rangeHeader = req.headers && typeof req.headers.range === 'string' ? req.headers.range : ''
+  const ifNoneMatch = req.headers && typeof req.headers['if-none-match'] === 'string' ? req.headers['if-none-match'].trim() : ''
+  if (!rangeHeader && ifNoneMatch && ifNoneMatchMatches(ifNoneMatch, etag)) {
+    res.statusCode = 304
+    res.end()
+    return
+  }
+  if (rangeHeader && rangeHeader.startsWith('bytes=')) {
+    const range = parseWallpaperRange(rangeHeader, resolved.size)
+    if (!range) {
+      res.statusCode = 416
+      res.setHeader('Content-Range', `bytes */${resolved.size}`)
+      res.end()
+      return
+    }
+    const { start, end } = range
+    res.statusCode = 206
+    res.setHeader('Content-Range', `bytes ${start}-${end}/${resolved.size}`)
+    res.setHeader('Content-Length', String(end - start + 1))
+    if (isHead) { res.end(); return }
+    pipeMediaStream(res, resolved.filePath, { start, end })
+    return
+  }
+
+  res.statusCode = 200
+  res.setHeader('Content-Length', String(resolved.size))
+  if (isHead) { res.end(); return }
+  pipeMediaStream(res, resolved.filePath)
+}
+
+function checkRequestAdmission(req, res, peer, getConnection, isHead = false) {
+  const fetchSite = req.headers && typeof req.headers['sec-fetch-site'] === 'string'
+    ? req.headers['sec-fetch-site'].trim().toLowerCase()
+    : ''
+  if (fetchSite === 'cross-site') {
+    sendJson(res, 403, { ok: false, error: 'Forbidden' }, isHead)
+    return false
+  }
+  // Defense-in-depth for hosts that did not already admit via `webserver/authorize`:
+  if (!peer && typeof getConnection === 'function') {
+    const conn = getConnection()
+    if (conn) {
+      try {
+        if (typeof conn.requestRejection === 'function') {
+          const rej = conn.requestRejection(req)
+          if (rej) {
+            const status = typeof rej === 'number' ? rej : 403
+            sendJson(res, status, { ok: false, error: status === 401 ? 'Unauthorized' : 'Forbidden' }, isHead)
+            return false
+          }
+        } else if (typeof conn.admit === 'function') {
+          const adm = conn.admit({
+            headers: req.headers || {},
+            method: req.method || 'GET',
+            url: req.url || '/',
+            transport: 'http',
+            socket: req.socket,
+          })
+          if (adm && typeof adm === 'object' && 'rejection' in adm && adm.rejection) {
+            const status = typeof adm.rejection === 'number' ? adm.rejection : 403
+            sendJson(res, status, { ok: false, error: status === 401 ? 'Unauthorized' : 'Forbidden' }, isHead)
+            return false
+          }
+        }
+      } catch {
+        sendJson(res, 403, { ok: false, error: 'Forbidden' }, isHead)
+        return false
+      }
+    }
+  }
+  return true
+}
+
+function readRawRequestBody(req, maxBytes) {
+  const clRaw = req.headers && (req.headers['content-length'] ?? req.headers['Content-Length'])
+  const cl = Number(clRaw)
+  if (Number.isFinite(cl) && cl > maxBytes) {
+    return Promise.reject(Object.assign(new Error('Payload Too Large'), { status: 413 }))
+  }
+  if (Buffer.isBuffer(req.body)) {
+    if (req.body.byteLength > maxBytes) {
+      return Promise.reject(Object.assign(new Error('Payload Too Large'), { status: 413 }))
+    }
+    return Promise.resolve(req.body)
+  }
+  if (typeof req.body === 'string') {
+    const buf = Buffer.from(req.body, 'utf8')
+    if (buf.byteLength > maxBytes) {
+      return Promise.reject(Object.assign(new Error('Payload Too Large'), { status: 413 }))
+    }
+    return Promise.resolve(buf)
+  }
+  if (req.body && typeof req.body === 'object' && typeof req.on !== 'function') {
+    const buf = Buffer.from(JSON.stringify(req.body), 'utf8')
+    if (buf.byteLength > maxBytes) {
+      return Promise.reject(Object.assign(new Error('Payload Too Large'), { status: 413 }))
+    }
+    return Promise.resolve(buf)
+  }
+  if (typeof req.on !== 'function') {
+    return Promise.resolve(Buffer.alloc(0))
+  }
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    let total = 0
+    let done = false
+    const finish = (err, value) => {
+      if (done) return
+      done = true
+      req.removeListener?.('data', onData)
+      req.removeListener?.('end', onEnd)
+      req.removeListener?.('error', onError)
+      if (err) reject(err)
+      else resolve(value)
+    }
+    const onData = (chunk) => {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      total += buf.byteLength
+      if (total > maxBytes) {
+        finish(Object.assign(new Error('Payload Too Large'), { status: 413 }))
+        try { req.resume?.() } catch { /* ignore */ }
+        return
+      }
+      chunks.push(buf)
+    }
+    const onEnd = () => finish(null, Buffer.concat(chunks, total))
+    const onError = (err) => finish(Object.assign(new Error(String(err?.message || 'Request stream error')), { status: 400 }))
+    req.on('data', onData)
+    req.on('end', onEnd)
+    req.on('error', onError)
+  })
+}
+
+async function readJsonRequestBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body) && !Array.isArray(req.body) && typeof req.on !== 'function') {
+    return req.body
+  }
+  const raw = await readRawRequestBody(req, maxBytes)
+  if (!raw || raw.byteLength === 0) return {}
+  let parsed
+  try {
+    parsed = JSON.parse(raw.toString('utf8'))
+  } catch {
+    throw Object.assign(new Error('Invalid JSON body'), { status: 400 })
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw Object.assign(new Error('JSON body must be an object'), { status: 400 })
+  }
+  return parsed
+}
+
 function createWallpaperHandler(wallpaperDir, getConnection) {
   return (req, res, peer) => {
     const isHead = req.method === 'HEAD'
@@ -294,45 +442,8 @@ function createWallpaperHandler(wallpaperDir, getConnection) {
       sendJson(res, 405, { ok: false, error: 'Method Not Allowed' })
       return
     }
-    const fetchSite = req.headers && typeof req.headers['sec-fetch-site'] === 'string'
-      ? req.headers['sec-fetch-site'].trim().toLowerCase()
-      : ''
-    if (fetchSite === 'cross-site') {
-      sendJson(res, 403, { ok: false, error: 'Forbidden' }, isHead)
-      return
-    }
-    // Defense-in-depth for hosts that did not already admit via `webserver/authorize`:
-    if (!peer && typeof getConnection === 'function') {
-      const conn = getConnection()
-      if (conn) {
-        try {
-          if (typeof conn.requestRejection === 'function') {
-            const rej = conn.requestRejection(req)
-            if (rej) {
-              const status = typeof rej === 'number' ? rej : 403
-              sendJson(res, status, { ok: false, error: status === 401 ? 'Unauthorized' : 'Forbidden' }, isHead)
-              return
-            }
-          } else if (typeof conn.admit === 'function') {
-            const adm = conn.admit({
-              headers: req.headers || {},
-              method: req.method || 'GET',
-              url: req.url || '/',
-              transport: 'http',
-              socket: req.socket,
-            })
-            if (adm && typeof adm === 'object' && 'rejection' in adm && adm.rejection) {
-              const status = typeof adm.rejection === 'number' ? adm.rejection : 403
-              sendJson(res, status, { ok: false, error: status === 401 ? 'Unauthorized' : 'Forbidden' }, isHead)
-              return
-            }
-          }
-        } catch {
-          sendJson(res, 403, { ok: false, error: 'Forbidden' }, isHead)
-          return
-        }
-      }
-    }
+    if (!checkRequestAdmission(req, res, peer, getConnection, isHead)) return
+
     let urlPath = ''
     try {
       urlPath = new URL(req.url || '/', 'http://127.0.0.1').pathname
@@ -356,42 +467,447 @@ function createWallpaperHandler(wallpaperDir, getConnection) {
       sendJson(res, 404, { ok: false, error: 'Not Found' }, isHead)
       return
     }
-    const etag = Number.isFinite(resolved.mtimeMs)
-      ? `W/"${resolved.size}-${Math.trunc(resolved.mtimeMs)}-${Number.isFinite(resolved.ctimeMs) ? Math.trunc(resolved.ctimeMs) : 0}"`
-      : `W/"${resolved.size}"`
-    res.setHeader('Content-Type', resolved.mime)
-    res.setHeader('Accept-Ranges', 'bytes')
-    res.setHeader('Cache-Control', 'private, max-age=300')
-    res.setHeader('ETag', etag)
+    serveMediaFile(req, res, resolved, isHead)
+  }
+}
 
-    const rangeHeader = req.headers && typeof req.headers.range === 'string' ? req.headers.range : ''
-    const ifNoneMatch = req.headers && typeof req.headers['if-none-match'] === 'string' ? req.headers['if-none-match'].trim() : ''
-    if (!rangeHeader && ifNoneMatch && ifNoneMatchMatches(ifNoneMatch, etag)) {
-      res.statusCode = 304
-      res.end()
+export function createWeApiHandler(opts = {}) {
+  const dataDir = resolvePluginDataDir(opts.dataDir)
+  const dlcDir = opts.dlcDir ? path.resolve(opts.dlcDir) : path.join(dataDir, 'dlc', DLC_PACK_ID)
+  const bakedDir = opts.bakedDir ? path.resolve(opts.bakedDir) : path.join(dataDir, 'baked')
+  const getConnection = typeof opts.getConnection === 'function' ? opts.getConnection : null
+  const platform = opts.platform ?? process.platform
+  const detectImpl = typeof opts.detectSteamEnvironment === 'function' ? opts.detectSteamEnvironment : detectSteamEnvironment
+  const downloadImpl = typeof opts.downloadDlcFromUrl === 'function' ? opts.downloadDlcFromUrl : downloadDlcFromUrl
+  const logger = opts.logger || null
+
+  const sceneRunner = opts.sceneRunner || createWeSceneRunner({
+    platform,
+    dlcDir,
+    bakedDir,
+    logger,
+    ...(opts.runnerOpts || {}),
+  })
+
+  let detectedEnv = null
+  let scanCache = {
+    root: '',
+    items: [],
+    stats: { total: 0, video: 0, scene: 0, web: 0, other: 0 },
+    scannedAt: 0,
+  }
+
+  const getAuthorizedRoot = () => {
+    const state = loadWeState(dataDir)
+    if (!state.authorizedRoot) return null
+    const check = validateSteamRootPath(state.authorizedRoot)
+    return check.ok ? check.realPath : null
+  }
+
+  const ensureDetected = async (force = false) => {
+    if (!force && detectedEnv) return detectedEnv
+    try {
+      detectedEnv = await detectImpl({ platform })
+    } catch {
+      detectedEnv = { steamDetectedRoot: null, candidates: [], weExePath: null, weInstalled: false }
+    }
+    return detectedEnv
+  }
+
+  const formatDlcPayload = () => {
+    const info = inspectDlcStatus(dlcDir)
+    return {
+      installed: Boolean(info.installed),
+      version: info.version || null,
+      valid: Boolean(info.valid),
+      dir: info.dir || dlcDir,
+      bridgeExePath: info.bridgeExePath || null,
+      downloadUrl: info.downloadUrl || DEFAULT_DLC_DOWNLOAD_URL,
+    }
+  }
+
+  const handler = async (req, res, peer) => {
+    const method = String(req.method || 'GET').toUpperCase()
+    const isHead = method === 'HEAD'
+    if (method !== 'GET' && method !== 'HEAD' && method !== 'POST') {
+      sendJson(res, 405, { ok: false, error: 'Method Not Allowed' })
       return
     }
-    if (rangeHeader && rangeHeader.startsWith('bytes=')) {
-      const range = parseWallpaperRange(rangeHeader, resolved.size)
-      if (!range) {
-        res.statusCode = 416
-        res.setHeader('Content-Range', `bytes */${resolved.size}`)
-        res.end()
+    if (!checkRequestAdmission(req, res, peer, getConnection, isHead)) return
+
+    let urlPath = ''
+    try {
+      urlPath = new URL(req.url || '/', 'http://127.0.0.1').pathname
+    } catch {
+      sendJson(res, 400, { ok: false, error: 'Bad Request' }, isHead)
+      return
+    }
+    if (urlPath !== WE_ROUTE_PREFIX && !urlPath.startsWith(`${WE_ROUTE_PREFIX}/`)) {
+      sendJson(res, 404, { ok: false, error: 'Not Found' }, isHead)
+      return
+    }
+    const subPath = urlPath === WE_ROUTE_PREFIX ? '' : urlPath.slice(WE_ROUTE_PREFIX.length)
+
+    try {
+      // 1. GET /api/dsh-obsidian-prism/we/status
+      if (subPath === '/status' && (method === 'GET' || isHead)) {
+        const env = await ensureDetected(false)
+        const authorizedRoot = getAuthorizedRoot()
+        sendJson(res, 200, {
+          ok: true,
+          platform,
+          steamDetectedRoot: env.steamDetectedRoot || null,
+          authorizedRoot,
+          weExePath: env.weExePath || null,
+          weInstalled: Boolean(env.weInstalled),
+          dlc: formatDlcPayload(),
+          scan: {
+            root: scanCache.root || authorizedRoot || null,
+            count: scanCache.items.length,
+            stats: { ...scanCache.stats },
+            scannedAt: scanCache.scannedAt,
+          },
+          activeScene: sceneRunner.getActiveScene(),
+        }, isHead)
         return
       }
-      const { start, end } = range
-      res.statusCode = 206
-      res.setHeader('Content-Range', `bytes ${start}-${end}/${resolved.size}`)
-      res.setHeader('Content-Length', String(end - start + 1))
-      if (req.method === 'HEAD') { res.end(); return }
-      pipeMediaStream(res, resolved.filePath, { start, end })
-      return
-    }
 
-    res.statusCode = 200
-    res.setHeader('Content-Length', String(resolved.size))
-    if (req.method === 'HEAD') { res.end(); return }
-    pipeMediaStream(res, resolved.filePath)
+      // 2. POST /api/dsh-obsidian-prism/we/detect
+      if (subPath === '/detect' && method === 'POST') {
+        const env = await ensureDetected(true)
+        sendJson(res, 200, {
+          ok: true,
+          steamDetectedRoot: env.steamDetectedRoot || null,
+          candidates: Array.isArray(env.candidates) ? env.candidates : [],
+          weExePath: env.weExePath || null,
+          weInstalled: Boolean(env.weInstalled),
+        })
+        return
+      }
+
+      // 3. POST /api/dsh-obsidian-prism/we/authorize
+      if (subPath === '/authorize' && method === 'POST') {
+        const body = await readJsonRequestBody(req)
+        const checked = validateSteamRootPath(body.root)
+        if (!checked.ok) {
+          const status = checked.code === 'blocked-sensitive-path' || checked.code === 'symlink-not-allowed' ? 403 : 400
+          sendJson(res, status, { ok: false, code: checked.code, error: checked.error })
+          return
+        }
+        saveWeState(dataDir, { authorizedRoot: checked.realPath })
+        if (scanCache.root !== checked.realPath) {
+          scanCache = {
+            root: checked.realPath,
+            items: [],
+            stats: { total: 0, video: 0, scene: 0, web: 0, other: 0 },
+            scannedAt: 0,
+          }
+        }
+        sendJson(res, 200, { ok: true, authorizedRoot: checked.realPath })
+        return
+      }
+
+      // 4. POST /api/dsh-obsidian-prism/we/scan
+      if (subPath === '/scan' && method === 'POST') {
+        const body = await readJsonRequestBody(req)
+        const authorizedRoot = getAuthorizedRoot()
+        if (!authorizedRoot) {
+          sendJson(res, 403, { ok: false, code: 'not_authorized', error: 'Steam workshop library is not authorized' })
+          return
+        }
+        const force = body.force === true
+        if (!force && scanCache.scannedAt > 0 && scanCache.root === authorizedRoot) {
+          sendJson(res, 200, {
+            ok: true,
+            root: scanCache.root,
+            items: scanCache.items,
+            stats: scanCache.stats,
+            scannedAt: scanCache.scannedAt,
+          })
+          return
+        }
+        const scanned = scanSteamWorkshop(authorizedRoot, { bakedDir })
+        if (!scanned.ok) {
+          sendJson(res, 400, { ok: false, code: scanned.code, error: scanned.error })
+          return
+        }
+        scanCache = {
+          root: scanned.root,
+          items: scanned.items,
+          stats: scanned.stats,
+          scannedAt: scanned.scannedAt,
+        }
+        sendJson(res, 200, {
+          ok: true,
+          root: scanned.root,
+          items: scanned.items,
+          stats: scanned.stats,
+          scannedAt: scanned.scannedAt,
+        })
+        return
+      }
+
+      // 5. GET|HEAD /api/dsh-obsidian-prism/we/media/<workshopId>/<preview|video|baked>
+      const mediaMatch = /^\/media\/([^/]+)\/(preview|video|baked)$/.exec(subPath)
+      if (mediaMatch && (method === 'GET' || isHead)) {
+        let rawId = ''
+        try { rawId = decodeURIComponent(mediaMatch[1]) } catch { sendJson(res, 400, { ok: false, error: 'Bad Request' }, isHead); return }
+        const kind = mediaMatch[2]
+        if (!WORKSHOP_ID_RE.test(rawId)) {
+          sendJson(res, 400, { ok: false, error: 'Invalid workshop ID' }, isHead)
+          return
+        }
+        const authorizedRoot = kind === 'baked' ? null : getAuthorizedRoot()
+        if (kind !== 'baked' && !authorizedRoot) {
+          sendJson(res, 403, { ok: false, code: 'not_authorized', error: 'Steam workshop library is not authorized' }, isHead)
+          return
+        }
+        const resolved = resolveWorkshopMediaFile(authorizedRoot || '', rawId, kind, { bakedDir })
+        if (!resolved) {
+          sendJson(res, 404, { ok: false, error: 'Not Found' }, isHead)
+          return
+        }
+        serveMediaFile(req, res, resolved, isHead)
+        return
+      }
+
+      // 6 & 7. GET|POST /api/dsh-obsidian-prism/we/props/<workshopId>
+      const propsMatch = /^\/props\/([^/]+)$/.exec(subPath)
+      if (propsMatch) {
+        let rawId = ''
+        try { rawId = decodeURIComponent(propsMatch[1]) } catch { sendJson(res, 400, { ok: false, error: 'Bad Request' }, isHead); return }
+        if (!WORKSHOP_ID_RE.test(rawId)) {
+          sendJson(res, 400, { ok: false, error: 'Invalid workshop ID' }, isHead)
+          return
+        }
+        const authorizedRoot = getAuthorizedRoot()
+        if (!authorizedRoot) {
+          sendJson(res, 403, { ok: false, code: 'not_authorized', error: 'Steam workshop library is not authorized' }, isHead)
+          return
+        }
+        const item = resolveWorkshopProjectPath(authorizedRoot, rawId)
+        if (!item) {
+          sendJson(res, 404, { ok: false, error: 'Workshop item not found' }, isHead)
+          return
+        }
+        const schema = parseWeProjectProperties(item.project)
+        const defaults = extractSchemaDefaults(schema)
+
+        if (method === 'GET' || isHead) {
+          const store = loadWePropsStore(dataDir)
+          const saved = store.items[rawId]?.values || {}
+          const values = normalizePropertyValues(schema, saved)
+          sendJson(res, 200, { ok: true, workshopId: rawId, schema, values, defaults }, isHead)
+          return
+        }
+
+        if (method === 'POST') {
+          const body = await readJsonRequestBody(req)
+          let nextValues
+          if (body.reset === true) {
+            resetWePropsStore(dataDir, rawId)
+            nextValues = defaults
+          } else {
+            nextValues = normalizePropertyValues(schema, body.values && typeof body.values === 'object' ? body.values : {})
+            saveWePropsStore(dataDir, rawId, nextValues)
+          }
+
+          let appliedLive = false
+          const active = sceneRunner.getActiveScene()
+          if (body.applyLive !== false && active && active.workshopId === rawId) {
+            const env = await ensureDetected(false)
+            const resApply = await sceneRunner.applyProperties({
+              workshopId: rawId,
+              values: nextValues,
+              schema,
+              weExePath: env.weExePath || undefined,
+            })
+            appliedLive = Boolean(resApply?.appliedLive)
+          }
+          sendJson(res, 200, { ok: true, workshopId: rawId, values: nextValues, appliedLive })
+          return
+        }
+      }
+
+      // 8. POST /api/dsh-obsidian-prism/we/dlc/download
+      if (subPath === '/dlc/download' && method === 'POST') {
+        const body = await readJsonRequestBody(req)
+        const dlRes = await downloadImpl(body.url || DEFAULT_DLC_DOWNLOAD_URL, dlcDir)
+        if (!dlRes?.ok) {
+          const status = dlRes?.error === 'untrusted_dlc_url' || dlRes?.error === 'untrusted_redirect_url' ? 400 : 502
+          sendJson(res, status, { ok: false, error: dlRes?.error || 'dlc_download_failed' })
+          return
+        }
+        sendJson(res, 200, { ok: true, dlc: formatDlcPayload() })
+        return
+      }
+
+      // 9. POST /api/dsh-obsidian-prism/we/dlc/import
+      if (subPath === '/dlc/import' && method === 'POST') {
+        const zipBuf = await readRawRequestBody(req, MAX_DLC_ZIP_BYTES)
+        if (!zipBuf || zipBuf.byteLength === 0) {
+          sendJson(res, 400, { ok: false, error: 'empty_zip_upload' })
+          return
+        }
+        const installRes = verifyAndInstallDlcZip(zipBuf, dlcDir)
+        if (!installRes.ok) {
+          sendJson(res, 400, { ok: false, error: installRes.error, ...(installRes.file ? { file: installRes.file } : {}) })
+          return
+        }
+        sendJson(res, 200, { ok: true, dlc: formatDlcPayload() })
+        return
+      }
+
+      // 10. POST /api/dsh-obsidian-prism/we/dlc/uninstall
+      if (subPath === '/dlc/uninstall' && method === 'POST') {
+        await sceneRunner.stop()
+        const removed = uninstallDlc(dlcDir)
+        if (!removed.ok) {
+          sendJson(res, 500, { ok: false, error: removed.error })
+          return
+        }
+        sendJson(res, 200, { ok: true, dlc: formatDlcPayload(), activeScene: null })
+        return
+      }
+
+      // 11. POST /api/dsh-obsidian-prism/we/scene/start
+      if (subPath === '/scene/start' && method === 'POST') {
+        const body = await readJsonRequestBody(req)
+        const workshopId = String(body.workshopId ?? '').trim()
+        if (!WORKSHOP_ID_RE.test(workshopId)) {
+          sendJson(res, 400, { ok: false, code: 'invalid_workshop_id', error: 'Invalid workshop ID' })
+          return
+        }
+        const authorizedRoot = getAuthorizedRoot()
+        if (!authorizedRoot) {
+          sendJson(res, 403, { ok: false, code: 'not_authorized', error: 'Steam workshop library is not authorized' })
+          return
+        }
+        const item = resolveWorkshopProjectPath(authorizedRoot, workshopId)
+        if (!item) {
+          sendJson(res, 404, { ok: false, code: 'item_not_found', error: 'Workshop item not found' })
+          return
+        }
+        const env = await ensureDetected(false)
+        const schema = parseWeProjectProperties(item.project)
+        const saved = loadWePropsStore(dataDir).items[workshopId]?.values || {}
+        const properties = normalizePropertyValues(schema, saved)
+        const preview = resolveWorkshopMediaFile(authorizedRoot, workshopId, 'preview', { bakedDir })
+        const previewUrl = preview ? `${WE_MEDIA_URL_PREFIX}/${workshopId}/preview` : null
+
+        const startRes = await sceneRunner.start({
+          workshopId,
+          title: item.title,
+          projectJsonPath: item.projectJsonPath,
+          previewUrl,
+          weExePath: env.weExePath || '',
+          width: body.width,
+          height: body.height,
+          fps: body.fps,
+          properties,
+          schema,
+        })
+        if (!startRes.ok) {
+          const status = startRes.code === 'dlc_not_ready' || startRes.code === 'we_not_found' ? 409 : 400
+          sendJson(res, status, { ok: false, code: startRes.code, error: startRes.error })
+          return
+        }
+        sendJson(res, 200, { ok: true, activeScene: startRes.activeScene })
+        return
+      }
+
+      // 12. POST /api/dsh-obsidian-prism/we/scene/stop
+      if (subPath === '/scene/stop' && method === 'POST') {
+        await sceneRunner.stop()
+        sendJson(res, 200, { ok: true, activeScene: null })
+        return
+      }
+
+      // 13a. POST /api/dsh-obsidian-prism/we/scene/pause
+      if (subPath === '/scene/pause' && method === 'POST') {
+        const resPause = await sceneRunner.pause()
+        if (!resPause.ok) {
+          sendJson(res, 409, { ok: false, code: resPause.code, error: resPause.error, activeScene: null })
+          return
+        }
+        sendJson(res, 200, { ok: true, activeScene: resPause.activeScene })
+        return
+      }
+
+      // 13b. POST /api/dsh-obsidian-prism/we/scene/resume
+      if (subPath === '/scene/resume' && method === 'POST') {
+        const resResume = await sceneRunner.resume()
+        if (!resResume.ok) {
+          sendJson(res, 409, { ok: false, code: resResume.code, error: resResume.error, activeScene: null })
+          return
+        }
+        sendJson(res, 200, { ok: true, activeScene: resResume.activeScene })
+        return
+      }
+
+      // 14. POST /api/dsh-obsidian-prism/we/scene/bake
+      if (subPath === '/scene/bake' && method === 'POST') {
+        const body = await readJsonRequestBody(req)
+        const workshopId = String(body.workshopId ?? '').trim()
+        if (!WORKSHOP_ID_RE.test(workshopId)) {
+          sendJson(res, 400, { ok: false, code: 'invalid_workshop_id', error: 'Invalid workshop ID' })
+          return
+        }
+        const authorizedRoot = getAuthorizedRoot()
+        if (!authorizedRoot) {
+          sendJson(res, 403, { ok: false, code: 'not_authorized', error: 'Steam workshop library is not authorized' })
+          return
+        }
+        const item = resolveWorkshopProjectPath(authorizedRoot, workshopId)
+        if (!item) {
+          sendJson(res, 404, { ok: false, code: 'item_not_found', error: 'Workshop item not found' })
+          return
+        }
+        const env = await ensureDetected(false)
+        const schema = parseWeProjectProperties(item.project)
+        const saved = loadWePropsStore(dataDir).items[workshopId]?.values || {}
+        const properties = normalizePropertyValues(schema, saved)
+        const preview = resolveWorkshopMediaFile(authorizedRoot, workshopId, 'preview', { bakedDir })
+        const previewUrl = preview ? `${WE_MEDIA_URL_PREFIX}/${workshopId}/preview` : null
+
+        const bakeRes = await sceneRunner.bake({
+          workshopId,
+          title: item.title,
+          projectJsonPath: item.projectJsonPath,
+          previewUrl,
+          weExePath: env.weExePath || '',
+          durationSec: body.durationSec,
+          width: body.width,
+          height: body.height,
+          fps: body.fps,
+          bakedDir,
+          properties,
+          schema,
+        })
+        if (!bakeRes.ok) {
+          const status = bakeRes.code === 'dlc_not_ready' || bakeRes.code === 'we_not_found' ? 409 : 500
+          sendJson(res, status, { ok: false, code: bakeRes.code, error: bakeRes.error })
+          return
+        }
+        // Refresh cached bakedUrl if present
+        for (const cached of scanCache.items) {
+          if (cached.id === workshopId) cached.bakedUrl = bakeRes.bakedUrl
+        }
+        sendJson(res, 200, { ok: true, workshopId, bakedUrl: bakeRes.bakedUrl })
+        return
+      }
+
+      sendJson(res, 404, { ok: false, error: 'Not Found' }, isHead)
+    } catch (err) {
+      const status = Number.isInteger(err?.status) ? err.status : 500
+      sendJson(res, status, { ok: false, error: String(err?.message || 'Internal Server Error') }, isHead)
+    }
+  }
+
+  return {
+    handler,
+    sceneRunner,
+    dispose: () => sceneRunner.dispose(),
   }
 }
 
@@ -416,15 +932,25 @@ function mountWallpaperRoutes(scope, logger) {
       return null
     }
   }
-  const handler = createWallpaperHandler(wallpaperDir, getConnection)
+  const wallpaperHandler = createWallpaperHandler(wallpaperDir, getConnection)
+  const weApi = createWeApiHandler({ getConnection, logger })
+
   const registerAll = () => {
     const disposers = []
+    try {
+      // Mount `/api/dsh-obsidian-prism/we` alongside `/api/dsh-obsidian-prism/wallpapers`
+      // enforcing host `webserver/authorize` authentication via `auth: 'required'`.
+      const dWe = reg({ kind: 'prefix', path: WE_ROUTE_PREFIX, auth: 'required', handler: weApi.handler })
+      if (typeof dWe === 'function') disposers.push(dWe)
+    } catch (error) {
+      logger?.debug?.('[dsh-obsidian-prism] WE route registration skipped:', error?.message ?? error)
+    }
     try {
       // DSH 0.2.3+ / 0.3.0+ WebServer `prefix` route takes an absolute path with NO trailing slash
       // and matches both `path` verbatim (JSON list) and `path/<file>` (media stream),
       // enforcing host `webserver/authorize` authentication via `auth: 'required'`.
-      const d1 = reg({ kind: 'prefix', path: WALLPAPER_ROUTE_PREFIX, auth: 'required', handler })
-      if (typeof d1 === 'function') disposers.push(d1)
+      const dWp = reg({ kind: 'prefix', path: WALLPAPER_ROUTE_PREFIX, auth: 'required', handler: wallpaperHandler })
+      if (typeof dWp === 'function') disposers.push(dWp)
     } catch (error) {
       logger?.debug?.('[dsh-obsidian-prism] wallpaper route registration skipped:', error?.message ?? error)
     }
@@ -432,6 +958,7 @@ function mountWallpaperRoutes(scope, logger) {
       for (const dispose of disposers) {
         try { dispose() } catch { /* ignore */ }
       }
+      try { void weApi.dispose() } catch { /* ignore */ }
     }
   }
   if (scope && typeof scope.effect === 'function') {

@@ -13,6 +13,7 @@ import { DEFAULT_CONFIG, exportConfigJson, importConfigJson } from '../shared/co
 import { createTranslator } from '../shared/i18n.js'
 import { duplicateWallpaperIds, formatWallpaperCleanupNotice, formatWallpaperSaveNotice } from './features/wallpaper.js'
 import { dockPlacement, effectivePrismKey, prismBindingProblem, prismSettingIndex, prismSettingsSearch } from './dock-tools.js'
+import { createWeZonePanel } from './features/wallpaper-we-ui.js'
 import { bindPrismSearchKeys } from './features/search-keys.js'
 import { THEME_GALLERY_PRESETS, BOREALIS_STUDIO_PRESETS, activeThemePreset, activeBorealisPreset, prismPaletteState } from './features/theme-gallery.js'
 
@@ -21,13 +22,167 @@ const DOCK_SVG_NS = 'http://www.w3.org/2000/svg'
 
 const STUDIO_CHILD_MODAL = '[data-ag-mascot-codex-modal="1"], [data-ag-mascot-tavern-modal="1"]'
 
+const STUDIO_TOOL_ICONS = Object.freeze({
+  moon: Object.freeze(['M20.2 12A6.2 6.2 0 0 1 12.4 4.2a7.8 7.8 0 1 0 7.8 7.8z']),
+  sun: Object.freeze([
+    'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+    'M12 2.5v2.2', 'M12 19.3v2.2',
+    'M4.9 4.9l1.6 1.6', 'M17.5 17.5l1.6 1.6',
+    'M2.5 12h2.2', 'M19.3 12h2.2',
+    'M4.9 19.1l1.6-1.6', 'M17.5 6.5l1.6-1.6',
+  ]),
+  pin: Object.freeze([
+    'M12 17v5',
+    'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z',
+  ]),
+  ghost: Object.freeze([
+    'M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z',
+    'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  ]),
+  close: Object.freeze(['M18 6L6 18', 'M6 6l12 12']),
+  plus: Object.freeze(['M12 5v14', 'M5 12h14']),
+})
+
+const STUDIO_MOD_LABEL_KEYS = Object.freeze({
+  enabled: 'lblEnabled',
+  language: 'lblLanguage',
+  palette: 'lblPalette',
+  borealisStudio: 'lblBorealisGallery',
+  lightPreset: 'lblLightPreset',
+  accentTone: 'lblAccentTone',
+  cornerStyle: 'lblCornerStyle',
+  chatFont: 'lblChatFont',
+  chatFontSize: 'lblChatFontSize',
+  chatFontWeight: 'lblChatFontWeight',
+  codeFont: 'lblCodeFont',
+  codeLigatures: 'lblCodeLigatures',
+  glassSurfaces: 'lblGlassSurfaces',
+  nativeSkin: 'lblNativeSkin',
+  permissionIconTone: 'lblPermissionIconTone',
+  bubbleStyle: 'lblBubbleStyle',
+  spinnerTone: 'lblSpinnerTone',
+  cjkReading: 'lblCjkReading',
+  motionLevel: 'lblMotionLevel',
+  animatedIcons: 'lblAnimatedIcons',
+  rippleMode: 'lblRippleMode',
+  convAura: 'lblConvAura',
+  ambientIntensity: 'lblAmbientIntensity',
+  prismRim: 'lblPrismRim',
+  prismRimIntensity: 'lblPrismRim',
+  prismRimTone: 'lblPrismRimTone',
+  smoothCaret: 'lblSmoothCaret',
+  springMotion: 'lblSpringMotion',
+  wallpaperEnabled: 'lblWallpaperEnabled',
+  wallpaperBuiltin: 'lblWallpaperBuiltin',
+  wallpaperHomePlaque: 'lblWallpaperHomePlaque',
+  wallpaperMica: 'lblWallpaperMica',
+  wallpaperAdaptiveTint: 'lblWallpaperAdaptiveTint',
+  wallpaperDirectorMood: 'lblWallpaperDirectorMood',
+  wallpaperSurfaceCohesion: 'lblWallpaperCohesion',
+  wallpaperSwatchIndex: 'lblWallpaperSwatches',
+  wallpaperFit: 'lblWallpaperFit',
+  wallpaperParallax: 'lblWallpaperParallax',
+  wallpaperFilmGrain: 'lblWallpaperFilmGrain',
+  wallpaperOpacity: 'lblWallpaperOpacity',
+  wallpaperBlur: 'lblWallpaperBlur',
+  wallpaperScrim: 'lblWallpaperScrim',
+  wallpaperConvOverlay: 'lblWallpaperConvOverlay',
+  mascot: 'lblMascot',
+  mascotHabitat: 'lblMascotHabitat',
+  mascotWinter: 'lblMascotWinter',
+  vialEnabled: 'lblVialEnabled',
+  capsuleSkin: 'lblCapsuleSkin',
+  vialCeilingK: 'lblVialCeiling',
+  streamFade: 'lblStreamFade',
+  turnOutline: 'turnOutline',
+  navRail: 'lblNavRail',
+  readingReturn: 'readingReturn',
+  codeFold: 'lblCodeFold',
+  studioComposer: 'lblStudioComposer',
+  contextTools: 'lblContextTools',
+  inlineDiff: 'lblInlineDiff',
+  omniPreview: 'lblOmniPreview',
+  sideStage: 'lblSideStage',
+  codexFlow: 'lblCodexFlow',
+  thinkingFlowStyle: 'lblThinkingFlowStyle',
+  todoDisplayMode: 'lblTodoDisplayMode',
+  sidePanelVtabs: 'lblSidePanelVtabs',
+  promptEnhancer: 'lblPromptEnhancer',
+  promptHints: 'lblPromptHints',
+  unifiedModelPicker: 'lblUnifiedModelPicker',
+  overviewCardMode: 'lblOverviewCardMode',
+  homeDashboardMode: 'lblHomeDashboardMode',
+  overviewLayoutPush: 'lblOverviewLayoutPush',
+  overlayScrollbar: 'lblOverlayScrollbar',
+  antigravityHeader: 'lblAgHeader',
+  titlebarIconBlend: 'lblTitlebarIconBlend',
+  convReorder: 'lblConvReorder',
+  composerDrafts: 'lblComposerDrafts',
+  contextGuard: 'lblContextGuard',
+  contextGuardThreshold: 'lblContextGuardThreshold',
+  telemetryCardOrder: 'lblTelemetryOrder',
+  hideTelemetrySpeed: 'lblHideTelemetrySpeed',
+  hideTelemetryLatency: 'lblHideTelemetryLatency',
+  hideTelemetryCache: 'lblHideTelemetryCache',
+  middleAutoscroll: 'lblMiddleAutoscroll',
+  strictInputFocus: 'lblStrictInputFocus',
+  singleTildeGuard: 'lblSingleTildeGuard',
+  chatFileChips: 'lblChatFileChips',
+  batterySaver: 'lblBatterySaver',
+  conflictMode: 'lblConflictMode',
+  chromeMatch: 'lblChromeMatch',
+  toggleShortcut: 'shortcutToggleLabel',
+  panelShortcut: 'shortcutPanelLabel',
+  studioPlacement: 'dockPlace',
+  studioPinned: 'lblStudioPinned',
+  studioWidth: 'dockPlace',
+})
+
+export function countModifiedStudioSettings(cfg) {
+  const keys = []
+  if (!cfg || typeof cfg !== 'object') return { count: 0, keys }
+  for (const key of Object.keys(DEFAULT_CONFIG)) {
+    if (!Object.prototype.hasOwnProperty.call(cfg, key)) continue
+    if (cfg[key] !== DEFAULT_CONFIG[key]) keys.push(key)
+  }
+  return { count: keys.length, keys }
+}
+
 const DOCK_TABS = Object.freeze([
-  { id: 'appearance', labelKey: 'dockTabAppearance', paths: ['M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z'] },
+  {
+    id: 'appearance',
+    labelKey: 'dockTabAppearance',
+    paths: [
+      'M12 2.5a9.5 9.5 0 0 0 0 19 1.8 1.8 0 0 0 1.8-1.8c0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2a1.8 1.8 0 0 1 1.8-1.8H17a4.5 4.5 0 0 0 4.5-4.5c0-4.7-4.3-8.5-9.5-8.5z',
+      'M7.5 10.5a1 1 0 1 0 0-.01',
+      'M10.5 7.5a1 1 0 1 0 0-.01',
+      'M14.5 7.5a1 1 0 1 0 0-.01',
+      'M17.5 10.5a1 1 0 1 0 0-.01',
+    ],
+  },
   { id: 'wallpaper', labelKey: 'dockTabWallpaper', paths: ['M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5z', 'M3 16l5-5 4 4 3-3 6 6', 'M8.5 8.5a1.5 1.5 0 1 0 0 .01'] },
-  { id: 'motion', labelKey: 'dockTabMotion', paths: ['M13 2L4 14h7l-1 8 9-12h-7l1-8z'] },
-  { id: 'workbench', labelKey: 'dockTabWorkbench', paths: ['M3 4h18v14H3z', 'M8 21h8', 'M12 18v3', 'M7 9h4', 'M7 13h10'] },
-  { id: 'companions', labelKey: 'dockTabCompanions', paths: ['M9 3h6', 'M10 3v5.4L5.6 17a2.5 2.5 0 0 0 2.2 3.7h8.4a2.5 2.5 0 0 0 2.2-3.7L14 8.4V3'] },
-  { id: 'system', labelKey: 'dockTabSystem', paths: ['M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z', 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'] },
+  { id: 'motion', labelKey: 'dockTabMotion', paths: ['M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z', 'M18.5 15l.9 2.1L21.5 18l-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z'] },
+  { id: 'workbench', labelKey: 'dockTabWorkbench', paths: ['M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5z', 'M9 3v18', 'M9 13h12'] },
+  {
+    id: 'companions',
+    labelKey: 'dockTabCompanions',
+    paths: [
+      'M6.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
+      'M10.5 7.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
+      'M14.5 7.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
+      'M18 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
+      'M8.5 14.5c0-2 1.6-3.5 3.5-3.5s3.5 1.5 3.5 3.5c0 1.4 1.3 2.1 1.3 3.3 0 1.2-1 2.2-2.2 2.2-1 0-1.7-.4-2.6-.4s-1.6.4-2.6.4c-1.2 0-2.2-1-2.2-2.2 0-1.2 1.3-1.9 1.3-3.3z',
+    ],
+  },
+  {
+    id: 'system',
+    labelKey: 'dockTabSystem',
+    paths: [
+      'M4 7h4', 'M12 7h8', 'M8 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0z',
+      'M4 12h10', 'M18 12h2', 'M14 12a2 2 0 1 0 4 0 2 2 0 0 0-4 0z',
+      'M4 17h6', 'M14 17h6', 'M10 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z',
+    ],
+  },
 ])
 
 const ACCENT_SWATCHES = Object.freeze([
@@ -46,25 +201,33 @@ const SHADOW_CSS = `
 }
 *, *::before, *::after { box-sizing: border-box; }
 .backdrop {
-  --st-dock-bg: color-mix(in srgb, var(--op-popover, #14161D) 90%, #0B0D12);
-  --st-rail-bg: color-mix(in srgb, var(--op-surface-0, #0C0D12) 74%, transparent);
-  --st-card-bg: color-mix(in srgb, var(--op-surface-1, #191B23) 68%, transparent);
-  --st-elevated-bg: color-mix(in srgb, var(--op-surface-2, #222530) 86%, transparent);
-  --st-track-bg: rgba(0, 0, 0, 0.28);
-  --st-input-bg: rgba(0, 0, 0, 0.24);
+  --st-r-card: var(--op-radius-md, 12px);
+  --st-r-ctrl: var(--op-radius-sm, 8px);
+  --st-dock-bg: color-mix(in srgb, var(--op-popover, var(--op-surface-1, #14151A)) 86%, transparent);
+  --st-rail-bg: color-mix(in srgb, var(--op-sidebar, var(--op-surface-0, #0C0D10)) 42%, transparent);
+  --st-card-bg: color-mix(in srgb, var(--op-surface-2, #1D202A) 54%, transparent);
+  --st-subcard-bg: color-mix(in srgb, var(--op-surface-0, #0E1016) 34%, transparent);
+  --st-card-sheen: linear-gradient(176deg, rgba(255, 255, 255, 0.048), rgba(160, 185, 245, 0.015) 38%, rgba(10, 11, 16, 0.08));
+  --st-card-shadow: inset 0 1px 0 var(--st-rim), 0 6px 20px -10px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.20);
+  --st-card-hover-bg: color-mix(in srgb, var(--st-accent) 11%, var(--st-card-bg));
+  --st-card-hover-glow: color-mix(in srgb, var(--st-accent) 26%, transparent);
+  --st-elevated-bg: color-mix(in srgb, var(--op-surface-2, #262A36) 88%, transparent);
+  --st-track-bg: rgba(0, 0, 0, 0.24);
+  --st-input-bg: rgba(0, 0, 0, 0.20);
   --st-accent: var(--op-accent, #669DF6);
   --st-accent-soft: color-mix(in srgb, var(--st-accent) 16%, transparent);
   --st-accent-line: color-mix(in srgb, var(--st-accent) 38%, transparent);
-  --st-ink-1: var(--op-ink-1, #F1F5F9);
-  --st-ink-2: var(--op-ink-2, #CBD5E1);
-  --st-ink-3: var(--op-ink-3, #94A3B8);
-  --st-line-1: var(--op-line-1, rgba(220, 230, 255, 0.08));
+  --st-ink-1: var(--op-ink-1, #EEF0F4);
+  --st-ink-2: var(--op-ink-2, #BCC2CF);
+  --st-ink-3: var(--op-ink-3, #868B96);
+  --st-line-1: var(--op-line-1, rgba(220, 230, 255, 0.09));
   --st-line-2: var(--op-line-2, rgba(220, 230, 255, 0.14));
   --st-line-3: var(--op-line-3, rgba(220, 230, 255, 0.24));
-  --st-rim: var(--op-specular, rgba(255, 255, 255, 0.14));
+  --st-rim: var(--op-specular, rgba(255, 255, 255, 0.13));
   --st-hover: var(--op-hover, rgba(255, 255, 255, 0.055));
-  --st-glow-0: color-mix(in srgb, var(--st-accent) 14%, transparent);
-  --st-glow-1: color-mix(in srgb, var(--st-accent) 6%, transparent);
+  --st-glow-0: color-mix(in srgb, var(--st-accent) 12%, transparent);
+  --st-glow-1: color-mix(in srgb, var(--st-accent) 4.5%, transparent);
+  --st-sheen: linear-gradient(90deg, transparent 0%, rgba(166, 208, 255, 0.46) 18%, rgba(214, 184, 255, 0.50) 42%, rgba(255, 224, 186, 0.46) 66%, rgba(156, 232, 214, 0.42) 84%, transparent 100%);
   --st-shadow: 0 28px 72px -12px rgba(0, 0, 0, 0.72), 0 4px 16px -4px rgba(0, 0, 0, 0.42);
   --st-backdrop: rgba(6, 7, 12, 0.46);
   position: fixed;
@@ -81,73 +244,99 @@ const SHADOW_CSS = `
   transition: opacity var(--op-motion-modal, 240ms) var(--op-ease-decel, cubic-bezier(0.22, 1, 0.36, 1)), visibility 0ms linear var(--op-motion-modal, 240ms);
 }
 .backdrop[data-light="1"] {
-  --st-dock-bg: color-mix(in srgb, var(--op-popover, #FFFFFF) 92%, #F6F8FC);
-  --st-rail-bg: color-mix(in srgb, var(--op-surface-0, #F3F6FB) 78%, transparent);
-  --st-card-bg: color-mix(in srgb, var(--op-surface-1, #FFFFFF) 82%, transparent);
-  --st-elevated-bg: #FFFFFF;
-  --st-track-bg: rgba(15, 23, 42, 0.065);
-  --st-input-bg: rgba(255, 255, 255, 0.84);
+  --st-dock-bg: color-mix(in srgb, var(--op-popover, #FBF9F5) 88%, transparent);
+  --st-rail-bg: color-mix(in srgb, var(--op-sidebar, #F2EFE9) 46%, transparent);
+  --st-card-bg: color-mix(in srgb, var(--op-surface-1, #FFFFFF) 78%, transparent);
+  --st-subcard-bg: color-mix(in srgb, var(--op-surface-2, #EEF2F7) 64%, transparent);
+  --st-card-sheen: linear-gradient(176deg, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0.14) 48%, rgba(15, 23, 42, 0.02));
+  --st-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 4px 14px -6px rgba(15, 23, 42, 0.10), 0 1px 2px rgba(15, 23, 42, 0.05);
+  --st-card-hover-bg: color-mix(in srgb, var(--st-accent) 7%, rgba(255, 255, 255, 0.90));
+  --st-card-hover-glow: rgba(15, 23, 42, 0.12);
+  --st-elevated-bg: rgba(255, 255, 255, 0.96);
+  --st-track-bg: rgba(15, 23, 42, 0.055);
+  --st-input-bg: rgba(255, 255, 255, 0.72);
   --st-accent: var(--op-accent, #2563EB);
   --st-accent-soft: color-mix(in srgb, var(--st-accent) 11%, transparent);
   --st-accent-line: color-mix(in srgb, var(--st-accent) 34%, transparent);
-  --st-ink-1: var(--op-ink-1, #0F172A);
-  --st-ink-2: var(--op-ink-2, #334155);
-  --st-ink-3: var(--op-ink-3, #64748B);
-  --st-line-1: var(--op-line-1, rgba(15, 23, 42, 0.08));
-  --st-line-2: var(--op-line-2, rgba(15, 23, 42, 0.12));
-  --st-line-3: var(--op-line-3, rgba(15, 23, 42, 0.22));
+  --st-ink-1: var(--op-ink-1, #16181D);
+  --st-ink-2: var(--op-ink-2, #3F4450);
+  --st-ink-3: var(--op-ink-3, #6E7482);
+  --st-line-1: var(--op-line-1, rgba(15, 23, 42, 0.09));
+  --st-line-2: var(--op-line-2, rgba(15, 23, 42, 0.13));
+  --st-line-3: var(--op-line-3, rgba(15, 23, 42, 0.24));
   --st-rim: rgba(255, 255, 255, 0.94);
-  --st-hover: var(--op-hover, rgba(15, 23, 42, 0.05));
-  --st-glow-0: color-mix(in srgb, var(--st-accent) 10%, transparent);
-  --st-glow-1: color-mix(in srgb, var(--st-accent) 4%, transparent);
+  --st-hover: var(--op-hover, rgba(15, 23, 42, 0.045));
+  --st-glow-0: color-mix(in srgb, var(--st-accent) 8%, transparent);
+  --st-glow-1: color-mix(in srgb, var(--st-accent) 3%, transparent);
+  --st-sheen: linear-gradient(90deg, transparent 0%, rgba(96, 155, 240, 0.36) 18%, rgba(168, 126, 242, 0.38) 42%, rgba(236, 174, 108, 0.36) 66%, rgba(76, 184, 162, 0.34) 84%, transparent 100%);
   --st-shadow: 0 24px 64px -14px rgba(15, 23, 42, 0.22), 0 4px 14px -4px rgba(15, 23, 42, 0.08);
   --st-backdrop: rgba(15, 23, 42, 0.24);
 }
 .backdrop[data-wp="1"] {
-  --st-dock-bg: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.78);
-  --st-rail-bg: rgba(var(--op-wp-glass-rgb, 20, 16, 32), 0.42);
-  --st-card-bg: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.42);
-  --st-elevated-bg: rgba(var(--op-wp-l2-rgb, 42, 36, 58), 0.76);
-  --st-track-bg: rgba(var(--op-wp-glass-rgb, 14, 12, 22), 0.44);
-  --st-input-bg: rgba(var(--op-wp-glass-rgb, 16, 14, 26), 0.48);
+  --st-dock-bg: rgba(var(--op-wp-glass-rgb, 24, 20, 36), 0.72);
+  --st-rail-bg: rgba(var(--op-wp-glass-rgb, 14, 12, 22), 0.20);
+  --st-card-bg: rgba(var(--op-wp-l2-rgb, 34, 30, 48), 0.36);
+  --st-subcard-bg: rgba(var(--op-wp-glass-rgb, 18, 15, 28), 0.26);
+  --st-card-sheen: linear-gradient(176deg, rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.068), rgba(var(--op-wp-prism-1-rgb, 196, 174, 255), 0.018) 42%, rgba(8, 8, 16, 0.08));
+  --st-card-shadow: inset 0 1px 0 var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16)), 0 6px 20px -10px rgba(0, 0, 0, 0.36);
+  --st-card-hover-bg: rgba(var(--op-wp-prism-0-rgb, 180, 150, 230), 0.16);
+  --st-card-hover-glow: rgba(var(--op-wp-prism-0-rgb, 180, 150, 230), 0.26);
+  --st-elevated-bg: rgba(var(--op-wp-l2-rgb, 42, 36, 58), 0.66);
+  --st-track-bg: rgba(var(--op-wp-glass-rgb, 14, 12, 22), 0.36);
+  --st-input-bg: rgba(var(--op-wp-glass-rgb, 16, 14, 26), 0.38);
   --st-accent: rgb(var(--op-wp-brand-rgb, 102, 157, 246));
   --st-accent-soft: rgba(var(--op-wp-brand-rgb, 102, 157, 246), 0.18);
   --st-accent-line: rgba(var(--op-wp-prism-0-rgb, 168, 200, 255), 0.36);
-  --st-line-1: rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.10);
+  --st-line-1: rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.13);
   --st-line-2: rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.20);
   --st-line-3: rgba(var(--op-wp-prism-0-rgb, 255, 255, 255), 0.34);
-  --st-rim: var(--op-wp-glass-rim, rgba(255, 255, 255, 0.18));
+  --st-rim: var(--op-wp-glass-rim, rgba(255, 255, 255, 0.16));
+  --st-hover: rgba(var(--op-wp-prism-0-rgb, 180, 150, 230), 0.10);
   --st-glow-0: rgba(var(--op-wp-prism-0-rgb, 168, 200, 255), 0.16);
   --st-glow-1: rgba(var(--op-wp-prism-1-rgb, 196, 174, 255), 0.08);
 }
+.backdrop[data-wp="1"][data-side="1"] {
+  --st-dock-bg: rgba(var(--op-wp-glass-rgb, 24, 20, 36), clamp(0.50, calc(var(--op-wp-glass-aux-a, 0.58) - 0.04), 0.60));
+}
 .backdrop[data-light="1"][data-wp="1"] {
-  --st-dock-bg: rgba(var(--op-wp-glass-rgb, 248, 250, 254), 0.86);
-  --st-rail-bg: rgba(var(--op-wp-glass-rgb, 244, 247, 252), 0.56);
-  --st-card-bg: rgba(255, 255, 255, 0.68);
-  --st-elevated-bg: rgba(255, 255, 255, 0.92);
+  --st-dock-bg: rgba(var(--op-wp-glass-rgb, 251, 249, 245), 0.84);
+  --st-rail-bg: rgba(var(--op-wp-glass-rgb, 242, 239, 233), 0.28);
+  --st-card-bg: rgba(255, 255, 255, 0.58);
+  --st-subcard-bg: rgba(var(--op-wp-glass-rgb, 244, 247, 252), 0.48);
+  --st-card-sheen: linear-gradient(176deg, rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.18) 46%, rgba(15, 23, 42, 0.02));
+  --st-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 4px 14px -6px rgba(15, 23, 42, 0.11);
+  --st-card-hover-bg: rgba(255, 255, 255, 0.86);
+  --st-card-hover-glow: rgba(var(--op-wp-brand-rgb, 37, 99, 235), 0.18);
+  --st-elevated-bg: rgba(255, 255, 255, 0.94);
   --st-track-bg: rgba(15, 23, 42, 0.07);
-  --st-input-bg: rgba(255, 255, 255, 0.78);
+  --st-input-bg: rgba(255, 255, 255, 0.76);
   --st-accent: rgb(var(--op-wp-brand-rgb, 37, 99, 235));
   --st-accent-soft: rgba(var(--op-wp-brand-rgb, 37, 99, 235), 0.12);
   --st-accent-line: rgba(var(--op-wp-brand-rgb, 37, 99, 235), 0.34);
-  --st-line-1: rgba(15, 23, 42, 0.08);
+  --st-line-1: rgba(15, 23, 42, 0.09);
   --st-line-2: rgba(15, 23, 42, 0.13);
   --st-line-3: rgba(15, 23, 42, 0.24);
   --st-rim: rgba(255, 255, 255, 0.96);
+  --st-hover: rgba(15, 23, 42, 0.05);
   --st-glow-0: rgba(var(--op-wp-brand-rgb, 37, 99, 235), 0.10);
   --st-glow-1: rgba(var(--op-wp-brand-rgb, 37, 99, 235), 0.04);
 }
+.backdrop[data-light="1"][data-wp="1"][data-side="1"] {
+  --st-dock-bg: rgba(var(--op-wp-glass-rgb, 248, 250, 254), clamp(0.68, var(--op-wp-glass-aux-a, 0.74), 0.80));
+}
 .backdrop[data-glass="0"] {
-  --st-dock-bg: var(--op-popover, #14161D);
-  --st-rail-bg: var(--op-surface-0, #0D0F14);
-  --st-card-bg: var(--op-surface-1, #191B23);
+  --st-dock-bg: var(--op-popover, var(--op-surface-1, #14151A));
+  --st-rail-bg: var(--op-sidebar, var(--op-surface-0, #0C0D10));
+  --st-card-bg: var(--op-surface-2, #1B1D24);
+  --st-subcard-bg: var(--op-surface-1, #14151A);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 .backdrop[data-light="1"][data-glass="0"] {
-  --st-dock-bg: var(--op-popover, #FFFFFF);
-  --st-rail-bg: var(--op-surface-0, #F4F6FA);
-  --st-card-bg: var(--op-surface-1, #FAFBFD);
+  --st-dock-bg: var(--op-popover, #FBF9F5);
+  --st-rail-bg: var(--op-sidebar, #F2EFE9);
+  --st-card-bg: var(--op-surface-1, #FFFFFF);
+  --st-subcard-bg: var(--op-surface-2, #F2EFE9);
 }
 .backdrop[data-open="1"] {
   opacity: 1;
@@ -181,24 +370,38 @@ const SHADOW_CSS = `
   backdrop-filter: var(--op-blur-modal, blur(26px) saturate(140%));
   -webkit-backdrop-filter: var(--op-blur-modal, blur(26px) saturate(140%));
 }
+.backdrop[data-glass="1"][data-side="1"] .dock {
+  backdrop-filter: var(--op-blur-chrome, blur(18px) saturate(126%));
+  -webkit-backdrop-filter: var(--op-blur-chrome, blur(18px) saturate(126%));
+}
 .dock::before {
   content: "";
   position: absolute;
   top: 0;
-  left: 14%;
-  right: 14%;
+  left: 0;
+  right: 0;
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--st-accent-line), var(--st-rim), var(--st-accent-line), transparent);
+  background: var(--st-sheen);
   pointer-events: none;
-  z-index: 4;
+  z-index: 6;
 }
 .backdrop[data-open="1"] .dock {
   transform: translateY(0) scale(1);
+}
+.backdrop[data-ghost="1"] .dock {
+  opacity: 0.14;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 240ms ease, border-color 240ms ease;
+}
+.backdrop[data-ghost="1"] .dock:hover {
+  opacity: 0.96;
 }
 
 @starting-style {
   .backdrop[data-open="1"] { opacity: 0; }
   .backdrop[data-open="1"][data-entering] .dock { transform: translateY(10px) scale(0.978); }
+  .backdrop[data-side="1"][data-open="1"][data-entering] .dock { transform: translate3d(100%, 0, 0); }
 }
 
 /* Left Swiss Navigation Rail */
@@ -301,6 +504,11 @@ const SHADOW_CSS = `
   opacity: 1;
   color: var(--st-accent);
 }
+.nav-lbl {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .nav-badge {
   margin-left: auto;
   font-size: 10px;
@@ -333,51 +541,80 @@ const SHADOW_CSS = `
   min-height: 0;
 }
 .stage-head {
-  padding: 14px 18px 12px;
+  padding: 13px 16px 11px;
   border-bottom: 1px solid var(--st-line-1);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+}
+.stage-head-left {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 .stage-title {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.014em;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
   color: var(--st-ink-1);
+  line-height: 1.25;
 }
 .stage-meta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
-.toast-pill {
-  font-size: 11.5px;
-  color: var(--st-accent);
-  font-weight: 500;
+.dock-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
+.dock-tool-btn,
 .close-btn {
   appearance: none;
-  border: 1px solid var(--st-line-2);
-  background: var(--st-hover);
-  color: var(--st-ink-2);
-  min-height: var(--op-control-lg, 32px);
+  width: var(--op-control-md, 28px);
+  height: var(--op-control-md, 28px);
   min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  border-radius: var(--op-control-radius, 8px);
-  padding: 5px 12px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--st-ink-3);
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font: inherit;
-  font-size: 12px;
-  font-weight: 500;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 var(--st-rim);
+  flex-shrink: 0;
   transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
 }
+.dock-tool-btn:hover,
 .close-btn:hover {
   color: var(--st-ink-1);
-  border-color: var(--st-accent-line);
+  background: var(--st-hover);
+  border-color: var(--st-line-1);
+}
+.dock-tool-btn[aria-pressed="true"] {
+  color: var(--st-ink-1);
   background: var(--st-accent-soft);
+  border-color: var(--st-accent-line);
+}
+.dock-tool-ico,
+.close-ico {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+.toast-pill {
+  font-size: 11px;
+  color: var(--st-accent);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .body {
@@ -402,9 +639,9 @@ const SHADOW_CSS = `
 .acc-pill:disabled, .seg button:disabled { cursor: not-allowed; opacity: 0.65; }
 .specimen {
   flex: none;
-  border-radius: 13px;
+  border-radius: var(--st-r-card, 12px);
   border: 1px solid var(--st-line-2);
-  box-shadow: inset 0 1px 0 var(--st-rim);
+  box-shadow: var(--st-card-shadow);
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
@@ -437,20 +674,36 @@ const SHADOW_CSS = `
 /* Frosted Group Card with Hairline Item Rhythm */
 .group {
   border: 1px solid var(--st-line-1);
-  background: var(--st-card-bg);
-  box-shadow: inset 0 1px 0 var(--st-rim);
-  border-radius: 13px;
+  background-color: var(--st-card-bg);
+  background-image: var(--st-card-sheen);
+  box-shadow: var(--st-card-shadow);
+  border-radius: var(--st-r-card, 12px);
   padding: 13px 15px;
   display: flex;
   flex-direction: column;
   gap: 11px;
+  transition: border-color 160ms ease, background-color 200ms ease, box-shadow 180ms ease;
 }
 .group-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.055em;
   color: var(--st-ink-3);
+}
+.group-idx {
+  font-family: var(--op-font-mono, ui-monospace, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--st-ink-3);
+  opacity: 0.85;
+  flex: none;
+}
+.group-heading {
+  min-width: 0;
 }
 .row { display: flex; flex-direction: column; gap: 6px; }
 .row-inline { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
@@ -513,8 +766,10 @@ const SHADOW_CSS = `
 .pal-card {
   appearance: none;
   border: 1px solid var(--st-line-1);
-  background: var(--st-hover);
-  border-radius: 11px;
+  background-color: var(--st-subcard-bg);
+  background-image: var(--st-card-sheen);
+  box-shadow: inset 0 1px 0 var(--st-rim);
+  border-radius: calc(var(--st-r-card, 12px) - 2px);
   padding: 8px;
   color: var(--st-ink-1);
   cursor: pointer;
@@ -526,11 +781,13 @@ const SHADOW_CSS = `
 }
 .pal-card:hover:where(:not(:disabled)) {
   border-color: var(--st-line-3);
+  background-color: var(--st-card-hover-bg);
+  box-shadow: inset 0 1px 0 var(--st-rim), 0 6px 16px -6px var(--st-card-hover-glow);
 }
 .pal-card[aria-pressed="true"] {
   border-color: var(--st-accent);
-  background: var(--st-accent-soft);
-  box-shadow: 0 0 0 1px var(--st-accent-line), inset 0 1px 0 var(--st-rim);
+  background-color: var(--st-accent-soft);
+  box-shadow: 0 0 0 1px var(--st-accent-line), inset 0 1px 0 var(--st-rim), 0 6px 18px -8px var(--st-accent-soft);
 }
 .pal-swatch {
   height: 28px;
@@ -813,9 +1070,10 @@ const SHADOW_CSS = `
   min-height: 98px;
   resize: vertical;
   padding: 9px 11px;
-  border-radius: 10px;
+  border-radius: calc(var(--st-r-card, 12px) - 2px);
   border: 1px solid var(--st-line-2);
   background: var(--st-input-bg);
+  box-shadow: inset 0 1px 0 var(--st-rim);
   color: var(--st-ink-1);
   font-family: var(--op-font-mono, "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace);
   font-size: 11.5px;
@@ -835,9 +1093,10 @@ const SHADOW_CSS = `
   justify-content: space-between;
   gap: 8px;
   padding: 8px 11px;
-  border-radius: 10px;
+  border-radius: calc(var(--st-r-card, 12px) - 2px);
   border: 1px solid var(--st-line-1);
-  background: var(--st-hover);
+  background: var(--st-subcard-bg);
+  box-shadow: inset 0 1px 0 var(--st-rim);
 }
 .cg-row[data-sev="warn"] { border-color: rgba(245, 158, 11, 0.36); background: rgba(245, 158, 11, 0.09); }
 .cg-info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -858,24 +1117,29 @@ const SHADOW_CSS = `
 .backdrop[data-light="1"] .cg-row[data-sev="warn"] .cg-badge { color: #B45309; }
 .notice { font-size: 11.5px; line-height: 1.55; color: var(--st-ink-3); }
 
-/* Frosted Search Capsule (aligned with Model Picker search input) */
+/* Swiss Optical v3 Inline Search Row + Modified Filter Pill */
 .search-wrap {
   position: relative;
-  padding: 10px 18px;
+  padding: 8px 16px;
   flex: none;
   border-bottom: 1px solid var(--st-line-1);
+  display: flex;
+  align-items: center;
+  gap: 8px;
   z-index: 3;
 }
 .search-field {
   position: relative;
   display: flex;
   align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .search-ico {
   position: absolute;
-  left: 11px;
-  width: 14px;
-  height: 14px;
+  left: 10px;
+  width: 13.5px;
+  height: 13.5px;
   color: var(--st-ink-3);
   pointer-events: none;
 }
@@ -883,12 +1147,26 @@ const SHADOW_CSS = `
   width: 100%;
   font: inherit;
   font-size: 12.5px;
-  padding: 7px 12px 7px 32px;
-  border: 1px solid var(--st-line-2);
-  border-radius: 10px;
+  padding: 6px 10px 6px 30px;
+  border: 1px solid var(--st-line-1);
+  border-radius: var(--st-r-ctrl, 8px);
   color: var(--st-ink-1);
   background: var(--st-input-bg);
+  box-shadow: inset 0 1px 0 var(--st-rim);
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+.backdrop[data-side="1"] .op-settings-search {
+  border-color: var(--st-line-1);
+  background: var(--st-input-bg);
+  padding-left: 30px;
+}
+.backdrop[data-side="1"] .search-ico {
+  left: 10px;
+}
+.backdrop[data-side="1"] .op-settings-search:focus {
+  border-color: var(--st-accent-line);
+  background: var(--st-input-bg);
+  box-shadow: 0 0 0 2px var(--st-accent-soft);
 }
 .op-settings-search::placeholder {
   color: var(--st-ink-3);
@@ -898,9 +1176,267 @@ const SHADOW_CSS = `
   border-color: var(--st-accent);
   box-shadow: 0 0 0 2px var(--st-accent-soft);
 }
+.dock-mod-pill {
+  appearance: none;
+  flex: none;
+  min-height: var(--op-control-sm, 24px);
+  padding: 2px 9px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--st-ink-3);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.dock-mod-pill:hover {
+  color: var(--st-ink-1);
+  background: var(--st-hover);
+  border-color: var(--st-line-1);
+}
+.dock-mod-pill:not([data-count="0"]) {
+  color: var(--st-ink-2);
+  background: var(--st-hover);
+  border-color: var(--st-line-1);
+}
+.dock-mod-pill[aria-pressed="true"] {
+  color: var(--st-ink-1);
+  background: var(--st-accent-soft);
+  border-color: var(--st-accent-line);
+  font-weight: 600;
+}
+.dock-mod-panel {
+  gap: 10px;
+}
+.dock-mod-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dock-mod-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dock-mod-reset-all,
+.dock-mod-back,
+.dock-mod-reset-one {
+  min-height: var(--op-control-sm, 24px);
+  padding: 3px 9px;
+  font-size: 11.5px;
+}
+.dock-mod-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dock-mod-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: calc(var(--st-r-card, 12px) - 2px);
+  border: 1px solid var(--st-line-1);
+  background: var(--st-subcard-bg);
+  box-shadow: inset 0 1px 0 var(--st-rim);
+}
+.dock-mod-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.dock-mod-lbl {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--st-ink-1);
+  overflow-wrap: anywhere;
+}
+.dock-mod-diff {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--st-ink-3);
+  font-family: var(--op-font-mono, ui-monospace, Consolas, monospace);
+}
+.dock-mod-key {
+  font-family: inherit;
+  color: var(--st-ink-3);
+}
+.dock-mod-val {
+  color: var(--st-ink-1);
+  font-weight: 600;
+}
+.dock-mod-arrow {
+  opacity: 0.6;
+}
+.dock-mod-def {
+  color: var(--st-ink-3);
+}
+.dock-mod-empty {
+  font-size: 12px;
+  color: var(--st-ink-3);
+  padding: 8px 2px;
+}
+
+/* Swiss Optical v3 Hero Visual Theme Showcase Cards */
+.swiss-hero-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.swiss-theme-card {
+  appearance: none;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--st-line-1);
+  border-radius: var(--st-r-card, 12px);
+  background-color: var(--st-subcard-bg);
+  background-image: var(--st-card-sheen);
+  box-shadow: inset 0 1px 0 var(--st-rim), 0 4px 14px -8px rgba(0, 0, 0, 0.30);
+  color: var(--st-ink-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease, transform 140ms ease;
+}
+.swiss-theme-card:hover {
+  border-color: var(--st-line-3);
+  background-color: var(--st-card-hover-bg);
+  box-shadow: inset 0 1px 0 var(--st-rim), 0 8px 20px -8px var(--st-card-hover-glow);
+}
+.swiss-theme-card[data-active="1"] {
+  border-color: var(--st-accent);
+  background-color: var(--st-accent-soft);
+  box-shadow: 0 0 0 1px var(--st-accent-line), inset 0 1px 0 var(--st-rim), 0 8px 22px -10px var(--st-accent-soft);
+}
+.backdrop[data-light="1"] .swiss-theme-card[data-active="1"] {
+  border-color: var(--st-accent);
+  box-shadow: 0 0 0 1px var(--st-accent-line), 0 4px 14px -6px rgba(15, 23, 42, 0.14);
+}
+.backdrop[data-wp="1"] .swiss-theme-card[data-active="1"] {
+  border-color: var(--st-accent);
+  box-shadow: 0 0 0 1px var(--st-accent-line), inset 0 1px 0 var(--st-rim), 0 6px 20px -8px var(--st-card-hover-glow);
+}
+.swiss-theme-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 360 / 114;
+  overflow: hidden;
+  border-bottom: 1px solid var(--st-line-1);
+  background: #0B0E14;
+}
+.backdrop[data-light="1"] .swiss-theme-art {
+  background: #EAEFF6;
+}
+.swiss-theme-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.swiss-theme-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  background: rgba(12, 13, 18, 0.72);
+  color: #EEF0F4;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+}
+.backdrop[data-light="1"] .swiss-theme-badge {
+  background: rgba(255, 255, 255, 0.86);
+  color: #16181D;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+.swiss-theme-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.swiss-theme-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.swiss-theme-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.swiss-theme-name {
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--st-ink-1);
+}
+.swiss-beta-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: var(--st-hover);
+  color: var(--st-ink-3);
+  border: 1px solid var(--st-line-1);
+}
+.swiss-theme-sub {
+  font-size: 11px;
+  color: var(--st-ink-3);
+  line-height: 1.38;
+}
+.swiss-theme-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid var(--st-line-2);
+  background: var(--st-hover);
+  color: var(--st-ink-2);
+  white-space: nowrap;
+}
+.swiss-theme-pill[data-active="1"] {
+  border-color: rgba(52, 211, 153, 0.34);
+  background: rgba(16, 185, 129, 0.14);
+  color: #34D399;
+}
+.backdrop[data-light="1"] .swiss-theme-pill[data-active="1"] {
+  border-color: rgba(5, 150, 105, 0.28);
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
 .search-hits {
   position: absolute;
-  inset: calc(100% - 3px) 18px auto;
+  inset: calc(100% - 2px) 16px auto;
   overflow: auto;
   max-height: min(305px, 40vh);
   padding: 5px;
@@ -938,16 +1474,16 @@ const SHADOW_CSS = `
   scroll-margin: 14px;
 }
 .stage-title, .stage-meta { min-width: 0; overflow-wrap: anywhere; }
-.close-btn { flex-shrink: 0; }
-.stage-head { flex: none; flex-wrap: wrap; }
-.stage-meta { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.stage-head { flex: none; flex-wrap: nowrap; }
+.stage-meta { margin-left: auto; flex: none; justify-content: flex-end; }
 .toast-pill:empty { display: none; }
 /* Keep the host inset measurable even while falling back to the centered dialog. */
 .backdrop[data-side] {
   padding: var(--dsh-frame-overlay-top, var(--dsh-windows-titlebar-height, 12px)) 12px 12px;
 }
 [data-side="0"] .dock { max-height: 100%; }
-.backdrop[data-side="1"][data-open="1"] {
+.backdrop[data-side="1"] {
+  padding: var(--dsh-frame-overlay-top, var(--dsh-windows-titlebar-height, 36px)) 0 0;
   justify-content: flex-end;
   align-items: flex-start;
   background: none;
@@ -958,24 +1494,165 @@ const SHADOW_CSS = `
 [data-side="1"] .dock {
   width: var(--panel-w);
   height: var(--panel-h);
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  border-radius: 12px 0 0 0;
+  border-right: 0;
+  border-bottom: 0;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-rows: minmax(0, 1fr);
+  transform: translate3d(100%, 0, 0);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, background-color 240ms ease, border-color 240ms ease;
+  box-shadow: -14px 0 44px -10px rgba(0, 0, 0, 0.54), inset 0 1px 0 var(--st-rim);
+}
+[data-side="1"][data-light="1"] .dock {
+  box-shadow: -10px 0 36px -12px rgba(15, 23, 42, 0.16), inset 0 1px 0 var(--st-rim);
+}
+[data-side="1"][data-pinned="1"] .dock {
+  border-radius: 0;
+  box-shadow: -1px 0 0 var(--st-line-2), inset 0 1px 0 var(--st-rim);
+}
+[data-side="1"][data-clamped="1"] .dock {
+  border-radius: 12px 0 0 12px;
+  border-bottom: 1px solid var(--st-line-2);
 }
 [data-side="1"][data-open="1"] .dock {
+  transform: translate3d(0, 0, 0);
   pointer-events: auto;
 }
-[data-side="1"] .rail {
-  padding: 7px 10px;
-  flex-direction: row;
-  border-right: 0;
-  border-bottom: 1px solid var(--st-line-1);
+[data-side="1"] .stage {
+  grid-column: 1;
+  grid-row: 1;
 }
-[data-side="1"] .nav { flex-direction: row; gap: 4px; }
-[data-side="1"] .nav-btn { width: auto; padding: 6px 10px; flex: none; white-space: nowrap; }
-[data-side="1"] .nav-btn[data-active="1"]::before { left: 22%; right: 22%; top: auto; bottom: 1px; width: auto; height: 2px; }
-[data-side="1"] .brand, [data-side="1"] .nav-icon { display: none; }
+[data-side="1"] .rail {
+  grid-column: 2;
+  grid-row: 1;
+  padding: 10px 4px 12px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 1px solid var(--st-line-1);
+  overflow-x: hidden;
+  overflow-y: auto;
+  gap: 8px;
+}
+[data-side="1"] .nav {
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  flex: 0 0 auto;
+}
+.rail-add-btn {
+  display: none;
+}
+[data-side="1"] .rail-add-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--st-ink-3);
+  cursor: pointer;
+  flex: none;
+  margin-top: auto;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+[data-side="1"] .rail-add-btn:hover {
+  color: var(--st-ink-1);
+  background: var(--st-hover);
+  border-color: var(--st-line-1);
+}
+[data-side="1"] .stage-head .toggle {
+  width: 32px;
+  height: 22px;
+}
+[data-side="1"] .stage-head .toggle::after {
+  width: 13px;
+  height: 13px;
+}
+[data-side="1"] .stage-head .toggle[aria-checked="true"]::after {
+  transform: translateX(13px);
+}
+[data-side="1"] .nav-btn {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 8px;
+  flex: none;
+  overflow: visible;
+}
+[data-side="1"] .nav-btn[data-active="1"] {
+  background: var(--st-accent-soft);
+  border-color: var(--st-accent-line);
+  box-shadow: inset 0 1px 0 var(--st-rim);
+}
+[data-side="1"] .nav-btn[data-active="1"]::before {
+  left: -4px;
+  right: auto;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  height: auto;
+  border-radius: 999px;
+  corner-shape: round !important;
+  background: var(--st-accent);
+  box-shadow: 0 0 8px var(--st-accent);
+}
+[data-side="1"][data-wp="1"] .nav-btn[data-active="1"]::before {
+  background: var(--st-accent);
+  box-shadow: 0 0 8px var(--st-accent);
+}
+[data-side="1"] .brand { display: none; }
+[data-side="1"] .nav-icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  opacity: 0.66;
+}
+[data-side="1"] .nav-btn:hover .nav-icon {
+  opacity: 0.94;
+}
+[data-side="1"] .nav-btn[data-active="1"] .nav-icon {
+  opacity: 1;
+  color: var(--st-accent);
+}
+[data-side="1"][data-wp="1"] .nav-btn[data-active="1"] .nav-icon {
+  color: var(--st-accent);
+}
+[data-side="1"] .nav-lbl,
+[data-side="1"] .master-lbl {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+[data-side="1"] .nav-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  margin-left: 0;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 14px;
+  text-align: center;
+}
 [data-side="1"] .row-inline, [data-side="1"] .actions, [data-side="1"] .seg { flex-wrap: wrap; }
-[data-side="1"] .body { padding: 12px 14px; }
+[data-side="1"] .body { padding: 12px 16px 20px; }
 .dock-resize { display: none; position: absolute; z-index: 5; inset: 10px auto 10px 0; width: 8px; cursor: ew-resize; touch-action: none; }
 [data-side="1"] .dock-resize { display: block; }
 .dock-resize:hover, .dock-resize:focus { background: var(--st-accent-soft); }
@@ -985,9 +1662,10 @@ const SHADOW_CSS = `
   flex-direction: column;
   gap: 8px;
   padding: 11px 13px;
-  border-radius: 12px;
+  border-radius: calc(var(--st-r-card, 12px) - 2px);
   border: 1px solid var(--st-line-1);
-  background: var(--st-card-bg);
+  background-color: var(--st-subcard-bg);
+  background-image: var(--st-card-sheen);
   box-shadow: inset 0 1px 0 var(--st-rim);
 }
 .wp-dna-head {
@@ -1053,8 +1731,10 @@ const SHADOW_CSS = `
   min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--st-line-1);
-  border-radius: 11px;
-  background: var(--st-hover);
+  border-radius: calc(var(--st-r-card, 12px) - 2px);
+  background-color: var(--st-subcard-bg);
+  background-image: var(--st-card-sheen);
+  box-shadow: inset 0 1px 0 var(--st-rim);
   color: var(--st-ink-1);
   font: inherit;
   text-align: left;
@@ -1063,12 +1743,13 @@ const SHADOW_CSS = `
 }
 .op-theme-gallery-card:hover {
   border-color: var(--st-line-3);
-  background: var(--st-elevated-bg);
+  background-color: var(--st-card-hover-bg);
+  box-shadow: inset 0 1px 0 var(--st-rim), 0 6px 16px -6px var(--st-card-hover-glow);
 }
 .op-theme-gallery-card[aria-pressed="true"] {
   border-color: var(--st-accent);
-  background: var(--st-accent-soft);
-  box-shadow: 0 0 0 1px var(--st-accent-line), inset 0 1px 0 var(--st-rim);
+  background-color: var(--st-accent-soft);
+  box-shadow: 0 0 0 1px var(--st-accent-line), inset 0 1px 0 var(--st-rim), 0 6px 18px -8px var(--st-accent-soft);
 }
 .op-theme-gallery-swatch {
   width: 34px;
@@ -1133,10 +1814,11 @@ const SHADOW_CSS = `
   gap: 10px;
   min-height: 38px;
   padding: 9px 14px;
-  border-radius: 12px;
+  border-radius: var(--st-r-card, 12px);
   border: 1px solid var(--st-line-1);
-  background: var(--st-card-bg);
-  box-shadow: inset 0 1px 0 var(--st-rim);
+  background-color: var(--st-card-bg);
+  background-image: var(--st-card-sheen);
+  box-shadow: var(--st-card-shadow);
 }
 .mascot-status-left {
   display: inline-flex;
@@ -1232,9 +1914,11 @@ const SHADOW_CSS = `
 .mascot-preset-card {
   appearance: none;
   padding: 11px 8px 10px;
-  border-radius: 11px;
+  border-radius: calc(var(--st-r-card, 12px) - 2px);
   border: 1px solid var(--st-line-1);
-  background: var(--st-hover);
+  background-color: var(--st-subcard-bg);
+  background-image: var(--st-card-sheen);
+  box-shadow: inset 0 1px 0 var(--st-rim);
   color: var(--ink-primary);
   display: flex;
   flex-direction: column;
@@ -1246,14 +1930,15 @@ const SHADOW_CSS = `
   transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
 }
 .mascot-preset-card:hover {
-  background: var(--st-elevated-bg);
+  background-color: var(--st-card-hover-bg);
   border-color: var(--hairline-strong);
+  box-shadow: inset 0 1px 0 var(--st-rim), 0 6px 16px -6px var(--st-card-hover-glow);
 }
 .mascot-preset-card[data-active="1"],
 .mascot-preset-card[aria-checked="true"] {
-  background: var(--st-accent-soft);
+  background-color: var(--st-accent-soft);
   border-color: var(--st-accent);
-  box-shadow: 0 0 0 1px var(--st-accent-line), inset 0 1px 0 var(--st-rim);
+  box-shadow: 0 0 0 1px var(--st-accent-line), inset 0 1px 0 var(--st-rim), 0 6px 18px -8px var(--st-accent-soft);
 }
 .mascot-preset-title {
   font-size: 12px;
@@ -1321,13 +2006,14 @@ const SHADOW_CSS = `
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: calc(var(--st-r-card, 12px) - 2px);
   border: 1px solid var(--st-line-1);
-  background: var(--st-hover);
+  background: var(--st-subcard-bg);
+  box-shadow: inset 0 1px 0 var(--st-rim);
 }
 .backdrop[data-light="1"] .mascot-lineup {
   border-color: rgba(15, 23, 42, 0.09);
-  background: var(--st-elevated-bg);
+  background: var(--st-subcard-bg);
 }
 .mascot-lineup-head {
   display: flex;
@@ -1406,9 +2092,10 @@ const SHADOW_CSS = `
 }
 .mascot-codex-host {
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: calc(var(--st-r-card, 12px) - 2px);
   border: 1px solid var(--sw-sep);
-  background: var(--st-hover);
+  background: var(--st-subcard-bg);
+  box-shadow: inset 0 1px 0 var(--st-rim);
 }
 .mascot-codex-host .prism-row-label {
   font-size: 13px;
@@ -1446,6 +2133,551 @@ const SHADOW_CSS = `
 .mascot-codex-host .prism-codex-pet-fill {
   corner-shape: round !important;
 }
+
+/* Wallpaper Engine Zone (Steam Workshop + DLC + Dynamic Scene Properties) */
+.op-we-zone {
+  gap: 12px;
+}
+.op-we-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--st-line-1);
+}
+.op-we-head-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.op-we-title {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--st-ink-1);
+  line-height: 1.32;
+}
+.op-we-subtitle {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--st-ink-3);
+  line-height: 1.48;
+}
+.op-we-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  border: 1px solid rgba(245, 196, 81, 0.28);
+  background: rgba(217, 158, 38, 0.14);
+  color: #F2BE4B;
+}
+.backdrop[data-light="1"] .op-we-badge[data-state="need-dlc"] {
+  border-color: rgba(217, 119, 6, 0.30);
+  background: rgba(217, 119, 6, 0.11);
+  color: #B45309;
+}
+.op-we-badge[data-state="ready"] {
+  border-color: rgba(52, 211, 153, 0.32);
+  background: rgba(16, 185, 129, 0.14);
+  color: #34D399;
+}
+.backdrop[data-light="1"] .op-we-badge[data-state="ready"] {
+  border-color: rgba(5, 150, 105, 0.28);
+  background: rgba(5, 150, 105, 0.10);
+  color: #047857;
+}
+.op-we-badge[data-state="live"] {
+  border-color: var(--st-accent-line);
+  background: var(--st-accent-soft);
+  color: var(--st-accent);
+  box-shadow: 0 0 12px -2px var(--st-accent-soft);
+}
+.op-we-subcard {
+  border: 1px solid var(--st-line-1);
+  border-radius: calc(var(--st-r-card, 12px) - 2px);
+  background: var(--st-subcard-bg);
+  box-shadow: inset 0 1px 0 var(--st-rim);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+.backdrop[data-light="1"] .op-we-subcard {
+  background: var(--st-subcard-bg);
+}
+.op-we-subcard[data-highlight="1"] {
+  border-color: rgba(245, 196, 81, 0.72);
+  box-shadow: 0 0 0 2px rgba(245, 196, 81, 0.20);
+}
+.op-we-workshop[data-open="0"] .op-we-caret {
+  transform: rotate(-90deg);
+}
+.op-we-collapse-btn {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--st-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: color 140ms ease;
+}
+.op-we-collapse-btn:hover {
+  color: var(--st-ink-1);
+}
+.op-we-subcard-title {
+  min-width: 0;
+}
+.op-we-caret {
+  font-size: 11px;
+  color: var(--st-ink-3);
+  transition: transform 160ms ease;
+}
+.op-we-collapse-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--st-line-1);
+}
+.op-we-collapse-body[hidden] {
+  display: none;
+}
+.op-we-input {
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 11px;
+  border-radius: var(--op-control-radius, 8px);
+  border: 1px solid var(--st-line-2);
+  background: var(--st-input-bg);
+  color: var(--st-ink-1);
+  font-family: var(--op-font-mono, ui-monospace, Consolas, monospace);
+  font-size: 12px;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.op-we-input::placeholder {
+  color: var(--st-ink-3);
+}
+.op-we-input:focus {
+  border-color: var(--st-accent);
+  box-shadow: 0 0 0 2px var(--st-accent-soft);
+}
+.op-we-root-input {
+  letter-spacing: 0.01em;
+}
+.op-we-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.op-we-btn {
+  appearance: none;
+  min-height: var(--op-control-lg, 32px);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 6px 12px;
+  border-radius: var(--op-control-radius, 8px);
+  border: 1px solid var(--st-line-2);
+  background: var(--st-hover);
+  color: var(--st-ink-1);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--st-rim);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.op-we-btn:hover:not(:disabled) {
+  border-color: var(--st-accent-line);
+  background: var(--st-accent-soft);
+}
+.op-we-btn-primary {
+  background: var(--st-elevated-bg);
+  border-color: var(--st-line-3);
+  font-weight: 600;
+}
+.op-we-btn-primary:hover:not(:disabled) {
+  border-color: var(--st-accent);
+  background: var(--st-accent-soft);
+}
+.op-we-btn-danger {
+  border-color: rgba(239, 68, 68, 0.30);
+  background: rgba(239, 68, 68, 0.12);
+  color: #F87171;
+}
+.backdrop[data-light="1"] .op-we-btn-danger {
+  border-color: rgba(220, 38, 38, 0.26);
+  background: rgba(220, 38, 38, 0.08);
+  color: #DC2626;
+}
+.op-we-btn-sm {
+  min-height: var(--op-control-sm, 24px);
+  padding: 3px 8px;
+  font-size: 11px;
+}
+.op-we-status-line {
+  font-size: 11.5px;
+  color: var(--st-ink-3);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.op-we-status-line[hidden] {
+  display: none;
+}
+.op-we-status-line[data-tone="ok"] {
+  color: #34D399;
+}
+.backdrop[data-light="1"] .op-we-status-line[data-tone="ok"] {
+  color: #047857;
+}
+.op-we-status-line[data-tone="error"] {
+  color: #F87171;
+}
+.backdrop[data-light="1"] .op-we-status-line[data-tone="error"] {
+  color: #DC2626;
+}
+.op-we-dlc {
+  gap: 0;
+}
+.op-we-zip-input {
+  display: none;
+}
+.op-we-dlc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.op-we-dlc-note {
+  font-size: 12px;
+  color: var(--st-ink-2);
+  line-height: 1.5;
+}
+.op-we-dlc-ready-row {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.op-we-dlc-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11.5px;
+}
+.op-we-dlc-ver {
+  font-weight: 600;
+  color: var(--st-ink-1);
+  font-family: var(--op-font-mono, ui-monospace, Consolas, monospace);
+}
+.op-we-we-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--st-ink-3);
+}
+.op-we-we-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round !important;
+  flex: none;
+  background: #64748B;
+}
+.op-we-we-dot[data-found="1"] {
+  background: #22C55E;
+  box-shadow: 0 0 6px rgba(34, 197, 94, 0.55);
+}
+.op-we-we-dot[data-found="0"] {
+  background: #F59E0B;
+}
+.op-we-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.op-we-gallery[hidden] {
+  display: none;
+}
+.op-we-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.op-we-filters {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.op-we-filter-pill {
+  appearance: none;
+  min-height: var(--op-control-sm, 24px);
+  padding: 3px 10px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  border: 1px solid var(--st-line-1);
+  background: var(--st-hover);
+  color: var(--st-ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.op-we-filter-pill:hover {
+  color: var(--st-ink-1);
+  border-color: var(--st-line-3);
+}
+.op-we-filter-pill[aria-pressed="true"] {
+  border-color: var(--st-accent);
+  background: var(--st-accent-soft);
+  color: var(--st-ink-1);
+  font-weight: 600;
+}
+.op-we-search-input {
+  flex: 1 1 130px;
+  min-width: 110px;
+  min-height: var(--op-control-md, 28px);
+  padding: 4px 10px;
+  font-family: inherit;
+}
+.op-we-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.op-we-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: calc(var(--st-r-card, 12px) - 2px);
+  border: 1px solid var(--st-line-1);
+  background-color: var(--st-subcard-bg);
+  background-image: var(--st-card-sheen);
+  box-shadow: inset 0 1px 0 var(--st-rim);
+  overflow: hidden;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+.op-we-card:hover {
+  border-color: var(--st-line-3);
+  background-color: var(--st-card-hover-bg);
+  box-shadow: inset 0 1px 0 var(--st-rim), 0 6px 16px -6px var(--st-card-hover-glow);
+}
+.op-we-card[data-active="1"] {
+  border-color: var(--st-accent);
+  background-color: var(--st-accent-soft);
+  box-shadow: 0 0 0 1px var(--st-accent-line), inset 0 1px 0 var(--st-rim);
+}
+.op-we-card-media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: rgba(0, 0, 0, 0.34);
+  overflow: hidden;
+}
+.op-we-card-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.op-we-card-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--st-ink-3);
+}
+.op-we-type-tag {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: rgba(10, 12, 18, 0.78);
+  color: #F1F5F9;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.op-we-card-body {
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+}
+.op-we-card-title {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--st-ink-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.op-we-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: auto;
+}
+.op-we-empty {
+  font-size: 11.5px;
+  color: var(--st-ink-3);
+  padding: 6px 2px;
+}
+.op-we-empty[hidden] {
+  display: none;
+}
+.op-we-props {
+  gap: 10px;
+}
+.op-we-props[hidden] {
+  display: none;
+}
+.op-we-props-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--st-line-1);
+}
+.op-we-props-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--st-ink-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.op-we-props-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.op-we-props-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.op-we-prop-sep {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--st-ink-3);
+  padding-top: 6px;
+  border-top: 1px solid var(--st-line-1);
+}
+.op-we-prop-sep[hidden] {
+  display: none;
+}
+.op-we-prop-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.op-we-prop-row[hidden] {
+  display: none;
+}
+.op-we-prop-row-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.op-we-prop-row-inline[hidden] {
+  display: none;
+}
+.op-we-prop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.op-we-prop-lbl {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--st-ink-1);
+}
+.op-we-prop-val {
+  font-size: 11px;
+  font-family: var(--op-font-mono, ui-monospace, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+  color: var(--st-ink-2);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--st-track-bg);
+  border: 1px solid var(--st-line-1);
+}
+.op-we-slider {
+  width: 100%;
+}
+.op-we-checkbox {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--st-accent);
+  cursor: pointer;
+  flex: none;
+}
+.op-we-select {
+  width: 100%;
+  min-height: var(--op-control-lg, 32px);
+  padding: 5px 9px;
+  border-radius: var(--op-control-radius, 8px);
+  border: 1px solid var(--st-line-2);
+  background: var(--st-input-bg);
+  color: var(--st-ink-1);
+  font: inherit;
+  font-size: 12px;
+}
+.op-we-color-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.op-we-color {
+  width: 34px;
+  height: 24px;
+  padding: 1px;
+  border-radius: 6px;
+  border: 1px solid var(--st-line-2);
+  background: var(--st-input-bg);
+  cursor: pointer;
+}
+@media (max-width: 440px) {
+  .op-we-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 620px) {
   .dock { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .rail { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--st-line-1); padding: 8px; }
@@ -1476,7 +2708,7 @@ const SHADOW_CSS = `
   .wp-apply:focus-visible { outline-offset: -3px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .backdrop:not([data-motion="off"]) :is(.btn, .nav-btn, .close-btn, .seg button, .acc-pill, .prism-codex-btn):not(:disabled) {
+  .backdrop:not([data-motion="off"]) :is(.btn, .nav-btn, .close-btn, .dock-tool-btn, .dock-mod-pill, .seg button, .acc-pill, .prism-codex-btn, .op-we-btn, .op-we-filter-pill):not(:disabled) {
     transition:
       scale 240ms var(--op-ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1)),
       background-color 140ms ease,
@@ -1484,19 +2716,19 @@ const SHADOW_CSS = `
       color 140ms ease,
       box-shadow 140ms ease;
   }
-  .backdrop:not([data-motion="off"]) :is(.btn, .nav-btn, .close-btn, .seg button, .acc-pill, .prism-codex-btn):not(:disabled):active {
+  .backdrop:not([data-motion="off"]) :is(.btn, .nav-btn, .close-btn, .dock-tool-btn, .dock-mod-pill, .seg button, .acc-pill, .prism-codex-btn, .op-we-btn, .op-we-filter-pill):not(:disabled):active {
     scale: 0.94;
     transition-duration: 65ms;
     transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
   }
-  .backdrop:not([data-motion="off"]) :is(.wp-card, .mascot-preset-card):not(:disabled) {
+  .backdrop:not([data-motion="off"]) :is(.wp-card, .mascot-preset-card, .swiss-theme-card):not(:disabled) {
     transition:
       scale 220ms var(--op-ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1)),
       border-color 140ms ease,
       background-color 140ms ease,
       box-shadow 140ms ease;
   }
-  .backdrop:not([data-motion="off"]) :is(.wp-card, .mascot-preset-card):not(:disabled):active {
+  .backdrop:not([data-motion="off"]) :is(.wp-card, .mascot-preset-card, .swiss-theme-card):not(:disabled):active {
     scale: 0.985;
     transition-duration: 65ms;
     transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
@@ -1554,17 +2786,271 @@ function dockSvg(paths, className) {
   return svg
 }
 
+function studioSvgEl(tag, attrs, children) {
+  const el = document.createElementNS(DOCK_SVG_NS, tag)
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === undefined || v === null) continue
+      el.setAttribute(k, String(v))
+    }
+  }
+  if (Array.isArray(children)) {
+    for (const child of children) {
+      if (child) el.appendChild(child)
+    }
+  }
+  return el
+}
+
+function studioBuildClassicArtwork(isLight) {
+  const p = isLight ? 'cl' : 'cd'
+  const defs = studioSvgEl('defs', null, [
+    studioSvgEl('linearGradient', { id: `${p}-bg`, x1: '0%', y1: '0%', x2: '100%', y2: '100%' }, isLight ? [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#DCE5F0' }),
+      studioSvgEl('stop', { offset: '55%', 'stop-color': '#EEF3F9' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#D7E1EE' }),
+    ] : [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#0B0F18' }),
+      studioSvgEl('stop', { offset: '52%', 'stop-color': '#141B29' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#0B0E15' }),
+    ]),
+    studioSvgEl('radialGradient', { id: `${p}-glow`, cx: '34%', cy: '44%', r: '52%' }, isLight ? [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#FFFFFF', 'stop-opacity': '0.95' }),
+      studioSvgEl('stop', { offset: '60%', 'stop-color': '#CBD8EC', 'stop-opacity': '0.35' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#CBD8EC', 'stop-opacity': '0' }),
+    ] : [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#60A5FA', 'stop-opacity': '0.32' }),
+      studioSvgEl('stop', { offset: '48%', 'stop-color': '#A78BFA', 'stop-opacity': '0.14' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#0B0F18', 'stop-opacity': '0' }),
+    ]),
+    studioSvgEl('linearGradient', { id: `${p}-prism-l`, x1: '0%', y1: '0%', x2: '100%', y2: '100%' }, isLight ? [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#FFFFFF', 'stop-opacity': '0.96' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#CFDCEB', 'stop-opacity': '0.82' }),
+    ] : [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#60A5FA', 'stop-opacity': '0.46' }),
+      studioSvgEl('stop', { offset: '58%', 'stop-color': '#1E293B', 'stop-opacity': '0.86' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#0F172A', 'stop-opacity': '0.95' }),
+    ]),
+    studioSvgEl('linearGradient', { id: `${p}-prism-r`, x1: '0%', y1: '0%', x2: '100%', y2: '100%' }, isLight ? [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#E2EAF4', 'stop-opacity': '0.88' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#BCC9DA', 'stop-opacity': '0.78' }),
+    ] : [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#93C5FD', 'stop-opacity': '0.32' }),
+      studioSvgEl('stop', { offset: '50%', 'stop-color': '#334155', 'stop-opacity': '0.72' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#0B101C', 'stop-opacity': '0.92' }),
+    ]),
+    studioSvgEl('linearGradient', { id: `${p}-slab`, x1: '0%', y1: '0%', x2: '100%', y2: '100%' }, isLight ? [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#FFFFFF' }),
+      studioSvgEl('stop', { offset: '68%', 'stop-color': '#F3F6FA' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#E4EBF4' }),
+    ] : [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#232735' }),
+      studioSvgEl('stop', { offset: '52%', 'stop-color': '#151822' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#0D1017' }),
+    ]),
+    studioSvgEl('linearGradient', { id: `${p}-rim`, x1: '0%', y1: '0%', x2: '100%', y2: '0%' }, isLight ? [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#93C5FD', 'stop-opacity': '0.65' }),
+      studioSvgEl('stop', { offset: '50%', 'stop-color': '#FFFFFF', 'stop-opacity': '0.9' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#CBD5E1', 'stop-opacity': '0.5' }),
+    ] : [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#60A5FA', 'stop-opacity': '0.88' }),
+      studioSvgEl('stop', { offset: '38%', 'stop-color': '#C084FC', 'stop-opacity': '0.78' }),
+      studioSvgEl('stop', { offset: '74%', 'stop-color': '#F59E0B', 'stop-opacity': '0.72' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#38BDF8', 'stop-opacity': '0.28' }),
+    ]),
+  ])
+  return studioSvgEl('svg', {
+    class: 'swiss-theme-svg',
+    viewBox: '0 0 360 114',
+    preserveAspectRatio: 'xMidYMid slice',
+    'aria-hidden': 'true',
+  }, [
+    defs,
+    studioSvgEl('rect', { x: '0', y: '0', width: '360', height: '114', fill: `url(#${p}-bg)` }),
+    studioSvgEl('rect', { x: '0', y: '0', width: '360', height: '114', fill: `url(#${p}-glow)` }),
+    // Studio table surface & subtle perspective reflection
+    studioSvgEl('polygon', {
+      points: '0,68 360,54 360,114 0,114',
+      fill: isLight ? 'rgba(255,255,255,0.44)' : 'rgba(255,255,255,0.03)',
+    }),
+    // Soft floor shadow under prism & slab
+    studioSvgEl('ellipse', {
+      cx: '104', cy: '86', rx: '48', ry: '11',
+      fill: isLight ? 'rgba(30,41,59,0.12)' : 'rgba(0,0,0,0.52)',
+    }),
+    studioSvgEl('ellipse', {
+      cx: '214', cy: '94', rx: '96', ry: '16',
+      fill: isLight ? 'rgba(30,41,59,0.14)' : 'rgba(0,0,0,0.62)',
+    }),
+    // Refracted spectrum caustic light beam on studio table
+    studioSvgEl('polygon', {
+      points: '64,84 128,60 172,72 108,98',
+      fill: isLight ? 'rgba(147,197,253,0.18)' : 'rgba(96,165,250,0.16)',
+    }),
+    // Isometric glass triangular prism
+    studioSvgEl('polygon', {
+      points: '106,10 66,80 112,84',
+      fill: `url(#${p}-prism-l)`,
+      stroke: isLight ? 'rgba(255,255,255,0.9)' : 'rgba(147,197,253,0.48)',
+      'stroke-width': '1',
+    }),
+    studioSvgEl('polygon', {
+      points: '106,10 112,84 156,56 146,12',
+      fill: `url(#${p}-prism-r)`,
+      stroke: isLight ? 'rgba(255,255,255,0.75)' : 'rgba(196,181,253,0.34)',
+      'stroke-width': '1',
+    }),
+    studioSvgEl('line', {
+      x1: '106', y1: '10', x2: '112', y2: '84',
+      stroke: isLight ? '#FFFFFF' : 'rgba(224,242,254,0.76)',
+      'stroke-width': '1.2',
+    }),
+    // Sleek rounded obsidian / porcelain hardware slab
+    studioSvgEl('rect', {
+      x: '130', y: '40', width: '170', height: '54', rx: '20',
+      fill: `url(#${p}-slab)`,
+      stroke: isLight ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.12)',
+      'stroke-width': '1',
+    }),
+    // Top specular highlight bevel on slab
+    studioSvgEl('rect', {
+      x: '136', y: '43', width: '158', height: '42', rx: '16',
+      fill: 'none',
+      stroke: isLight ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.06)',
+      'stroke-width': '1',
+    }),
+    // Prismatic edge reflection along lower slab rim
+    studioSvgEl('path', {
+      d: 'M146 93 H282',
+      fill: 'none',
+      stroke: `url(#${p}-rim)`,
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+    }),
+  ])
+}
+
+function studioBuildBorealisArtwork(isLight) {
+  const p = isLight ? 'bl' : 'bd'
+  const defs = studioSvgEl('defs', null, [
+    studioSvgEl('linearGradient', { id: `${p}-bg`, x1: '0%', y1: '0%', x2: '100%', y2: '100%' }, isLight ? [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#FAF1E6' }),
+      studioSvgEl('stop', { offset: '55%', 'stop-color': '#F5E5D5' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#F8EBDC' }),
+    ] : [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#090E1B' }),
+      studioSvgEl('stop', { offset: '56%', 'stop-color': '#111C32' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#0B1221' }),
+    ]),
+    studioSvgEl('radialGradient', { id: `${p}-aurora`, cx: '68%', cy: '36%', r: '44%' }, isLight ? [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#FFF7ED', 'stop-opacity': '0.96' }),
+      studioSvgEl('stop', { offset: '42%', 'stop-color': '#FDBA74', 'stop-opacity': '0.54' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#F5E5D5', 'stop-opacity': '0' }),
+    ] : [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#38BDF8', 'stop-opacity': '0.72' }),
+      studioSvgEl('stop', { offset: '38%', 'stop-color': '#3B82F6', 'stop-opacity': '0.38' }),
+      studioSvgEl('stop', { offset: '75%', 'stop-color': '#6366F1', 'stop-opacity': '0.12' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#090E1B', 'stop-opacity': '0' }),
+    ]),
+    studioSvgEl('linearGradient', { id: `${p}-disc`, x1: '15%', y1: '10%', x2: '88%', y2: '95%' }, isLight ? [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#FFF9F2' }),
+      studioSvgEl('stop', { offset: '62%', 'stop-color': '#F6E7D7' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#EAD4BF' }),
+    ] : [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#1D2230' }),
+      studioSvgEl('stop', { offset: '55%', 'stop-color': '#121620' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#0A0D14' }),
+    ]),
+    studioSvgEl('linearGradient', { id: `${p}-arc`, x1: '0%', y1: '0%', x2: '100%', y2: '100%' }, isLight ? [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#FDBA74', 'stop-opacity': '0.9' }),
+      studioSvgEl('stop', { offset: '50%', 'stop-color': '#FFFFFF', 'stop-opacity': '1' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#FB923C', 'stop-opacity': '0.6' }),
+    ] : [
+      studioSvgEl('stop', { offset: '0%', 'stop-color': '#7DD3FC', 'stop-opacity': '0.96' }),
+      studioSvgEl('stop', { offset: '48%', 'stop-color': '#38BDF8', 'stop-opacity': '0.92' }),
+      studioSvgEl('stop', { offset: '100%', 'stop-color': '#6366F1', 'stop-opacity': '0.45' }),
+    ]),
+  ])
+  const children = [
+    defs,
+    studioSvgEl('rect', { x: '0', y: '0', width: '360', height: '114', fill: `url(#${p}-bg)` }),
+    studioSvgEl('rect', { x: '0', y: '0', width: '360', height: '114', fill: `url(#${p}-aurora)` }),
+    // Layered kiln-ceramic wave ribbons
+    studioSvgEl('path', {
+      d: 'M-10 74 C 60 80, 118 42, 198 32 C 254 25, 310 52, 370 72 L 370 118 L -10 118 Z',
+      fill: isLight ? '#E08E6D' : '#C87456',
+      opacity: isLight ? '0.92' : '0.88',
+    }),
+    studioSvgEl('path', {
+      d: 'M-10 86 C 64 92, 124 54, 206 42 C 266 34, 318 64, 370 86 L 370 118 L -10 118 Z',
+      fill: isLight ? '#9E99BD' : '#58678C',
+      opacity: '0.92',
+    }),
+    studioSvgEl('path', {
+      d: 'M-10 98 C 72 104, 134 66, 214 54 C 276 46, 326 78, 370 98 L 370 118 L -10 118 Z',
+      fill: isLight ? '#9FBAA9' : '#2C6975',
+      opacity: '0.94',
+    }),
+    // Rising ceramic sphere / sun disc
+    studioSvgEl('circle', {
+      cx: '220', cy: '98', r: '64',
+      fill: `url(#${p}-disc)`,
+      stroke: isLight ? 'rgba(255,255,255,0.86)' : 'rgba(255,255,255,0.12)',
+      'stroke-width': '1',
+    }),
+    // Glowing aurora / sunrise horizon rim arc
+    studioSvgEl('path', {
+      d: 'M172 54 A 64 64 0 0 1 281 76',
+      fill: 'none',
+      stroke: `url(#${p}-arc)`,
+      'stroke-width': isLight ? '2.4' : '2.6',
+      'stroke-linecap': 'round',
+    }),
+  ]
+  if (isLight) {
+    // Subtle sunlit porcelain cloud-scallop accents in top-right matching light Borealis cover
+    children.push(
+      studioSvgEl('circle', { cx: '312', cy: '26', r: '26', fill: '#F9ECE0', stroke: 'rgba(217,119,87,0.18)', 'stroke-width': '1' }),
+      studioSvgEl('circle', { cx: '344', cy: '44', r: '24', fill: '#F6E5D4', stroke: 'rgba(217,119,87,0.16)', 'stroke-width': '1' }),
+    )
+  }
+  return studioSvgEl('svg', {
+    class: 'swiss-theme-svg',
+    viewBox: '0 0 360 114',
+    preserveAspectRatio: 'xMidYMid slice',
+    'aria-hidden': 'true',
+  }, children)
+}
+
+function studioNumberSections(container) {
+  let idx = 0
+  for (const titleEl of container.querySelectorAll('.group-title')) {
+    if (titleEl.querySelector('.group-idx')) continue
+    idx += 1
+    const raw = titleEl.textContent || ''
+    const num = String(idx).padStart(2, '0')
+    titleEl.textContent = ''
+    titleEl.append(
+      dockEl('span', { className: 'group-idx', 'aria-hidden': 'true', text: `${num} /` }),
+      dockEl('span', { className: 'group-heading', text: raw }),
+    )
+  }
+}
+
 export function createStudioPanel(store, services = {}) {
   const wallpaperSvc = services.wallpaper || null
   const mascotSvc = services.mascots || null
   const uxSvc = services.uxEnhancements || null
   const conflictSvc = services.conflictGuard || null
   const hotReloadSvc = services.hotReload || null
+  const hostCtx = services.ctx || null
   let host = null
   let shadow = null
   let backdrop = null
   let isOpen = false
   let activeTab = 'appearance'
+  let ghostMode = false
+  let modifiedOnly = false
   let statusText = ''
   let statusTimer = null
   let activeSlider = null
@@ -1578,9 +3064,67 @@ export function createStudioPanel(store, services = {}) {
   let keepCssDraft = false
   let stopPlacement = null
   let stopCompanions = null
+  let weZoneCtrl = null
+  let dockAnimTimer = null
+  let lastPublishedOpen = false
+  let lastHostPush = false
   let currentTab = activeTab
   let selectedWallpaperIds = new Set()
   const index = prismSettingIndex(DOCK_TABS, services)
+
+  const syncHostDockLayout = ({ open = false, side = false, push = false, width = 0, resizing = false, animate = false, disposing = false } = {}) => {
+    const root = typeof document !== 'undefined' ? document.documentElement : null
+    if (!root) return
+    const nextPush = Boolean(open && side && push && width > 0)
+    if (open) root.setAttribute('data-dsh-prism-dock-open', '1')
+    else root.removeAttribute('data-dsh-prism-dock-open')
+
+    if (nextPush) {
+      root.setAttribute('data-dsh-prism-dock-push', '1')
+      root.style?.setProperty?.('--op-studio-dock-w', `${Math.round(width)}px`)
+    } else {
+      root.removeAttribute('data-dsh-prism-dock-push')
+      root.style?.removeProperty?.('--op-studio-dock-w')
+    }
+
+    if (resizing && nextPush) root.setAttribute('data-dsh-prism-dock-resizing', '1')
+    else root.removeAttribute('data-dsh-prism-dock-resizing')
+
+    if (disposing) {
+      lastHostPush = false
+      if (dockAnimTimer) { clearTimeout(dockAnimTimer); dockAnimTimer = null }
+      root.removeAttribute('data-dsh-prism-dock-anim')
+    } else if (animate || nextPush !== lastHostPush) {
+      lastHostPush = nextPush
+      if (dockAnimTimer) { clearTimeout(dockAnimTimer); dockAnimTimer = null }
+      if (!resizing) {
+        root.setAttribute('data-dsh-prism-dock-anim', '1')
+        dockAnimTimer = setTimeout(() => {
+          dockAnimTimer = null
+          if (typeof document !== 'undefined') {
+            document.documentElement?.removeAttribute?.('data-dsh-prism-dock-anim')
+          }
+        }, 260)
+      }
+    }
+
+    if (open !== lastPublishedOpen) {
+      lastPublishedOpen = open
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+        try {
+          window.dispatchEvent(new CustomEvent('dsh-prism-studio-state', {
+            detail: { open, side, push: nextPush, width: nextPush ? Math.round(width) : 0 },
+          }))
+        } catch { /* ignore */ }
+      }
+    }
+  }
+
+  const disposeWeZone = () => {
+    if (!weZoneCtrl) return
+    try { weZoneCtrl.dispose() } catch { /* ignore */ }
+    weZoneCtrl = null
+  }
 
   const setToast = (msg) => {
     statusText = msg
@@ -1595,12 +3139,40 @@ export function createStudioPanel(store, services = {}) {
 
   const switchTab = (id) => {
     captureCancel?.()
+    modifiedOnly = false
     activeTab = id
     render()
     shadow.querySelector('.nav-btn[data-active="1"]')?.focus({ preventScroll: true })
   }
 
-  const searchBar = (t) => {
+  const toggleHostTheme = () => {
+    const isLightNow = !(document.body && document.body.hasAttribute('data-ds-dark-theme'))
+    const nextTheme = isLightNow ? 'dark' : 'light'
+    let themeSvc = null
+    try {
+      themeSvc = typeof hostCtx?.get === 'function' ? hostCtx.get('theme') : hostCtx?.theme
+    } catch { themeSvc = null }
+    if (themeSvc && typeof themeSvc.setTheme === 'function') {
+      try {
+        themeSvc.setTheme(nextTheme)
+        return
+      } catch { /* fall through */ }
+    }
+    const nativeBtn = document.querySelector?.('[data-theme-toggle], button[data-testid="theme-toggle"]')
+    if (nativeBtn && typeof nativeBtn.click === 'function') {
+      try { nativeBtn.click() } catch { /* ignore */ }
+      const stillLight = !(document.body && document.body.hasAttribute('data-ds-dark-theme'))
+      if (stillLight !== isLightNow) return
+    }
+    if (document.body) {
+      if (isLightNow) document.body.setAttribute('data-ds-dark-theme', '')
+      else document.body.removeAttribute('data-ds-dark-theme')
+      syncBackdropAttrs()
+      updateThemeVisuals(!isLightNow)
+    }
+  }
+
+  const searchBar = (t, modInfo) => {
     const input = dockEl('input', {
       className: 'op-settings-search', type: 'search', placeholder: t('dockFind'),
       'aria-label': t('dockSearch'), autocomplete: 'off', role: 'combobox',
@@ -1667,7 +3239,23 @@ export function createStudioPanel(store, services = {}) {
       dockSvg(['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M20 20l-4.2-4.2'], 'search-ico'),
       input,
     ])
-    const bar = dockEl('div', { className: 'search-wrap' }, [searchField, list])
+    const modCount = modInfo ? modInfo.count : 0
+    const modText = modCount > 0
+      ? t('dockModPill').replace('{n}', String(modCount))
+      : t('dockModEmpty')
+    const modPill = dockEl('button', {
+      type: 'button',
+      className: 'dock-mod-pill',
+      'data-count': String(modCount),
+      'aria-pressed': modifiedOnly ? 'true' : 'false',
+      title: t('dockModTitle').replace('{n}', String(modCount)),
+      text: modText,
+      onClick: () => {
+        modifiedOnly = !modifiedOnly
+        render()
+      },
+    })
+    const bar = dockEl('div', { className: 'search-wrap' }, [searchField, modPill, list])
     bar.addEventListener('focusout', e => { if (!bar.contains(e.relatedTarget)) hide() })
     return bar
   }
@@ -1714,7 +3302,10 @@ export function createStudioPanel(store, services = {}) {
 
   const bindPlacement = (dock, grip, cfg, t) => {
     backdrop.removeAttribute('data-side')
+    backdrop.removeAttribute('data-clamped')
+    backdrop.removeAttribute('data-pinned')
     if (cfg.studioPlacement !== 'right') {
+      syncHostDockLayout({ open: isOpen, side: false, push: false, width: 0, resizing: false })
       setModal(dock, true)
       const reveal = () => revealNav(dock)
       reveal()
@@ -1727,59 +3318,114 @@ export function createStudioPanel(store, services = {}) {
     }
     backdrop.setAttribute('data-side', '0')
     let width = cfg.studioWidth || 480
-    const update = () => {
+    const isPinned = cfg.studioPinned !== false
+    let outsideDown = false
+    const isNodeInsideDockOrTrigger = (ev) => {
+      const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : null
+      const hit = (n) => {
+        if (!n || n === document || n === window) return false
+        if (n === host || n === dock) return true
+        if (typeof n.closest === 'function' && n.closest(`[data-op-ag-prism="1"], [data-op-ag-theme="1"], ${STUDIO_CHILD_MODAL}`)) return true
+        return Boolean(n.nodeType && host?.contains?.(n))
+      }
+      if (path && path.length) return path.some(hit)
+      return hit(ev?.target)
+    }
+    const onOutsidePointerDown = (ev) => {
+      outsideDown = Boolean(isOpen && backdrop?.dataset.side === '1' && !isPinned && !isNodeInsideDockOrTrigger(ev))
+    }
+    const onOutsideClick = (ev) => {
+      const shouldClose = outsideDown
+      outsideDown = false
+      if (!shouldClose || !isOpen || backdrop?.dataset.side !== '1' || isPinned) return
+      if (isNodeInsideDockOrTrigger(ev)) return
+      close()
+    }
+    if (!isPinned) {
+      document.addEventListener('pointerdown', onOutsidePointerDown, true)
+      document.addEventListener('click', onOutsideClick, true)
+    }
+    const measurePlacement = (targetWidth) => {
       const sidebar = document.querySelector('[data-sidebar-right-open]:not([data-sidebar-right-open="false"]):not([data-sidebar-right-open="0"])')
+      const hasHostFrame = Boolean(document.querySelector('[class*="_frame"]'))
       const composer = document.querySelector('[data-composer-card]')?.getBoundingClientRect()
       // The host publishes a calc() expression. Let CSS resolve the current titlebar and fullscreen insets.
       const style = window.getComputedStyle(backdrop)
-      const inset = (parseFloat(style.paddingTop) || 12) + (parseFloat(style.paddingBottom) || 12)
-      const height = Math.max(0, Math.min(window.innerHeight, composer?.top > 0 ? composer.top : Infinity) - inset)
-      const size = dockPlacement(width, window.innerWidth, height, !!sidebar)
-      if (drag) {
-        drag.height = height
-        drag.hasSidebar = !!sidebar
+      const rawPadTop = parseFloat(style.paddingTop)
+      const rawPadBottom = parseFloat(style.paddingBottom)
+      const padTop = Number.isFinite(rawPadTop) && rawPadTop > 0 ? rawPadTop : 12
+      const padBottom = Number.isFinite(rawPadBottom) ? rawPadBottom : 12
+      const fullHeight = Math.max(0, window.innerHeight - padTop)
+      const candidateSize = dockPlacement(targetWidth, window.innerWidth, fullHeight, !!sidebar)
+      const composerClearsSide = Boolean(
+        hasHostFrame
+        || (
+          composer
+          && typeof composer.right === 'number'
+          && composer.right > 0
+          && candidateSize > 0
+          && composer.right <= window.innerWidth - candidateSize
+        )
+      )
+      let height
+      let clamped = false
+      if (composerClearsSide) {
+        height = fullHeight
+      } else if (!composer || !(composer.top > 0)) {
+        height = Math.max(0, window.innerHeight - padTop - padBottom)
+      } else {
+        const inset = padTop + (padBottom > 0 ? padBottom : 12)
+        height = Math.max(0, Math.min(window.innerHeight, composer.top) - inset)
+        clamped = true
       }
+      const size = dockPlacement(targetWidth, window.innerWidth, height, !!sidebar)
+      return { size, height, hasSidebar: !!sidebar, clamped: Boolean(size && clamped) }
+    }
+    let drag = null
+    const applyGeometry = (size, height, clamped, fallbackWidth, resizing = false) => {
       backdrop.setAttribute('data-side', size ? '1' : '0')
+      backdrop.setAttribute('data-clamped', clamped ? '1' : '0')
+      backdrop.setAttribute('data-pinned', size && isPinned ? '1' : '0')
       dock.style.setProperty('--panel-w', size + 'px')
       dock.style.setProperty('--panel-h', height + 'px')
-      grip.setAttribute('aria-valuenow', String(size || width))
+      grip.setAttribute('aria-valuenow', String(size || fallbackWidth))
       const hint = dock.querySelector('.placement-notice')
       if (hint) hint.textContent = size ? '' : t('dockFallback')
+      syncHostDockLayout({ open: isOpen, side: Boolean(size), push: Boolean(size && isPinned), width: size, resizing })
       setModal(dock, !size)
       revealNav(dock)
     }
-    let drag = null
-    const applyWidth = (nextWidth, height, hasSidebar) => {
+    const update = () => {
+      const m = measurePlacement(width)
+      if (drag) {
+        drag.height = m.height
+        drag.hasSidebar = m.hasSidebar
+        drag.clamped = m.clamped
+      }
+      applyGeometry(m.size, m.height, m.clamped, width, Boolean(drag))
+    }
+    const applyWidth = (nextWidth, height, hasSidebar, clamped, resizing = false) => {
       const size = dockPlacement(nextWidth, window.innerWidth, height, hasSidebar)
-      backdrop.setAttribute('data-side', size ? '1' : '0')
-      dock.style.setProperty('--panel-w', size + 'px')
-      dock.style.setProperty('--panel-h', height + 'px')
-      grip.setAttribute('aria-valuenow', String(size || nextWidth))
-      const hint = dock.querySelector('.placement-notice')
-      if (hint) hint.textContent = size ? '' : t('dockFallback')
-      setModal(dock, !size)
-      revealNav(dock)
+      applyGeometry(size, height, Boolean(size && clamped), nextWidth, resizing)
     }
     const resize = value => {
       width = Math.max(400, Math.min(560, Math.round(value)))
-      if (drag) applyWidth(width, drag.height, drag.hasSidebar)
+      if (drag) applyWidth(width, drag.height, drag.hasSidebar, drag.clamped, true)
       else update()
     }
     grip.onpointerdown = e => {
       if (e.button !== 0 || drag || !grip.isConnected) return
       try { grip.setPointerCapture(e.pointerId) } catch { return }
-      const sidebar = document.querySelector('[data-sidebar-right-open]:not([data-sidebar-right-open="false"]):not([data-sidebar-right-open="0"])')
-      const composer = document.querySelector('[data-composer-card]')?.getBoundingClientRect()
-      const style = window.getComputedStyle(backdrop)
-      const inset = (parseFloat(style.paddingTop) || 12) + (parseFloat(style.paddingBottom) || 12)
-      const height = Math.max(0, Math.min(window.innerHeight, composer?.top > 0 ? composer.top : Infinity) - inset)
+      const m = measurePlacement(width)
       drag = {
         id: e.pointerId,
         startWidth: width,
         edge: e.clientX + dock.getBoundingClientRect().width,
-        height,
-        hasSidebar: !!sidebar,
+        height: m.height,
+        hasSidebar: m.hasSidebar,
+        clamped: m.clamped,
       }
+      applyWidth(width, m.height, m.hasSidebar, m.clamped, true)
     }
     grip.onpointermove = e => {
       if (drag && drag.id === e.pointerId) resize(drag.edge - e.clientX)
@@ -1787,6 +3433,7 @@ export function createStudioPanel(store, services = {}) {
     grip.onpointerup = e => {
       if (!drag || drag.id !== e.pointerId) return
       drag = null
+      syncHostDockLayout({ open: isOpen, side: backdrop.dataset.side === '1', push: isPinned, width, resizing: false })
       store.update({ studioWidth: width })
     }
     grip.onlostpointercapture = grip.onpointercancel = e => {
@@ -1813,6 +3460,11 @@ export function createStudioPanel(store, services = {}) {
     update()
     stopPlacement = () => {
       drag = null
+      outsideDown = false
+      if (!isPinned) {
+        document.removeEventListener('pointerdown', onOutsidePointerDown, true)
+        document.removeEventListener('click', onOutsideClick, true)
+      }
       window.removeEventListener('resize', update)
       observer.disconnect()
       ro?.disconnect()
@@ -2055,7 +3707,6 @@ export function createStudioPanel(store, services = {}) {
     const wpOn = Boolean(
       cfg?.enabled
       && root?.getAttribute('data-dsh-prism-wallpaper') === 'on'
-      && root?.getAttribute('data-dsh-prism-wp-tint') === '1'
       && root?.getAttribute('data-dsh-prism-ext-wallpaper') !== '1'
       && root?.getAttribute('data-dsh-prism-ext-theme-yield') !== '1'
     )
@@ -2068,13 +3719,46 @@ export function createStudioPanel(store, services = {}) {
     backdrop.setAttribute('data-motion', cfg.motionLevel === 'off' || document.documentElement.getAttribute('data-dsh-prism-battery-saver') === '1' ? 'off' : 'on')
     backdrop.setAttribute('data-wp', wpOn ? '1' : '0')
     backdrop.setAttribute('data-glass', glassOn ? '1' : '0')
+    backdrop.setAttribute('data-ghost', ghostMode ? '1' : '0')
+  }
+
+  const updateThemeVisuals = (isLightNow) => {
+    if (!backdrop) return
+    const themeBtn = backdrop.querySelector('.dock-tool-btn[data-tool="theme"]')
+    if (themeBtn) {
+      themeBtn.replaceChildren(dockSvg(isLightNow ? STUDIO_TOOL_ICONS.sun : STUDIO_TOOL_ICONS.moon, 'dock-tool-ico'))
+    }
+    if (activeTab === 'appearance' && !modifiedOnly) {
+      const cfg = store.get()
+      backdrop.querySelector('.specimen')?.replaceWith(
+        buildSpecimenCard(cfg, isLightNow, createTranslator(cfg.language).t)
+      )
+      const classicArt = backdrop.querySelector('.swiss-theme-card[data-swiss-theme="classic"] .swiss-theme-art')
+      if (classicArt) {
+        const oldSvg = classicArt.querySelector('.swiss-theme-svg')
+        if (oldSvg) oldSvg.replaceWith(studioBuildClassicArtwork(isLightNow))
+      }
+      const borealisArt = backdrop.querySelector('.swiss-theme-card[data-swiss-theme="borealis"] .swiss-theme-art')
+      if (borealisArt) {
+        const oldSvg = borealisArt.querySelector('.swiss-theme-svg')
+        if (oldSvg) oldSvg.replaceWith(studioBuildBorealisArtwork(isLightNow))
+      }
+    }
   }
 
   // Store writes synchronously rebuild the dock. Match by stable setting,
   // option or wallpaper ID, even after a translation change or library reorder.
   const replacementControl = (dock, previous) => {
     if (!previous) return null
+    if (dock.contains(previous)) return previous
     if (previous.matches('.nav-btn')) return dock.querySelector('[aria-current="page"]')
+    if (previous.matches('.dock-tool-btn') && previous.dataset.tool) {
+      return dock.querySelector('.dock-tool-btn[data-tool="' + previous.dataset.tool + '"]')
+    }
+    if (previous.matches('.dock-mod-pill')) return dock.querySelector('.dock-mod-pill')
+    if (previous.matches('.swiss-theme-card') && previous.dataset.swissTheme) {
+      return dock.querySelector('.swiss-theme-card[data-swiss-theme="' + previous.dataset.swissTheme + '"]')
+    }
     const oldRow = previous.closest('[data-setting], [data-wallpaper-id]')
     if (!oldRow) return null
     const key = oldRow.hasAttribute('data-wallpaper-id') ? 'wallpaperId' : 'setting'
@@ -2105,12 +3789,17 @@ export function createStudioPanel(store, services = {}) {
     host.setAttribute('data-open', isOpen ? '1' : '0')
 
     const cfg = store.get()
-    const { t } = createTranslator(cfg.language)
+    const { t, locale } = createTranslator(cfg.language)
     const isLight = !(document.body && document.body.hasAttribute('data-ds-dark-theme'))
     backdrop.toggleAttribute('data-entering', entering)
     syncBackdropAttrs(cfg)
 
+    if (!isOpen || activeTab !== 'wallpaper' || modifiedOnly) {
+      disposeWeZone()
+    }
+
     if (!isOpen) {
+      syncHostDockLayout({ open: false, side: false, push: false, width: 0, resizing: false })
       const outgoing = backdrop.firstElementChild
       setModal(outgoing, false)
       if (!outgoing) return
@@ -2129,23 +3818,36 @@ export function createStudioPanel(store, services = {}) {
       ? conflictSvc.getReport()
       : { entries: [], count: 0, warningCount: 0 }
 
-    // Left Navigation Rail
+    const modInfo = countModifiedStudioSettings(cfg)
+
+    // Swiss Navigation Rail (Far-Right 44px Icon Rail in Side Mode; Left Sidebar in Center Mode)
     const navButtons = DOCK_TABS.map((tab) => {
+      const lbl = t(tab.labelKey)
       const btn = dockEl('button', {
         type: 'button',
         className: 'nav-btn',
+        title: lbl,
+        'aria-label': lbl,
         'data-active': activeTab === tab.id ? '1' : '0',
         'aria-current': activeTab === tab.id ? 'page' : null,
         onClick: () => switchTab(tab.id),
       }, [
         dockSvg(tab.paths, 'nav-icon'),
-        dockEl('span', { text: t(tab.labelKey) }),
+        dockEl('span', { className: 'nav-lbl', text: lbl }),
         tab.id === 'system' && cgReport.warningCount > 0
           ? dockEl('span', { className: 'nav-badge', text: String(cgReport.warningCount) })
           : null,
       ])
       return btn
     })
+
+    const railAddBtn = dockEl('button', {
+      type: 'button',
+      className: 'rail-add-btn',
+      title: t('dockRailAdd'),
+      'aria-label': t('dockRailAdd'),
+      onClick: () => switchTab('system'),
+    }, [dockSvg(STUDIO_TOOL_ICONS.plus, 'dock-tool-ico')])
 
     const rail = dockEl('aside', { className: 'rail' }, [
       dockEl('div', { className: 'brand' }, [
@@ -2156,13 +3858,65 @@ export function createStudioPanel(store, services = {}) {
         dockEl('div', { className: 'brand-sub', text: services.version ? 'v' + services.version : 'Prism Dock v3' }),
       ]),
       dockEl('nav', { className: 'nav' }, navButtons),
+      railAddBtn,
     ])
 
     const tabSpec = DOCK_TABS.find((x) => x.id === activeTab) || DOCK_TABS[0]
+    const themeToolBtn = dockEl('button', {
+      type: 'button',
+      className: 'dock-tool-btn',
+      'data-tool': 'theme',
+      'aria-label': t('dockToolTheme'),
+      title: t('dockToolTheme'),
+      onClick: toggleHostTheme,
+    }, [dockSvg(isLight ? STUDIO_TOOL_ICONS.sun : STUDIO_TOOL_ICONS.moon, 'dock-tool-ico')])
+
+    const isRightPinned = cfg.studioPlacement === 'right' && cfg.studioPinned !== false
+    const pinLabel = isRightPinned ? t('dockToolPinActive') : t('dockToolPinInactive')
+    const pinToolBtn = dockEl('button', {
+      type: 'button',
+      className: 'dock-tool-btn',
+      'data-tool': 'pin',
+      'aria-label': pinLabel,
+      title: pinLabel,
+      'aria-pressed': isRightPinned ? 'true' : 'false',
+      onClick: () => {
+        if (cfg.studioPlacement !== 'right') {
+          store.update({ studioPlacement: 'right', studioPinned: true })
+        } else {
+          store.update({ studioPinned: cfg.studioPinned === false })
+        }
+      },
+    }, [dockSvg(STUDIO_TOOL_ICONS.pin, 'dock-tool-ico')])
+
+    const ghostToolBtn = dockEl('button', {
+      type: 'button',
+      className: 'dock-tool-btn',
+      'data-tool': 'ghost',
+      'aria-label': t('dockToolGhost'),
+      title: t('dockToolGhost'),
+      'aria-pressed': ghostMode ? 'true' : 'false',
+      onClick: () => {
+        ghostMode = !ghostMode
+        if (backdrop) backdrop.setAttribute('data-ghost', ghostMode ? '1' : '0')
+        ghostToolBtn.setAttribute('aria-pressed', ghostMode ? 'true' : 'false')
+      },
+    }, [dockSvg(STUDIO_TOOL_ICONS.ghost, 'dock-tool-ico')])
+
+    const closeBtn = dockEl('button', {
+      type: 'button',
+      className: 'close-btn',
+      'aria-label': t('btnClose'),
+      title: t('btnClose'),
+      onClick: close,
+    }, [dockSvg(STUDIO_TOOL_ICONS.close, 'close-ico')])
+
     const stageHead = dockEl('div', { className: 'stage-head' }, [
-      dockEl('div', { className: 'stage-title', text: t(tabSpec.labelKey) }),
-      dockEl('div', { className: 'stage-meta' }, [
+      dockEl('div', { className: 'stage-head-left' }, [
+        dockEl('div', { className: 'stage-title', text: t(tabSpec.labelKey) }),
         dockEl('span', { className: 'toast-pill', role: 'status', text: statusText }),
+      ]),
+      dockEl('div', { className: 'stage-meta' }, [
         dockEl('div', { className: 'rail-foot', 'data-setting': 'lblEnabled' }, [
           dockEl('span', { className: 'master-lbl', text: t('masterSwitch') }),
           dockEl('button', {
@@ -2175,16 +3929,192 @@ export function createStudioPanel(store, services = {}) {
             onClick: () => store.update({ enabled: !cfg.enabled }),
           }),
         ]),
-        dockEl('button', { type: 'button', className: 'close-btn', text: t('btnClose'), onClick: close }),
+        dockEl('div', { className: 'dock-tools' }, [
+          themeToolBtn,
+          pinToolBtn,
+          ghostToolBtn,
+          closeBtn,
+        ]),
       ]),
     ])
 
     const sections = []
 
-    if (activeTab === 'appearance') {
+    if (modifiedOnly) {
+      const modList = modInfo.count === 0
+        ? dockEl('div', { className: 'dock-mod-empty', text: t('dockModNoneDesc') })
+        : dockEl('div', { className: 'dock-mod-list' }, modInfo.keys.map((key) => {
+          const labelKey = STUDIO_MOD_LABEL_KEYS[key]
+          const humanLabel = labelKey ? t(labelKey) : key
+          return dockEl('div', { className: 'dock-mod-row', 'data-mod-key': key }, [
+            dockEl('div', { className: 'dock-mod-info' }, [
+              dockEl('div', { className: 'dock-mod-lbl', text: humanLabel }),
+              dockEl('div', { className: 'dock-mod-diff' }, [
+                dockEl('code', { className: 'dock-mod-key', text: key }),
+                dockEl('span', { className: 'dock-mod-val', text: String(cfg[key]) }),
+                dockEl('span', { className: 'dock-mod-arrow', text: '→' }),
+                dockEl('span', { className: 'dock-mod-def', text: String(DEFAULT_CONFIG[key]) }),
+              ]),
+            ]),
+            dockEl('button', {
+              type: 'button',
+              className: 'btn dock-mod-reset-one',
+              'data-reset-key': key,
+              text: t('dockModResetOne'),
+              onClick: () => {
+                if (key === 'panelShortcut' || key === 'toggleShortcut') {
+                  const issue = prismBindingProblem(key, DEFAULT_CONFIG[key], store.get())
+                  if (issue) { setToast(t(issue)); return }
+                  if (undoKey?.key === key) undoKey = null
+                }
+                store.update({ [key]: DEFAULT_CONFIG[key] })
+              },
+            }),
+          ])
+        }))
+
+      sections.push(dockEl('section', { className: 'group dock-mod-panel' }, [
+        dockEl('div', { className: 'dock-mod-head' }, [
+          dockEl('div', { className: 'group-title', text: t('dockModTitle').replace('{n}', String(modInfo.count)) }),
+          dockEl('div', { className: 'dock-mod-actions' }, [
+            modInfo.count > 0
+              ? dockEl('button', {
+                type: 'button',
+                className: 'btn dock-mod-reset-all',
+                text: t('dockModResetAll'),
+                onClick: () => {
+                  undoKey = null
+                  store.reset()
+                  setToast(t('msgResetOk'))
+                },
+              })
+              : null,
+            dockEl('button', {
+              type: 'button',
+              className: 'btn dock-mod-back',
+              text: t('dockModBack'),
+              onClick: () => {
+                modifiedOnly = false
+                render()
+              },
+            }),
+          ]),
+        ]),
+        modList,
+      ]))
+    } else if (activeTab === 'appearance') {
       const cyreneActive = Boolean(document.documentElement && document.documentElement.getAttribute('data-cyrene') === 'on')
       const palette = prismPaletteState(cfg)
       const managedAccent = document.documentElement.getAttribute('data-dsh-prism-ext-theme-yield') === '1'
+      const classicHeroActive = (!cfg.borealisStudio || cfg.borealisStudio === 'off') && cfg.palette !== 'host'
+      const borealisHeroActive = Boolean(cfg.borealisStudio && cfg.borealisStudio !== 'off') && cfg.palette !== 'host'
+
+      const swissHeroStack = dockEl('div', { className: 'swiss-hero-stack', role: 'group', 'aria-label': t('lblThemeGallery') }, [
+        dockEl('button', {
+          type: 'button',
+          className: 'swiss-theme-card',
+          'data-swiss-theme': 'classic',
+          'data-active': classicHeroActive ? '1' : '0',
+          'aria-pressed': classicHeroActive ? 'true' : 'false',
+          onClick: () => store.update({ palette: 'obsidian', borealisStudio: 'off' }),
+        }, [
+          dockEl('div', { className: 'swiss-theme-art' }, [
+            studioBuildClassicArtwork(isLight),
+            dockEl('span', { className: 'swiss-theme-badge', text: t('swissBuiltIn') }),
+          ]),
+          dockEl('div', { className: 'swiss-theme-foot' }, [
+            dockEl('div', { className: 'swiss-theme-copy' }, [
+              dockEl('div', { className: 'swiss-theme-title-row' }, [
+                dockEl('span', { className: 'swiss-theme-name', text: 'Classic Obsidian' }),
+              ]),
+              dockEl('span', { className: 'swiss-theme-sub', text: t('swissClassicSub') }),
+            ]),
+            dockEl('span', {
+              className: 'swiss-theme-pill',
+              'data-active': classicHeroActive ? '1' : '0',
+              text: t(classicHeroActive ? 'swissActive' : 'swissEnable'),
+            }),
+          ]),
+        ]),
+        dockEl('button', {
+          type: 'button',
+          className: 'swiss-theme-card',
+          'data-swiss-theme': 'borealis',
+          'data-active': borealisHeroActive ? '1' : '0',
+          'aria-pressed': borealisHeroActive ? 'true' : 'false',
+          onClick: () => store.update({
+            borealisStudio: (!cfg.borealisStudio || cfg.borealisStudio === 'off') ? 'terracotta' : cfg.borealisStudio,
+            ...(cfg.palette === 'host' ? { palette: 'warm' } : {}),
+          }),
+        }, [
+          dockEl('div', { className: 'swiss-theme-art' }, [
+            studioBuildBorealisArtwork(isLight),
+            dockEl('span', { className: 'swiss-theme-badge', text: t('swissLocalPack') }),
+          ]),
+          dockEl('div', { className: 'swiss-theme-foot' }, [
+            dockEl('div', { className: 'swiss-theme-copy' }, [
+              dockEl('div', { className: 'swiss-theme-title-row' }, [
+                dockEl('span', { className: 'swiss-theme-name', text: 'Borealis' }),
+                dockEl('span', { className: 'swiss-beta-tag', text: 'Beta' }),
+              ]),
+              dockEl('span', { className: 'swiss-theme-sub', text: t('swissBorealisSub') }),
+            ]),
+            dockEl('span', {
+              className: 'swiss-theme-pill',
+              'data-active': borealisHeroActive ? '1' : '0',
+              text: t(borealisHeroActive ? 'swissActive' : 'swissEnable'),
+            }),
+          ]),
+        ]),
+      ])
+
+      const themeGallery = dockEl('div', { className: 'op-theme-gallery', role: 'group', 'aria-label': t('lblThemeGallery') },
+        THEME_GALLERY_PRESETS.map((preset) => dockEl('button', {
+          type: 'button',
+          className: 'op-theme-gallery-card',
+          'data-theme-id': preset.id,
+          'data-theme-mode': preset.mode,
+          'aria-pressed': activeThemePreset(cfg, preset.id) ? 'true' : 'false',
+          title: t(preset.descriptionKey),
+          onClick: () => store.update({ ...preset.patch, borealisStudio: 'off' }),
+        }, [
+          dockEl('span', { className: 'op-theme-gallery-swatch', style: `background:${preset.gradient};--op-gallery-accent:${preset.accent}` }),
+          dockEl('span', { className: 'op-theme-gallery-copy' }, [
+            dockEl('span', { className: 'op-theme-gallery-label', text: t(preset.labelKey) }),
+            dockEl('span', { className: 'op-theme-gallery-description', text: t(preset.descriptionKey) }),
+          ]),
+        ]))
+      )
+      const borealisGallery = dockEl('div', { className: 'op-theme-gallery', role: 'group', 'aria-label': t('lblBorealisGallery') },
+        BOREALIS_STUDIO_PRESETS.map((preset) => dockEl('button', {
+          type: 'button',
+          className: 'op-theme-gallery-card',
+          'data-theme-id': `borealis-${preset.id}`,
+          'data-theme-mode': preset.mode,
+          'aria-pressed': activeBorealisPreset(cfg, preset.id) ? 'true' : 'false',
+          title: t(preset.descriptionKey),
+          onClick: () => store.update({ ...preset.patch }),
+        }, [
+          dockEl('span', { className: 'op-theme-gallery-swatch', style: `background:${preset.gradient};--op-gallery-accent:${preset.accent}` }),
+          dockEl('span', { className: 'op-theme-gallery-copy' }, [
+            dockEl('span', { className: 'op-theme-gallery-label', text: t(preset.labelKey) }),
+            dockEl('span', { className: 'op-theme-gallery-description', text: t(preset.descriptionKey) }),
+          ]),
+        ]))
+      )
+
+      sections.push(dockEl('section', { className: 'group' }, [
+        dockEl('div', { className: 'group-title', text: t('lblThemeGallery') }),
+        swissHeroStack,
+        dockEl('div', { className: 'desc', text: t('descThemeGallery') }),
+        themeGallery,
+      ]))
+      sections.push(dockEl('section', { className: 'group' }, [
+        dockEl('div', { className: 'group-title', text: t('lblBorealisGallery') }),
+        dockEl('div', { className: 'desc', text: t('descBorealisGallery') }),
+        borealisGallery,
+      ]))
+
       sections.push(buildSpecimenCard(cfg, isLight, t))
 
       const palCards = dockEl('div', { className: 'palette-grid', role: 'group', 'aria-label': t('lblPalette') }, [
@@ -2235,51 +4165,6 @@ export function createStudioPanel(store, services = {}) {
           dockEl('div', { className: 'desc', 'data-accent-hint': '', hidden: managedAccent ? null : '', text: t('managedAccent') }),
           accentRow,
         ]),
-      ]))
-
-      const themeGallery = dockEl('div', { className: 'op-theme-gallery', role: 'group', 'aria-label': t('lblThemeGallery') },
-        THEME_GALLERY_PRESETS.map((preset) => dockEl('button', {
-          type: 'button',
-          className: 'op-theme-gallery-card',
-          'data-theme-id': preset.id,
-          'data-theme-mode': preset.mode,
-          'aria-pressed': activeThemePreset(cfg, preset.id) ? 'true' : 'false',
-          title: t(preset.descriptionKey),
-          onClick: () => store.update({ ...preset.patch, borealisStudio: 'off' }),
-        }, [
-          dockEl('span', { className: 'op-theme-gallery-swatch', style: `background:${preset.gradient};--op-gallery-accent:${preset.accent}` }),
-          dockEl('span', { className: 'op-theme-gallery-copy' }, [
-            dockEl('span', { className: 'op-theme-gallery-label', text: t(preset.labelKey) }),
-            dockEl('span', { className: 'op-theme-gallery-description', text: t(preset.descriptionKey) }),
-          ]),
-        ]))
-      )
-      const borealisGallery = dockEl('div', { className: 'op-theme-gallery', role: 'group', 'aria-label': t('lblBorealisGallery') },
-        BOREALIS_STUDIO_PRESETS.map((preset) => dockEl('button', {
-          type: 'button',
-          className: 'op-theme-gallery-card',
-          'data-theme-id': `borealis-${preset.id}`,
-          'data-theme-mode': preset.mode,
-          'aria-pressed': activeBorealisPreset(cfg, preset.id) ? 'true' : 'false',
-          title: t(preset.descriptionKey),
-          onClick: () => store.update({ ...preset.patch }),
-        }, [
-          dockEl('span', { className: 'op-theme-gallery-swatch', style: `background:${preset.gradient};--op-gallery-accent:${preset.accent}` }),
-          dockEl('span', { className: 'op-theme-gallery-copy' }, [
-            dockEl('span', { className: 'op-theme-gallery-label', text: t(preset.labelKey) }),
-            dockEl('span', { className: 'op-theme-gallery-description', text: t(preset.descriptionKey) }),
-          ]),
-        ]))
-      )
-      sections.push(dockEl('section', { className: 'group' }, [
-        dockEl('div', { className: 'group-title', text: t('lblThemeGallery') }),
-        dockEl('div', { className: 'desc', text: t('descThemeGallery') }),
-        themeGallery,
-      ]))
-      sections.push(dockEl('section', { className: 'group' }, [
-        dockEl('div', { className: 'group-title', text: t('lblBorealisGallery') }),
-        dockEl('div', { className: 'desc', text: t('descBorealisGallery') }),
-        borealisGallery,
       ]))
 
       sections.push(dockEl('section', { className: 'group' }, [
@@ -2623,6 +4508,20 @@ export function createStudioPanel(store, services = {}) {
         ]),
         galleryBody,
       ]))
+
+      if (!weZoneCtrl) {
+        weZoneCtrl = createWeZonePanel({
+          doc: document,
+          t,
+          lang: locale,
+          wallpaper: wallpaperSvc,
+          fetchImpl: services.fetchImpl,
+          onToast: setToast,
+        })
+      } else if (weZoneCtrl.getLang?.() !== locale) {
+        weZoneCtrl.setLocale?.(t, locale)
+      }
+      sections.push(weZoneCtrl.el)
     } else if (activeTab === 'motion') {
       sections.push(dockEl('section', { className: 'group' }, [
         dockEl('div', { className: 'group-title', text: t('secMotion') }),
@@ -3231,9 +5130,12 @@ export function createStudioPanel(store, services = {}) {
 
       sections.push(dockEl('section', { className: 'group' }, [
         dockEl('div', { className: 'group-title', text: t('secConfig') }),
-        renderSegmented(t('dockPlace'), '', cfg.studioPlacement || 'center', [
+        renderSegmented(t('dockPlace'), '', cfg.studioPlacement || 'right', [
           ['center', t('dockCenter')], ['right', t('dockRight')],
         ], value => store.update({ studioPlacement: value })),
+        cfg.studioPlacement !== 'center'
+          ? renderToggle(t('lblStudioPinned'), t('descStudioPinned'), cfg.studioPinned !== false, (v) => store.update({ studioPinned: v }))
+          : null,
         dockEl('div', { className: 'desc placement-notice' }),
         dockEl('div', { className: 'row' }, [
           dockEl('div', { className: 'lbl', text: t('lblCustomCss') }),
@@ -3345,15 +5247,17 @@ export function createStudioPanel(store, services = {}) {
     }
 
     const bodyEl = dockEl('div', { className: 'body' }, sections)
-    const stage = dockEl('div', { className: 'stage' }, [stageHead, searchBar(t), bodyEl])
+    const stage = dockEl('div', { className: 'stage' }, [stageHead, searchBar(t, modInfo), bodyEl])
     const grip = dockEl('div', { className: 'dock-resize', role: 'separator', tabindex: '0', 'aria-label': t('dockSize'),
       'aria-orientation': 'vertical', 'aria-valuemin': '400', 'aria-valuemax': '560' })
     const dock = dockEl('div', { className: 'dock', role: 'dialog', 'aria-label': t('brandTitle'), tabindex: '-1' }, [rail, stage, grip])
     const labels = new Map(index.filter(x => x.tab === activeTab).map(x => [t(x.key), x.key]))
     for (const label of bodyEl.querySelectorAll('.lbl, .group-title')) {
-      const id = labels.get(label.textContent)
+      const raw = label.querySelector?.('.group-heading')?.textContent || label.textContent
+      const id = labels.get(raw)
       if (id) (label.closest('.row, .row-inline, .group') || label).setAttribute('data-setting', id)
     }
+    studioNumberSections(bodyEl)
     backdrop.appendChild(dock)
     bindPlacement(dock, grip, cfg, t)
     const saved = savedScrollByTab[activeTab] || 0
@@ -3388,11 +5292,8 @@ export function createStudioPanel(store, services = {}) {
               swatch.setAttribute('aria-pressed', String(!managed && swatch.value === store.get().accentTone))
             }
           }
-          if (activeTab === 'appearance' && records.some(r => r.attributeName === 'data-ds-dark-theme')) {
-            const cfg = store.get()
-            backdrop.querySelector('.specimen')?.replaceWith(
-              buildSpecimenCard(cfg, backdrop.dataset.light === '1', createTranslator(cfg.language).t)
-            )
+          if (records.some(r => r.attributeName === 'data-ds-dark-theme')) {
+            updateThemeVisuals(backdrop.dataset.light === '1')
           }
         })
         bodyThemeObs.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
@@ -3427,6 +5328,12 @@ export function createStudioPanel(store, services = {}) {
     if (!isOpen) return
     const restore = document.activeElement === host
     isOpen = false
+    ghostMode = false
+    modifiedOnly = false
+    backdrop?.removeAttribute('data-ghost')
+    backdrop?.removeAttribute('data-clamped')
+    backdrop?.removeAttribute('data-pinned')
+    syncHostDockLayout({ open: false, side: false, push: false, width: 0, resizing: false })
     syncThemeWatcher()
     if (!keepCssDraft) cssDraft = null
     statusText = ''
@@ -3496,10 +5403,15 @@ export function createStudioPanel(store, services = {}) {
   const dispose = () => {
     const restore = isOpen && document.activeElement === host
     isOpen = false
+    ghostMode = false
+    modifiedOnly = false
+    syncHostDockLayout({ open: false, side: false, push: false, width: 0, resizing: false, disposing: true })
+    if (dockAnimTimer) { clearTimeout(dockAnimTimer); dockAnimTimer = null }
     syncThemeWatcher()
     captureCancel?.()
     stopPlacement?.()
     stopCompanions?.()
+    disposeWeZone()
     releaseModal?.()
     unsub()
     document.removeEventListener('keydown', onKeyDown)
@@ -3513,5 +5425,5 @@ export function createStudioPanel(store, services = {}) {
     backdrop = null
   }
 
-  return { open, close, toggle, dispose }
+  return { open, close, toggle, isOpen: () => isOpen, dispose }
 }

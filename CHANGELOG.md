@@ -2,6 +2,17 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.18] - 2026-12-31 (Wallpaper 引擎专区全套落地与 Antigravity 右侧分栏展开 Prism Dock v3)
+
+- **Wallpaper 引擎专区（Steam 431960 创意工坊 + WGC 实时动态场景 + 烘焙与参数定制，`src/host/we-steam.js`, `we-properties.js`, `we-dlc.js`, `we-scene-runner.js`, `src/client/features/wallpaper-live-scene.js`, `wallpaper-we-ui.js`, `tools/wgc-scene-bridge/*`, `scripts/build-we-dlc.mjs`, `.github/workflows/build-we-dlc.yml`）**：
+  - **宿主端零依赖引擎**：挂载受 DSH 鉴权保护的 `/api/dsh-obsidian-prism/we/*` 路由（含 `auth: 'required'`、跨站 403、NTFS ADS / ZipSlip / SHA-256 校验）；自动检测并扫描 Steam Wallpaper Engine 创意工坊目录（`431960`），原生解析与写回 `project.json` 动态场景参数（支持 `condition` 表达式联动与恢复默认），内置零依赖 `wallpaper-scene-engine` 扩展包管理器（支持一键在线拉取、本地 ZIP 导入、安全卸载）与离屏 WGC 场景桥接进程管理器（支持运行态控制、静音、暂停恢复与离线烘焙视频）。
+  - **客户端 WebCodecs 实时舞台与专区 UI**：接入 `/stream?token=` 10 字节头 Annex-B H.264 WebCodecs 实时解码管线，支持壁纸封面零黑屏交叉淡入、指针位置归一化透传（`nx/ny`）、`1800ms` 节流 Mica/OKLCH 视觉 DNA 取色联动与失焦低功耗休眠；在 Prism Dock 壁纸页新增「Wallpaper 引擎专区」卡片，支持视频壁纸零扩展包直用、工坊筛选搜索、实时场景启动/烘焙以及动态场景参数面板。
+  - **GPL-3.0 C# WGC 桥接源码与 Actions 自动打包**：完整移植上游 `tools/wgc-scene-bridge/` 全部 22 份 C# 源码并保留 GPL-3.0 声明与 `THIRD_PARTY_NOTICES.md` 归属；新增 `.github/workflows/build-we-dlc.yml` 在发布正式版时自动编译 `win-x64` 自包含单文件桥接器并上传 `wallpaper-scene-engine-v1.1.0.zip` 与 `.sha256` 至 Release 资产。
+- **Prism Dock v3 右侧分栏展开重做与全局光学材质统一（`studio-panel.js`, `state.js`, `config-schema.js`, `header-bar.js`, `dock-tools.js`, `overview-card.css`, `i18n.js`）**：
+  - **点击右上角 `△` 右侧整高展开**：默认改为右侧分栏展开模式（旧配置中保存的 `studioPlacement: "center"` 首次加载自动一次性迁移至右侧，后续手动改回居中仍完整保留）；展开时整高贴合右边缘并将 DSH 对话流、顶栏、底部输入框与像素桌宠平滑左推不遮挡，拖拽左边界实时同步缩放，右上角 `△` 同步亮起激活边框并自动避让悬浮总览卡。
+  - **固定分栏 ⇄ 悬浮抽屉与顶部 4 工具按钮**：顶栏新增 1px 棱镜顶光与 4 枚单色工具按钮——`☾/☀` 直连宿主 `theme.setTheme` 一键切换明暗、`📌` 一键切换固定右侧分栏（推开对话区）⇄ 右侧悬浮抽屉（点击外部自动滑回右侧收起）、`👁` 幽灵透视预览、`✕` 关闭；搜索行内置动态 `已改 N` 筛选与单条/全部一键还原；外观页顶部升级为全宽矢量主题大图展示卡（Classic Obsidian 与 Borealis）与 `01 / ...` 瑞士编号分区；最右侧 `44px` 图标轨升级为 6 枚分类图标与底部快捷 `+` 入口。
+  - **全局磨砂卡片质感统一**：右侧面板壳体与内部一/二级卡片全部接入全局光学与壁纸磨砂令牌（`--op-popover` / `--op-surface-1/2` / `--op-wp-glass-rgb` / `--op-blur-chrome` / `--op-radius-md` / `--op-specular`），消除图标轨与嵌套子卡双层叠黑，在深浅色、壁纸与多套主题下均与侧栏、输入框、引导卡及浮层保持一致通透质感。
+
 ## [1.2.17] - 2026-12-31 (上游 v1.1.7 特性合流：侧栏定位当前会话、全键盘模型选择器、首页模型分组阶梯、银白/阵营光边、顶栏图标和谐与 NTFS ADS 安全封堵)
 
 - **侧边栏一键「定位当前对话与项目」（`sidebar-locate.js`, `sidebar-locate.css`, `test/sidebar-locate.test.mjs`，对应上游 `#590`）**：

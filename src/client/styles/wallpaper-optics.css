@@ -31,6 +31,61 @@ html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint=
   opacity: var(--op-wp-media-opacity, var(--op-wp-opacity, 0.64)) !important;
 }
 
+/* Live Wallpaper Engine WebCodecs canvas & zero-black-flash cover crossfade layers */
+#dsh-prism-wallpaper-layer .op-wp-live-cover,
+#dsh-prism-wallpaper-layer .op-wp-live-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: var(--op-wp-fit, cover);
+  object-position: var(--op-wp-obj-pos, 50% 42%);
+  filter: var(--op-wp-filter, none);
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 260ms ease-out, filter 320ms ease-out, object-position 320ms ease-out;
+}
+
+#dsh-prism-wallpaper-layer .op-wp-live-cover {
+  z-index: 1;
+  opacity: var(--op-wp-opacity, 0.45);
+}
+
+#dsh-prism-wallpaper-layer .op-wp-live-cover[data-wls-above="1"] {
+  z-index: 3;
+}
+
+#dsh-prism-wallpaper-layer .op-wp-live-scene {
+  z-index: 2;
+  display: block;
+  opacity: 0;
+}
+
+#dsh-prism-wallpaper-layer .op-wp-live-scene[data-wls-ready="1"] {
+  opacity: var(--op-wp-opacity, 0.45);
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-blur="1"]:not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-wallpaper-layer .op-wp-live-cover,
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-blur="1"]:not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-wallpaper-layer .op-wp-live-scene {
+  filter: var(--op-wp-filter, blur(var(--op-wp-blur, 0px)));
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-wallpaper-layer .op-wp-live-cover:not([data-wls-hidden="1"]),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-wp-tint="1"]:not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-wallpaper-layer .op-wp-live-scene[data-wls-ready="1"] {
+  opacity: var(--op-wp-media-opacity, var(--op-wp-opacity, 0.64)) !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-wallpaper-layer .op-wp-live-cover[data-wls-hidden="1"],
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-wallpaper-layer .op-wp-live-scene[data-wls-ready="0"] {
+  opacity: 0 !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-admire="1"]:not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-wallpaper-layer .op-wp-live-cover:not([data-wls-hidden="1"]),
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"][data-dsh-prism-admire="1"]:not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-wallpaper-layer .op-wp-live-scene[data-wls-ready="1"] {
+  opacity: 1 !important;
+  filter: none !important;
+}
+
 html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"]:not([data-dsh-prism-ext-wallpaper="1"]) #dsh-prism-wallpaper-layer .op-wp-scrim {
   background-color: var(--op-wp-l0, var(--op-surface-0, #0B0B0E));
   background-image: var(--op-wp-cloud-bg, none);
@@ -1351,6 +1406,8 @@ html[data-dsh-prism-wp-parallax="0"] #dsh-prism-wallpaper-layer .op-wp-stage {
     transform: none !important;
   }
   html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"] #dsh-prism-wallpaper-layer .op-wp-media,
+  html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"] #dsh-prism-wallpaper-layer .op-wp-live-cover,
+  html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"] #dsh-prism-wallpaper-layer .op-wp-live-scene,
   html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"] #dsh-prism-wallpaper-layer .op-wp-scrim,
   html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"] #dsh-prism-wallpaper-layer .op-wp-grain,
   html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"] [data-composer-card] {

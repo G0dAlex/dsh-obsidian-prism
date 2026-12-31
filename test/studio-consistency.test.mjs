@@ -65,6 +65,7 @@ studioTest('Studio retains the active setting and option across synchronous pref
 
 studioTest('Studio isolates the centered view, wraps Tab, and releases only the roots it muted', async t => {
   const { w, q, root, origin, press, panel, store } = fixture(t, 'system')
+  store.update({ studioPlacement: 'center' })
   const locked = w.document.getElementById('locked')
   const newcomer = w.document.createElement('input')
   const nested = w.document.createElement('div')

@@ -27,6 +27,7 @@ import {
   setCachedWallpaperDna,
   getWallpaperBlueNoiseUri,
 } from './wallpaper-optics.js'
+import { createWallpaperLiveScenePlayer } from './wallpaper-live-scene.js'
 
 const WP_LAYER_ID = 'dsh-prism-wallpaper-layer'
 const WP_ADMIRE_PILL_ID = 'dsh-prism-admire-pill'
@@ -34,9 +35,115 @@ const WP_DB_NAME = 'dsh_obsidian_prism_media'
 const WP_STORE_NAME = 'wallpapers'
 const WP_RECORD_KEY = 'active'
 const WP_LIBRARY_KEY = 'library_v2'
+const WP_WE_STORAGE_KEY = 'dsh.obsidianPrism.weActive.v1'
 const WP_MAX_LIBRARY = 12
 const WP_ALLOWED_EXT_RE = /\.(?:jpe?g|png|webp|gif|avif|mp4|webm)$/i
 const WP_VIDEO_EXT_RE = /\.(?:mp4|webm)$/i
+
+function wpIsSafeWeMediaUrl(url) {
+  if (typeof url !== 'string') return false
+  const s = url.trim()
+  if (!s || /[\r\n\0]/.test(s)) return false
+  if (s.startsWith('/api/dsh-obsidian-prism/we/') || s.startsWith('/api/dsh-obsidian-prism/wallpapers/')) return true
+  if (s.startsWith('blob:') || s.startsWith('data:image/')) return true
+  if (/^http:\/\/127\.0\.0\.1:\d+\//.test(s)) return true
+  return false
+}
+
+function wpReadWeActiveRecord() {
+  try {
+    if (typeof localStorage === 'undefined') return null
+    const raw = localStorage.getItem(WP_WE_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return null
+    if (parsed.kind === 'steam-video') {
+      const id = typeof parsed.id === 'string' ? parsed.id.trim() : ''
+      const videoUrl = typeof parsed.videoUrl === 'string' ? parsed.videoUrl.trim() : ''
+      if (!id || !wpIsSafeWeMediaUrl(videoUrl)) return null
+      const previewUrl = typeof parsed.previewUrl === 'string' && wpIsSafeWeMediaUrl(parsed.previewUrl)
+        ? parsed.previewUrl.trim()
+        : ''
+      return {
+        kind: 'steam-video',
+        id,
+        title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : id,
+        videoUrl,
+        previewUrl,
+      }
+    }
+    if (parsed.kind === 'live-scene') {
+      const workshopId = typeof parsed.workshopId === 'string'
+        ? parsed.workshopId.trim()
+        : (typeof parsed.id === 'string' ? parsed.id.trim() : '')
+      if (!workshopId) return null
+      const previewUrl = typeof parsed.previewUrl === 'string' && wpIsSafeWeMediaUrl(parsed.previewUrl)
+        ? parsed.previewUrl.trim()
+        : ''
+      return {
+        kind: 'live-scene',
+        workshopId,
+        id: workshopId,
+        title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : workshopId,
+        previewUrl,
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+function wpWriteWeActiveRecord(record) {
+  try {
+    if (typeof localStorage === 'undefined') return
+    if (!record) {
+      localStorage.removeItem(WP_WE_STORAGE_KEY)
+      return
+    }
+    if (record.kind === 'steam-video') {
+      localStorage.setItem(WP_WE_STORAGE_KEY, JSON.stringify({
+        kind: 'steam-video',
+        id: record.id,
+        title: record.title,
+        videoUrl: record.videoUrl,
+        previewUrl: record.previewUrl || '',
+      }))
+    } else if (record.kind === 'live-scene') {
+      localStorage.setItem(WP_WE_STORAGE_KEY, JSON.stringify({
+        kind: 'live-scene',
+        workshopId: record.workshopId,
+        title: record.title,
+        previewUrl: record.previewUrl || '',
+      }))
+    }
+  } catch { /* ignore storage quota/restriction */ }
+}
+
+function wpExtractHostActiveScene(payload) {
+  if (!payload || typeof payload !== 'object') return null
+  const cand = (payload.activeScene && typeof payload.activeScene === 'object' && payload.activeScene)
+    || (payload.liveScene && typeof payload.liveScene === 'object' && payload.liveScene)
+    || (payload.scene && typeof payload.scene === 'object' && payload.scene)
+    || payload
+  const port = Number(cand.port)
+  const streamToken = typeof cand.streamToken === 'string' && cand.streamToken.trim()
+    ? cand.streamToken.trim()
+    : (typeof cand.token === 'string' ? cand.token.trim() : '')
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || !streamToken) return null
+  const workshopId = String(cand.workshopId || cand.id || '').trim()
+  return {
+    workshopId,
+    title: typeof cand.title === 'string' ? cand.title.trim() : '',
+    port,
+    streamToken,
+    width: Number(cand.width) || 0,
+    height: Number(cand.height) || 0,
+    fps: Number(cand.fps) || 30,
+    previewUrl: typeof cand.previewUrl === 'string' ? cand.previewUrl.trim() : '',
+    switchSeq: Number(cand.switchSeq) || 0,
+  }
+}
 
 export function normalizeWallpaperName(name) {
   return typeof name === 'string' ? name.trim().toLowerCase() : ''
@@ -393,6 +500,10 @@ export function createWallpaperController(store) {
       getLibrary() { return [] },
       getOpticsSnapshot() { return null },
       selectSwatch() {},
+      applySteamVideo() { return false },
+      applyLiveScene() { return false },
+      stopLiveScene() {},
+      getWeActiveState() { return { kind: null, id: null, title: null, previewUrl: null, playerState: null, activeScene: null } },
       toggleAdmire() {},
       isAdmiring() { return false },
       dispose() {},
@@ -437,6 +548,70 @@ export function createWallpaperController(store) {
   let lastOpticsSig = ''
   let videoResampleTimer = 0
   let themeObs = null
+  let weActiveRecord = null
+  let liveScenePlayer = null
+  let liveSceneInfo = null
+  let liveSceneOpticsLastAt = 0
+  let liveSceneReattachGen = 0
+  let steamPreviewImg = null
+  let applyingWe = false
+
+  const clearSteamPreviewImg = () => {
+    if (!steamPreviewImg) return
+    try {
+      steamPreviewImg.onload = null
+      steamPreviewImg.onerror = null
+      steamPreviewImg.src = ''
+    } catch { /* ignore */ }
+    steamPreviewImg = null
+  }
+
+  const getWeActiveState = () => ({
+    kind: weActiveRecord?.kind || null,
+    id: weActiveRecord ? (weActiveRecord.kind === 'live-scene' ? weActiveRecord.workshopId : weActiveRecord.id) : null,
+    title: weActiveRecord?.title || null,
+    previewUrl: weActiveRecord?.previewUrl || null,
+    playerState: liveScenePlayer ? liveScenePlayer.getState() : null,
+    activeScene: liveSceneInfo ? { ...liveSceneInfo } : null,
+  })
+
+  const emitWeStateChange = () => {
+    try {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        const Ev = typeof CustomEvent === 'function' ? CustomEvent : null
+        const detail = getWeActiveState()
+        window.dispatchEvent(Ev ? new Ev('dsh-prism-we-state-change', { detail }) : { type: 'dsh-prism-we-state-change', detail })
+      }
+    } catch { /* ignore */ }
+  }
+
+  const notifyHostPlaybackLiveScene = (action) => {
+    if (typeof fetch !== 'function') return
+    const path = action === 'pause'
+      ? '/api/dsh-obsidian-prism/we/scene/pause'
+      : (action === 'resume' ? '/api/dsh-obsidian-prism/we/scene/resume' : '')
+    if (!path) return
+    try {
+      const p = fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      })
+      if (p && typeof p.catch === 'function') p.catch(() => {})
+    } catch { /* ignore */ }
+  }
+
+  const notifyHostStopLiveScene = (workshopId) => {
+    if (typeof fetch !== 'function') return
+    try {
+      const p = fetch('/api/dsh-obsidian-prism/we/scene/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(workshopId ? { workshopId } : {}),
+      })
+      if (p && typeof p.catch === 'function') p.catch(() => {})
+    } catch { /* ignore */ }
+  }
 
   const clearVideoResampleTimer = () => {
     if (videoResampleTimer) {
@@ -557,12 +732,20 @@ export function createWallpaperController(store) {
 
   const getActiveMediaSource = (cfg) => {
     if (isBuiltinWorldActive(cfg)) return procCanvas
+    if (liveScenePlayer) {
+      const st = liveScenePlayer.getState()
+      if (st.hasFirstFrame) return liveScenePlayer.getCanvas() || liveScenePlayer.getCoverEl()
+      return liveScenePlayer.getCoverEl() || liveScenePlayer.getCanvas()
+    }
     return mediaEl
   }
 
   const getActiveMediaKey = (cfg) => {
     const builtinId = wpResolveBuiltinWorldId(cfg?.wallpaperBuiltin)
     if (builtinId !== 'none') return `builtin:${builtinId}`
+    if (liveSceneInfo && liveSceneInfo.workshopId) return `we-live:${liveSceneInfo.workshopId}`
+    if (weActiveRecord?.kind === 'live-scene' && weActiveRecord.workshopId) return `we-live:${weActiveRecord.workshopId}`
+    if (weActiveRecord?.kind === 'steam-video' && weActiveRecord.id) return `we-video:${weActiveRecord.id}`
     if (currentMeta && currentMeta.id) return `local:${currentMeta.id}`
     return ''
   }
@@ -711,6 +894,43 @@ export function createWallpaperController(store) {
   }
 
   const sampleMicaFromMedia = () => sampleOpticsFromMedia(false)
+
+  const applyLiveFrameOptics = (rgba30x17, rgba64x36, meta = {}) => {
+    if (destroyed || !liveScenePlayer) return
+    const cfg = store.get()
+    if (!cfg.enabled || !cfg.wallpaperEnabled || isBuiltinWorldActive(cfg)) return
+    const now = Date.now()
+    if (!meta.firstInScene && liveSceneOpticsLastAt > 0 && (now - liveSceneOpticsLastAt) < 900) return
+    liveSceneOpticsLastAt = now
+    const isDark = Boolean(document.body && document.body.hasAttribute('data-ds-dark-theme'))
+    const fallbackAccent = cfg.palette === 'warm' ? [217, 119, 87] : [102, 157, 246]
+    const dnaW = Number(meta.dnaWidth) || 64
+    const dnaH = Number(meta.dnaHeight) || 36
+    let dna = null
+    if (rgba64x36 && rgba64x36.length >= dnaW * dnaH * 4) {
+      dna = analyzeWallpaperDna(rgba64x36, dnaW, dnaH, { isLight: !isDark, fallbackAccentRgb: fallbackAccent })
+    }
+    if (!dna) {
+      dna = currentDna || buildFallbackWallpaperDna(fallbackAccent, !isDark)
+    }
+    const mediaKey = getActiveMediaKey(cfg)
+    currentDna = dna
+    currentDnaKey = `${mediaKey}|${isDark ? 'dark' : 'light'}`
+    if (dna && !dna.isFallbackDna && mediaKey) {
+      setCachedWallpaperDna(mediaKey, isDark, dna)
+    }
+    const bundle = computeWallpaperOpticsBundle(dna, cfg, isDark)
+    if (cfg.wallpaperMica !== false && !bundle.adaptiveTint && rgba30x17 && rgba30x17.length >= 30 * 17 * 4) {
+      const mica = computeMicaVarsFromRgba(rgba30x17, Number(meta.width) || 30, Number(meta.height) || 17, isDark)
+      if (mica) {
+        bundle.cssVars['--op-mica-side'] = mica.side
+        bundle.cssVars['--op-mica-input'] = mica.input
+        bundle.cssVars['--op-mica-accent'] = mica.accent
+      }
+    }
+    lastSampleOpticsSig = ''
+    applyOpticsBundleToDom(bundle, cfg)
+  }
 
   const exitAdmire = () => {
     if (!admiring) return
@@ -928,6 +1148,11 @@ export function createWallpaperController(store) {
       return
     }
     syncParallaxListener()
+    if (liveScenePlayer) {
+      const shouldRunLive = cfg.enabled && cfg.wallpaperEnabled && !isExternalWallpaperActive()
+      if (shouldRunLive) liveScenePlayer.resume()
+      else liveScenePlayer.pause()
+    }
     if (!mediaEl || mediaEl.tagName !== 'VIDEO') return
     const shouldPlay = cfg.enabled && cfg.wallpaperEnabled && !document.hidden && !blurred && !reducedMotion() && !batterySaverActive() && !isExternalWallpaperActive()
     try {
@@ -1120,11 +1345,296 @@ export function createWallpaperController(store) {
     return Boolean(cfg && cfg.enabled !== false && cfg.wallpaperEnabled && wpResolveBuiltinWorldId(cfg.wallpaperBuiltin) === 'none')
   }
 
+  const stopLiveScene = (opts = {}) => {
+    const silent = Boolean(opts && opts.silent)
+    const keepRecord = Boolean(opts && opts.keepRecord)
+    const restoreLocal = opts && opts.restoreLocal !== undefined ? Boolean(opts.restoreLocal) : !silent
+    const notifyHost = !opts || opts.notifyHost !== false
+
+    liveSceneReattachGen += 1
+    const hadLive = Boolean(liveScenePlayer || liveSceneInfo || weActiveRecord?.kind === 'live-scene')
+    const prevWorkshopId = liveSceneInfo?.workshopId || weActiveRecord?.workshopId || ''
+
+    if (liveScenePlayer) {
+      try { liveScenePlayer.dispose() } catch { /* ignore */ }
+      liveScenePlayer = null
+    }
+    liveSceneInfo = null
+    liveSceneOpticsLastAt = 0
+    clearSteamPreviewImg()
+
+    if (!keepRecord) {
+      weActiveRecord = null
+      wpWriteWeActiveRecord(null)
+    }
+
+    if (hadLive && notifyHost) {
+      notifyHostStopLiveScene(prevWorkshopId)
+    }
+
+    if (!silent) {
+      if (currentMeta && (currentMeta.kind === 'live-scene' || currentMeta.kind === 'steam-video')) {
+        unmountMedia()
+      }
+      if (!destroyed) {
+        applyVisualVars()
+        const cfg = store.get()
+        if (restoreLocal && cfg.enabled && cfg.wallpaperEnabled && wpResolveBuiltinWorldId(cfg.wallpaperBuiltin) === 'none') {
+          void hydrateFromStorage()
+        }
+      }
+      emitWeStateChange()
+    }
+  }
+
+  const applySteamVideo = (info, internalOpts = {}) => {
+    if (destroyed || !info || typeof info !== 'object') return false
+    const id = typeof info.id === 'string' ? info.id.trim() : ''
+    const videoUrl = typeof info.videoUrl === 'string' ? info.videoUrl.trim() : ''
+    if (!id || !wpIsSafeWeMediaUrl(videoUrl)) return false
+    const previewUrl = typeof info.previewUrl === 'string' && wpIsSafeWeMediaUrl(info.previewUrl)
+      ? info.previewUrl.trim()
+      : ''
+    const title = typeof info.title === 'string' && info.title.trim() ? info.title.trim() : id
+
+    applyingWe = true
+    try {
+      mediaGen += 1
+      liveSceneReattachGen += 1
+      stopLiveScene({ silent: true, keepRecord: true, restoreLocal: false, notifyHost: true })
+      revokeUrl()
+      clearVideoResampleTimer()
+      clearSteamPreviewImg()
+      currentDna = null
+      currentDnaKey = ''
+      lastSampleOpticsSig = ''
+      ensureLayer()
+      if (mediaEl && mediaEl.parentNode) {
+        if (mediaEl.tagName === 'VIDEO') {
+          try { mediaEl.pause() } catch { /* ignore */ }
+        }
+        mediaEl.parentNode.removeChild(mediaEl)
+        mediaEl = null
+      }
+
+      const record = { kind: 'steam-video', id, title, videoUrl, previewUrl }
+      weActiveRecord = record
+      if (!internalOpts.skipPersist) wpWriteWeActiveRecord(record)
+
+      const v = document.createElement('video')
+      v.className = 'op-wp-media'
+      v.src = videoUrl
+      if (previewUrl) v.poster = previewUrl
+      v.muted = true
+      v.loop = true
+      v.playsInline = true
+      v.preload = 'auto'
+      v.crossOrigin = 'anonymous'
+      const onVideoReady = () => {
+        if (destroyed || mediaEl !== v) return
+        sampleOpticsFromMedia(true)
+        clearVideoResampleTimer()
+        videoResampleTimer = setTimeout(() => {
+          videoResampleTimer = 0
+          if (!destroyed && mediaEl === v) sampleOpticsFromMedia(true)
+        }, 1200)
+      }
+      v.addEventListener('loadeddata', onVideoReady, { once: true })
+      mediaEl = v
+      ;(stageEl || layer).appendChild(v)
+      currentMeta = { id: `we-video:${id}`, kind: 'steam-video', name: title, workshopId: id, videoUrl, previewUrl }
+
+      if (previewUrl && typeof Image === 'function') {
+        try {
+          const pImg = new Image()
+          pImg.crossOrigin = 'anonymous'
+          steamPreviewImg = pImg
+          pImg.onload = () => {
+            if (destroyed || steamPreviewImg !== pImg || mediaEl !== v) return
+            const cfg = store.get()
+            const isDark = Boolean(document.body && document.body.hasAttribute('data-ds-dark-theme'))
+            const fallbackAccent = cfg.palette === 'warm' ? [217, 119, 87] : [102, 157, 246]
+            const dna = sampleDnaPixels(pImg, isDark, fallbackAccent)
+            if (dna && !dna.isFallbackDna) {
+              const mk = getActiveMediaKey(cfg)
+              currentDna = dna
+              currentDnaKey = `${mk}|${isDark ? 'dark' : 'light'}`
+              if (mk) setCachedWallpaperDna(mk, isDark, dna)
+              applyOpticsBundleToDom(computeWallpaperOpticsBundle(dna, cfg, isDark), cfg)
+            }
+          }
+          pImg.src = previewUrl
+        } catch { /* ignore headless Image */ }
+      }
+
+      const cfg = store.get()
+      if (!internalOpts.fromHydrate || !cfg.wallpaperEnabled || wpResolveBuiltinWorldId(cfg.wallpaperBuiltin) !== 'none') {
+        store.update({ wallpaperEnabled: true, wallpaperBuiltin: 'none', wallpaperSwatchIndex: 0 })
+      }
+      applyVisualVars()
+      emitWeStateChange()
+      return true
+    } finally {
+      applyingWe = false
+    }
+  }
+
+  const applyLiveScene = (activeScene, internalOpts = {}) => {
+    if (destroyed || !activeScene || typeof activeScene !== 'object') return false
+    const workshopId = String(activeScene.workshopId || activeScene.id || '').trim()
+    if (!workshopId) return false
+    const title = typeof activeScene.title === 'string' && activeScene.title.trim() ? activeScene.title.trim() : workshopId
+    const previewUrl = typeof activeScene.previewUrl === 'string' && wpIsSafeWeMediaUrl(activeScene.previewUrl)
+      ? activeScene.previewUrl.trim()
+      : ''
+    const port = Number(activeScene.port) || 0
+    const streamToken = String(activeScene.streamToken || activeScene.token || '').trim()
+    const width = Number(activeScene.width) || 0
+    const height = Number(activeScene.height) || 0
+    const fps = Number(activeScene.fps) || 30
+    const switchSeq = Number(activeScene.switchSeq) || 0
+
+    applyingWe = true
+    try {
+      mediaGen += 1
+      liveSceneReattachGen += 1
+      revokeUrl()
+      clearVideoResampleTimer()
+      clearSteamPreviewImg()
+      if (mediaEl && mediaEl.parentNode) {
+        if (mediaEl.tagName === 'VIDEO') {
+          try { mediaEl.pause() } catch { /* ignore */ }
+        }
+        mediaEl.parentNode.removeChild(mediaEl)
+        mediaEl = null
+      }
+
+      currentDna = null
+      currentDnaKey = ''
+      lastSampleOpticsSig = ''
+      liveSceneOpticsLastAt = 0
+      ensureLayer()
+
+      const record = { kind: 'live-scene', workshopId, id: workshopId, title, previewUrl }
+      weActiveRecord = record
+      if (!internalOpts.skipPersist) wpWriteWeActiveRecord(record)
+
+      liveSceneInfo = { workshopId, title, port, width, height, fps, previewUrl }
+      currentMeta = { id: `we-live:${workshopId}`, kind: 'live-scene', name: title, workshopId, previewUrl }
+
+      const scenePayload = { workshopId, title, port, streamToken, width, height, fps, previewUrl, switchSeq }
+      if (liveScenePlayer && !liveScenePlayer.getState().disposed) {
+        liveScenePlayer.hotSwitch(scenePayload)
+      } else {
+        liveScenePlayer = createWallpaperLiveScenePlayer({
+          container: stageEl || layer,
+          canvasClass: 'op-wp-live-scene',
+          onFrameSample: applyLiveFrameOptics,
+          onStateChange: () => { if (!destroyed) emitWeStateChange() },
+          onControlPlayback: (action) => {
+            if (!destroyed && (action === 'pause' || action === 'resume')) {
+              notifyHostPlaybackLiveScene(action)
+            }
+          },
+          getFit: () => (store.get().wallpaperFit === 'contain' ? 'contain' : 'cover'),
+          reducedMotion: () => reducedMotion(),
+          batterySaver: () => batterySaverActive(),
+        })
+        liveScenePlayer.start(scenePayload)
+      }
+
+      const cover = liveScenePlayer.getCoverEl()
+      if (cover && typeof cover.addEventListener === 'function') {
+        cover.addEventListener('load', () => {
+          if (!destroyed && liveScenePlayer && !liveScenePlayer.getState().hasFirstFrame) {
+            sampleOpticsFromMedia(true)
+          }
+        }, { once: true })
+      }
+
+      const cfg = store.get()
+      if (!internalOpts.fromHydrate || !cfg.wallpaperEnabled || wpResolveBuiltinWorldId(cfg.wallpaperBuiltin) !== 'none') {
+        store.update({ wallpaperEnabled: true, wallpaperBuiltin: 'none', wallpaperSwatchIndex: 0 })
+      }
+      applyVisualVars()
+      emitWeStateChange()
+      return true
+    } finally {
+      applyingWe = false
+    }
+  }
+
+  const reattachLiveSceneFromHost = async (record, gen) => {
+    if (destroyed || !record || !record.workshopId) return
+    const reattachGen = ++liveSceneReattachGen
+    weActiveRecord = record
+    if (record.previewUrl) {
+      mountMedia(record.previewUrl, 'image', record.title || record.workshopId, `we-live-cover:${record.workshopId}`)
+      currentMeta = { id: `we-live:${record.workshopId}`, kind: 'live-scene', name: record.title, workshopId: record.workshopId, previewUrl: record.previewUrl }
+      applyVisualVars()
+    }
+    if (typeof fetch !== 'function') return
+    const stillValid = () => !destroyed && reattachGen === liveSceneReattachGen && canApplyHydratedMedia(gen)
+    try {
+      const statusResp = await fetch('/api/dsh-obsidian-prism/we/status', { cache: 'no-store' })
+      if (!stillValid()) return
+      if (statusResp && statusResp.ok) {
+        const statusData = await statusResp.json()
+        if (!stillValid()) return
+        const running = wpExtractHostActiveScene(statusData)
+        if (running && (!running.workshopId || running.workshopId === record.workshopId)) {
+          applyLiveScene({
+            ...running,
+            workshopId: record.workshopId,
+            title: running.title || record.title,
+            previewUrl: running.previewUrl || record.previewUrl,
+          }, { fromHydrate: true, skipPersist: true })
+          return
+        }
+      }
+    } catch { /* fall through to start */ }
+
+    if (!stillValid()) return
+    try {
+      const vw = Math.max(640, Math.min(1920, Math.round(Number(typeof window !== 'undefined' ? window.innerWidth : 1280) || 1280)))
+      const vh = Math.max(360, Math.min(1080, Math.round(Number(typeof window !== 'undefined' ? window.innerHeight : 720) || 720)))
+      const startResp = await fetch('/api/dsh-obsidian-prism/we/scene/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workshopId: record.workshopId, width: vw, height: vh, fps: 30 }),
+      })
+      if (!stillValid() || !startResp || !startResp.ok) return
+      const startData = await startResp.json()
+      if (!stillValid()) return
+      const started = wpExtractHostActiveScene(startData)
+      if (started) {
+        applyLiveScene({
+          ...started,
+          workshopId: record.workshopId,
+          title: started.title || record.title,
+          previewUrl: started.previewUrl || record.previewUrl,
+        }, { fromHydrate: true, skipPersist: true })
+      }
+    } catch {
+      // Host WE bridge offline; static preview cover stays mounted cleanly.
+    }
+  }
+
   const hydrateFromStorage = async () => {
     if (hydrateInFlight && hydrateInFlightGen === mediaGen && !currentMeta) return hydrateInFlight
     const gen = ++mediaGen
     hydrateInFlightGen = gen
     const run = (async () => {
+      if (!canApplyHydratedMedia(gen)) return
+      const weRec = wpReadWeActiveRecord()
+      if (weRec && weRec.kind === 'steam-video') {
+        applySteamVideo(weRec, { fromHydrate: true, skipPersist: true })
+        return
+      }
+      if (weRec && weRec.kind === 'live-scene') {
+        await reattachLiveSceneFromHost(weRec, gen)
+        return
+      }
       try {
         await ensureLibraryIndex()
         if (!canApplyHydratedMedia(gen)) return
@@ -1235,10 +1745,12 @@ export function createWallpaperController(store) {
       // Still allow session-only preview even if IndexedDB is blocked
     }
     if (destroyed || gen !== mediaGen) return false
+    stopLiveScene({ silent: true, notifyHost: true })
     revokeUrl()
     currentObjectUrl = URL.createObjectURL(file)
     mountMedia(currentObjectUrl, kind, file.name, id)
     store.update({ wallpaperEnabled: true, wallpaperBuiltin: 'none', wallpaperSwatchIndex: 0 })
+    emitWeStateChange()
     return true
   }
 
@@ -1250,6 +1762,7 @@ export function createWallpaperController(store) {
     try {
       const rec = await idbGetKey(`item:${id}`)
       if (!rec || !rec.blob || destroyed || gen !== mediaGen) return false
+      stopLiveScene({ silent: true, notifyHost: true })
       revokeUrl()
       currentObjectUrl = URL.createObjectURL(rec.blob)
       lastActiveId = id
@@ -1257,6 +1770,7 @@ export function createWallpaperController(store) {
       await persistLibraryIndex()
       if (destroyed || gen !== mediaGen) return false
       store.update({ wallpaperEnabled: true, wallpaperBuiltin: 'none', wallpaperSwatchIndex: 0 })
+      emitWeStateChange()
       return true
     } catch {
       return false
@@ -1330,6 +1844,7 @@ export function createWallpaperController(store) {
 
   const clearMedia = async () => {
     const gen = ++mediaGen
+    stopLiveScene({ silent: true, notifyHost: true })
     await ensureLibraryIndex()
     if (destroyed || gen !== mediaGen) return
     try { await idbDeleteKey(WP_RECORD_KEY) } catch { /* ignore */ }
@@ -1340,6 +1855,7 @@ export function createWallpaperController(store) {
     if (destroyed || gen !== mediaGen) return
     store.update({ wallpaperEnabled: false, wallpaperBuiltin: 'none' })
     applyVisualVars()
+    emitWeStateChange()
   }
 
   const onVis = () => syncPlayback()
@@ -1431,6 +1947,20 @@ export function createWallpaperController(store) {
 
   const unsub = store.subscribe(() => {
     const cfg = store.get()
+    if (!applyingWe) {
+      if (wpResolveBuiltinWorldId(cfg.wallpaperBuiltin) !== 'none' && (liveScenePlayer || weActiveRecord)) {
+        stopLiveScene({ silent: true, notifyHost: true })
+        if (currentMeta && (currentMeta.kind === 'live-scene' || currentMeta.kind === 'steam-video')) {
+          unmountMedia()
+        }
+        emitWeStateChange()
+      } else if ((!cfg.enabled || !cfg.wallpaperEnabled) && liveScenePlayer) {
+        stopLiveScene({ silent: true, keepRecord: true, restoreLocal: false, notifyHost: false })
+        if (currentMeta && currentMeta.kind === 'live-scene') {
+          currentMeta = null
+        }
+      }
+    }
     if (cfg.enabled && cfg.wallpaperEnabled && !currentMeta && wpResolveBuiltinWorldId(cfg.wallpaperBuiltin) === 'none') {
       void hydrateFromStorage()
     }
@@ -1453,6 +1983,10 @@ export function createWallpaperController(store) {
     cleanupLibraryOrphans,
     ensureLibraryIndex,
     isLibraryHydrated: () => libraryHydrated,
+    applySteamVideo,
+    applyLiveScene,
+    stopLiveScene,
+    getWeActiveState,
     toggleAdmire,
     isAdmiring: () => admiring,
     getMeta: () => currentMeta,
@@ -1465,8 +1999,16 @@ export function createWallpaperController(store) {
     dispose() {
       destroyed = true
       mediaGen += 1
+      liveSceneReattachGen += 1
       hydrateInFlight = null
       hydrateInFlightGen = 0
+      if (liveScenePlayer) {
+        try { liveScenePlayer.dispose() } catch { /* ignore */ }
+        liveScenePlayer = null
+      }
+      liveSceneInfo = null
+      weActiveRecord = null
+      clearSteamPreviewImg()
       clearVideoResampleTimer()
       stopProceduralLoop()
       resetStageTransform()

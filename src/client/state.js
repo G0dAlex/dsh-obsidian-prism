@@ -59,6 +59,10 @@ const HTML_ATTRS = [
   'data-dsh-prism-ov-push',
   'data-dsh-prism-ov-open',
   'data-dsh-prism-ov-animating',
+  'data-dsh-prism-dock-open',
+  'data-dsh-prism-dock-push',
+  'data-dsh-prism-dock-anim',
+  'data-dsh-prism-dock-resizing',
   'data-dsh-prism-overlay-scroll',
   'data-dsh-prism-ag-header',
   'data-dsh-prism-titlebar-blend',
@@ -82,6 +86,7 @@ export function isForceDisabledByUrl() {
 }
 
 const BLUR_MIGRATION_KEY = `${STORAGE_KEY}.sharpBlurV1`
+const DOCK_RIGHT_MIGRATION_KEY = `${STORAGE_KEY}.dockRightV3`
 
 export function loadStoredConfig() {
   try {
@@ -89,17 +94,37 @@ export function loadStoredConfig() {
     if (!raw) return { ...DEFAULT_CONFIG }
     const parsed = JSON.parse(raw)
     const cfg = normalizeConfig(parsed)
+    let persisted = parsed
     // Profiles with wallpaperParallax (v1.2.12+) already use the sharp default.
     // A missing marker alone must not erase a deliberate 4px choice on first reload.
     if (parsed?.wallpaperBlur === 4 && !Object.hasOwn(parsed, 'wallpaperParallax')) {
       try {
         if (!localStorage.getItem(BLUR_MIGRATION_KEY)) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...parsed, wallpaperBlur: DEFAULT_CONFIG.wallpaperBlur }))
+          const next = { ...persisted, wallpaperBlur: DEFAULT_CONFIG.wallpaperBlur }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+          persisted = next
           cfg.wallpaperBlur = DEFAULT_CONFIG.wallpaperBlur
           localStorage.setItem(BLUR_MIGRATION_KEY, '1')
         }
       } catch {
         // Readable storage can still reject writes. Keep the last readable settings.
+      }
+    }
+    // Prism Dock v3 upgrades legacy saved `studioPlacement: 'center'` (pre-v1.2.18)
+    // once to the Antigravity right-edge expanding dock. Subsequent deliberate
+    // choices of `'center'` remain intact because the marker is already written.
+    if (parsed?.studioPlacement === 'center' && !Object.hasOwn(parsed, 'studioPinned')) {
+      try {
+        if (!localStorage.getItem(DOCK_RIGHT_MIGRATION_KEY)) {
+          const next = { ...persisted, studioPlacement: DEFAULT_CONFIG.studioPlacement, studioPinned: DEFAULT_CONFIG.studioPinned }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+          persisted = next
+          cfg.studioPlacement = DEFAULT_CONFIG.studioPlacement
+          cfg.studioPinned = DEFAULT_CONFIG.studioPinned
+          localStorage.setItem(DOCK_RIGHT_MIGRATION_KEY, '1')
+        }
+      } catch {
+        // Keep readable settings when storage rejects writes.
       }
     }
     return cfg
@@ -114,10 +139,11 @@ export function saveStoredConfig(cfg) {
   } catch {
     return false
   }
-  // The preferences are committed even if writing the legacy marker fails.
+  // The preferences are committed even if writing the legacy markers fails.
   try {
     if (!localStorage.getItem(BLUR_MIGRATION_KEY)) localStorage.setItem(BLUR_MIGRATION_KEY, '1')
-  } catch { /* advisory marker only */ }
+    if (!localStorage.getItem(DOCK_RIGHT_MIGRATION_KEY)) localStorage.setItem(DOCK_RIGHT_MIGRATION_KEY, '1')
+  } catch { /* advisory markers only */ }
   return true
 }
 
@@ -218,6 +244,7 @@ export function clearHtmlAttributes() {
   for (const attr of HTML_ATTRS) {
     root.removeAttribute(attr)
   }
+  try { root.style?.removeProperty?.('--op-studio-dock-w') } catch { /* ignore */ }
 }
 
 export function createPrismStore() {

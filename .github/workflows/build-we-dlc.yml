@@ -1,0 +1,119 @@
+name: Build Wallpaper Engine Scene DLC
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing GitHub Release tag to attach DLC assets to (e.g. v1.2.18)'
+        required: false
+        default: ''
+        type: string
+      dlc_version:
+        description: 'DLC pack version (default: 1.1.0)'
+        required: false
+        default: '1.1.0'
+        type: string
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-we-dlc-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-we-dlc:
+    name: Build & Package wallpaper-scene-engine (win-x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Publish self-contained WGC scene bridge (win-x64)
+        shell: pwsh
+        run: |
+          dotnet publish tools/wgc-scene-bridge/ObsidianPrismWgcBridge.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:PublishTrimmed=false `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -o dist/wgc-bridge
+
+          $exe = "dist/wgc-bridge/obsidian-prism-wgc-bridge.exe"
+          if (-not (Test-Path $exe)) {
+            throw "Expected published bridge executable not found: $exe"
+          }
+          $sizeMb = [Math]::Round((Get-Item $exe).Length / 1MB, 2)
+          Write-Host "Published $exe ($sizeMb MB)"
+
+      - name: Package wallpaper-scene-engine DLC archive
+        shell: pwsh
+        env:
+          DLC_VERSION: ${{ inputs.dlc_version || '1.1.0' }}
+        run: |
+          if ($env:DLC_VERSION -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid dlc_version: $($env:DLC_VERSION)"
+          }
+          node scripts/build-we-dlc.mjs `
+            --bridge dist/wgc-bridge/obsidian-prism-wgc-bridge.exe `
+            --out "dist/wallpaper-scene-engine-v$($env:DLC_VERSION).zip" `
+            --version $env:DLC_VERSION
+
+      - name: Run DLC packager verification tests
+        shell: pwsh
+        env:
+          DLC_VERSION: ${{ inputs.dlc_version || '1.1.0' }}
+        run: |
+          node --test test/we-dlc-pack.test.mjs
+          $zipPath = "dist/wallpaper-scene-engine-v$($env:DLC_VERSION).zip"
+          $shaPath = "$zipPath.sha256"
+          if (-not (Test-Path $zipPath)) { throw "Missing DLC archive: $zipPath" }
+          if (-not (Test-Path $shaPath)) { throw "Missing DLC checksum: $shaPath" }
+          Get-Content $shaPath
+
+      - name: Upload DLC workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wallpaper-scene-engine-dlc
+          path: |
+            dist/wallpaper-scene-engine-v*.zip
+            dist/wallpaper-scene-engine-v*.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach DLC assets to GitHub Release
+        if: ${{ github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG_EVENT: ${{ github.event.release.tag_name }}
+          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+          DLC_VERSION: ${{ inputs.dlc_version || '1.1.0' }}
+        run: |
+          $tag = if ($env:EVENT_NAME -eq 'release') { $env:RELEASE_TAG_EVENT } else { $env:RELEASE_TAG_INPUT }
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            throw "Target release tag is empty."
+          }
+          if ($tag -notmatch '^[0-9A-Za-z._+-]+$') {
+            throw "Invalid release tag format: $tag"
+          }
+          $zipPath = "dist/wallpaper-scene-engine-v$($env:DLC_VERSION).zip"
+          $shaPath = "$zipPath.sha256"
+          gh release upload $tag $zipPath $shaPath --clobber
