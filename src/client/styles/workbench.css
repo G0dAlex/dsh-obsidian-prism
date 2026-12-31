@@ -807,22 +807,22 @@ html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant
   color: var(--op-ink-2, var(--dsw-alias-label-secondary));
 }
 
-/* Compact collapsed thinking row: suppress truncated raw thought preview & separator
- * so `[DSH思考图标] 思考  [思考了 1 秒]` stays snugly left-aligned without stretching.
- * Full thought body remains visible whenever `[data-expanded]` or live streaming. */
-html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"]:not([data-expanded]):not([data-op-cf-think-live="1"]) [data-disclosure-header] {
+/* Keep the native disclosure, icon and timer on one line, including while streaming.
+ * DSH reserves one row of height and mounts the full body only on expansion. */
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"]:not([data-expanded]) [data-disclosure-header] {
   width: fit-content;
   max-width: 100%;
+  padding-block: 0;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"]:not([data-expanded]):not([data-op-cf-think-live="1"]) [data-disclosure-row] {
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"]:not([data-expanded]) [data-disclosure-row] {
   flex: 0 1 auto;
   width: fit-content;
   max-width: 100%;
 }
 
-html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"]:not([data-expanded]):not([data-op-cf-think-live="1"]) [data-disclosure-header] [class*="_separator"],
-html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"]:not([data-expanded]):not([data-op-cf-think-live="1"]) [data-disclosure-header] [class*="_summary"] {
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"]:not([data-expanded]) [data-disclosure-header] [class*="_separator"],
+html[data-dsh-prism="on"][data-dsh-prism-flow-style="antigravity"] [data-variant="think"]:not([data-expanded]) [data-disclosure-header] [class*="_summary"] {
   display: none !important;
 }
 

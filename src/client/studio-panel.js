@@ -106,6 +106,7 @@ const STUDIO_MOD_LABEL_KEYS = Object.freeze({
   sideStage: 'lblSideStage',
   codexFlow: 'lblCodexFlow',
   thinkingFlowStyle: 'lblThinkingFlowStyle',
+  autoExpandThinking: 'lblAutoExpandThinking',
   todoDisplayMode: 'lblTodoDisplayMode',
   sidePanelVtabs: 'lblSidePanelVtabs',
   promptEnhancer: 'lblPromptEnhancer',
@@ -4706,6 +4707,7 @@ export function createStudioPanel(store, services = {}) {
             ],
             (v) => store.update({ thinkingFlowStyle: v })
           ),
+          renderToggle(t('lblAutoExpandThinking'), t('descAutoExpandThinking'), cfg.autoExpandThinking === true, (v) => store.update({ autoExpandThinking: v })),
           renderSegmented(
             t('lblTodoDisplayMode'),
             t('descTodoDisplayMode'),

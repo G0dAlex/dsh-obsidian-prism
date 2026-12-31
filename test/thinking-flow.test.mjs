@@ -24,6 +24,10 @@ test('thinkingFlowStyle schema, i18n, and Dock search stay consistent', () => {
   assert.equal(DEFAULT_CONFIG.thinkingFlowStyle, 'antigravity')
   assert.equal(normalizeConfig({ thinkingFlowStyle: 'native' }).thinkingFlowStyle, 'native')
   assert.equal(normalizeConfig({ thinkingFlowStyle: 'invalid' }).thinkingFlowStyle, 'antigravity')
+  assert.equal(DEFAULT_CONFIG.autoExpandThinking, false)
+  assert.equal(normalizeConfig({ thinkingFlowStyle: 'antigravity' }).autoExpandThinking, false)
+  assert.equal(normalizeConfig({ autoExpandThinking: true }).autoExpandThinking, true)
+  assert.equal(normalizeConfig({ autoExpandThinking: 'false' }).autoExpandThinking, false)
 
   const zh = createTranslator('zh-CN').t
   const en = createTranslator('en').t
@@ -71,6 +75,10 @@ test('thinkingFlowStyle schema, i18n, and Dock search stay consistent', () => {
   assert.ok(prismSettingsSearch(idx, '思考').some((x) => x.key === 'lblThinkingFlowStyle'))
   assert.ok(prismSettingsSearch(idx, '过程图片').some((x) => x.key === 'lblThinkingFlowStyle'))
   assert.ok(prismSettingsSearch(idx, 'thinking flow').some((x) => x.key === 'lblThinkingFlowStyle'))
+  assert.ok(prismSettingsSearch(idx, '思考 折叠').some((x) => x.key === 'lblAutoExpandThinking'))
+  assert.ok(prismSettingsSearch(idx, 'auto expand thinking').some((x) => x.key === 'lblAutoExpandThinking'))
+  assert.equal(zh('lblAutoExpandThinking'), '自动展开思考正文')
+  assert.equal(en('lblAutoExpandThinking'), 'Auto-expand live thinking')
 })
 
 test('Antigravity thinking-flow CSS preserves native DSH icons, hands off todo-panel, and enforces zero :has() / zero undefined --op-* / round corners', () => {
@@ -116,14 +124,14 @@ test('Antigravity thinking-flow CSS preserves native DSH icons, hands off todo-p
   assert.doesNotMatch(wpNoComments, /section\[data-testid="todo-panel"\]/)
   assert.match(wbNoComments, /\[data-dsh-prism-flow-style="antigravity"\]\s+\[data-plan-card\]/)
 
-  // 1. Compact collapsed thinking row suppresses raw preview & separator and fits content cleanly
+  // 1. Compact rows suppress raw previews while streaming as well as after completion.
   assert.match(
     wbNoComments,
-    /\[data-dsh-prism-flow-style="antigravity"\]\s+\[data-variant="think"\]:not\(\[data-expanded\]\):not\(\[data-op-cf-think-live="1"\]\)\s+\[data-disclosure-header\]\s*\{[^}]*width:\s*fit-content/,
+    /\[data-dsh-prism-flow-style="antigravity"\]\s+\[data-variant="think"\]:not\(\[data-expanded\]\)\s+\[data-disclosure-header\]\s*\{[^}]*width:\s*fit-content/,
   )
   assert.match(
     wbNoComments,
-    /\[data-dsh-prism-flow-style="antigravity"\]\s+\[data-variant="think"\]:not\(\[data-expanded\]\):not\(\[data-op-cf-think-live="1"\]\)\s+\[data-disclosure-header\]\s+\[class\*="_separator"\][\s\S]*?\[class\*="_summary"\][^{]*\{[^}]*display:\s*none\s*!important/,
+    /\[data-dsh-prism-flow-style="antigravity"\]\s+\[data-variant="think"\]:not\(\[data-expanded\]\)\s+\[data-disclosure-header\]\s+\[class\*="_separator"\][\s\S]*?\[class\*="_summary"\][^{]*\{[^}]*display:\s*none\s*!important/,
   )
 
   // 2. Errored tool translucent dark-wine frosted shell + translucent nested ToolDetails / _ioCard (dark & light)
@@ -173,7 +181,86 @@ test('Antigravity thinking-flow CSS preserves native DSH icons, hands off todo-p
 
 const { JSDOM } = await import('jsdom').catch(() => ({}))
 
-test('Antigravity thinking auto-expand/auto-collapse, manual pin, error tool auto-expand, and process image filmstrip', {
+test('live thoughts default to a compact timer and only user actions open their content', {
+  skip: !JSDOM && 'jsdom devDependency not installed',
+}, () => {
+  const dom = new JSDOM('<!doctype html><body><article data-chat-turn="1"></article></body>')
+  const doc = dom.window.document
+  let cfg = { enabled: true, codexFlow: true, thinkingFlowStyle: 'antigravity', language: 'zh-CN' }
+  const ctrl = createCodexFlowController({ get: () => cfg }, { document: doc })
+  const makeThought = () => {
+    const el = doc.createElement('div')
+    el.setAttribute('data-variant', 'think')
+    el.setAttribute('data-state', 'running')
+    const row = doc.createElement('div')
+    row.setAttribute('role', 'button')
+    row.setAttribute('data-disclosure-row', '')
+    row.setAttribute('data-expandable', '')
+    row.setAttribute('aria-expanded', 'false')
+    const body = doc.createElement('div')
+    body.className = 'abc_thinkBody'
+    let clicks = 0
+    const toggle = () => {
+      const open = el.toggleAttribute('data-expanded')
+      row.setAttribute('aria-expanded', String(open))
+      if (open) el.appendChild(body)
+      else body.remove()
+    }
+    row.addEventListener('click', () => { clicks++; toggle() })
+    row.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') toggle() })
+    el.appendChild(row)
+    doc.querySelector('article').appendChild(el)
+    return { el, row, body, clicks: () => clicks }
+  }
+  try {
+    const compact = makeThought()
+    const manual = makeThought()
+    ctrl.scan()
+    ctrl.scan()
+    assert.equal(compact.clicks(), 0)
+    assert.equal(compact.body.isConnected, false)
+    assert.equal(compact.row.getAttribute('aria-expanded'), 'false')
+    assert.match(compact.row.getAttribute('data-op-cf-think-badge'), /^正在思考 · \d+ 秒$/)
+
+    manual.row.click()
+    ctrl.scan()
+    assert.equal(manual.body.isConnected, true)
+    manual.row.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    ctrl.scan()
+    assert.equal(manual.body.isConnected, false)
+    manual.row.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    compact.el.setAttribute('data-state', 'ok')
+    manual.el.setAttribute('data-state', 'ok')
+    ctrl.scan()
+    assert.equal(compact.clicks(), 0)
+    assert.equal(manual.body.isConnected, true)
+    assert.equal(ctrl.getDebugState().pendingAutoCollapses, 0)
+    assert.match(compact.row.getAttribute('data-op-cf-think-badge'), /^思考了 \d+ 秒$/)
+
+    // Changing the preference affects only rows the plugin has opened itself.
+    const auto = makeThought()
+    const clicked = makeThought()
+    cfg = { ...cfg, autoExpandThinking: true }
+    ctrl.scan()
+    assert.equal(auto.body.isConnected, true)
+    clicked.row.click()
+    clicked.row.click()
+    cfg = { ...cfg, autoExpandThinking: false }
+    ctrl.scan()
+    assert.equal(auto.body.isConnected, false)
+    assert.equal(clicked.body.isConnected, true)
+    assert.equal(manual.body.isConnected, true)
+    cfg = { ...cfg, autoExpandThinking: true, thinkingFlowStyle: 'native' }
+    ctrl.scan()
+    assert.equal(auto.body.isConnected, false)
+    assert.equal(auto.row.hasAttribute('data-op-cf-think-badge'), false)
+  } finally {
+    ctrl.dispose()
+    dom.window.close()
+  }
+})
+
+test('opt-in thinking auto-expand/auto-collapse, manual pin, error tool auto-expand, and process image filmstrip', {
   skip: !JSDOM && 'jsdom devDependency not installed',
 }, async () => {
   const dom = new JSDOM(`<!doctype html><body>
@@ -244,7 +331,7 @@ test('Antigravity thinking auto-expand/auto-collapse, manual pin, error tool aut
     })
   }
 
-  let cfg = { enabled: true, codexFlow: true, thinkingFlowStyle: 'antigravity', language: 'zh-CN' }
+  let cfg = { enabled: true, codexFlow: true, thinkingFlowStyle: 'antigravity', autoExpandThinking: true, language: 'zh-CN' }
   const subs = new Set()
   const store = {
     get: () => cfg,
@@ -304,17 +391,23 @@ test('Antigravity thinking auto-expand/auto-collapse, manual pin, error tool aut
     doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     assert.equal(doc.getElementById('dsh-prism-cf-lightbox'), null)
 
-    // 6. Simulate manual user interaction on `think-pinned`, then settle both thinking blocks
-    thinkPinned.querySelector('[data-disclosure-row]').dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true }))
+    // 6. Manually reopen a thought during the delay before automatic collapse.
     thinkAuto.setAttribute('data-state', 'ok')
     thinkPinned.setAttribute('data-state', 'ok')
     ctrl.scan()
-
+    assert.equal(ctrl.getDebugState().pendingAutoCollapses, 2)
+    const pinnedRow = thinkPinned.querySelector('[data-disclosure-row]')
+    pinnedRow.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true }))
+    pinnedRow.click()
+    pinnedRow.click()
+    ctrl.scan()
+    assert.equal(ctrl.getDebugState().pendingAutoCollapses, 1)
     assert.match(thinkAuto.querySelector('[data-disclosure-row]').getAttribute('data-op-cf-think-badge'), /^思考了 \d+ 秒$/)
     await new Promise((r) => setTimeout(r, 60))
     // `think-auto` auto-collapsed cleanly; `think-pinned` stayed open because user interacted with it!
     assert.equal(findDisclosureToggle(thinkAuto).expanded, false)
     assert.equal(findDisclosureToggle(thinkPinned).expanded, true)
+    assert.equal(ctrl.getDebugState().pendingAutoCollapses, 0)
 
     // 7. Switching to `native` strips all Antigravity decorations cleanly; dispose leaves zero owned nodes
     store.update({ thinkingFlowStyle: 'native' })

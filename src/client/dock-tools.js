@@ -6,7 +6,7 @@ const DOCK_INDEX = {
   appearance: 'lblPalette lblLightPreset lblAccentTone lblThemeGallery lblBorealisGallery lblNativeSkin lblChromeMatch lblPermissionIconTone lblGlassSurfaces lblBubbleStyle lblSpinnerTone lblCornerStyle lblChatFont lblChatFontSize lblChatFontWeight lblCodeFont lblCodeLigatures lblCjkReading lblLanguage',
   wallpaper: 'secWallpaper lblWallpaperEnabled lblWallpaperAdaptiveTint lblWallpaperDirectorMood lblWallpaperBuiltin lblWallpaperFit lblWallpaperHomePlaque lblWallpaperMica lblWallpaperParallax lblWallpaperFilmGrain lblWallpaperOpacity lblWallpaperCohesion lblWallpaperBlur lblWallpaperScrim lblWallpaperConvOverlay weZoneTitle',
   motion: 'lblMotionLevel lblAnimatedIcons lblStreamFade lblConvAura lblRippleMode lblAmbientIntensity lblPrismRim lblPrismRimTone lblSmoothCaret lblSpringMotion lblBatterySaver',
-  workbench: 'lblUnifiedModelPicker lblHomeDashboardMode lblOverviewCardMode lblOverviewLayoutPush lblOverlayScrollbar lblAgHeader lblTitlebarIconBlend lblNavRail lblConvReorder lblContextTools lblInlineDiff lblOmniPreview lblChatFileChips lblSideStage lblCodexFlow lblThinkingFlowStyle lblTodoDisplayMode lblSidePanelVtabs lblPromptEnhancer lblPromptEnhancerMode lblPromptHints turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus lblSingleTildeGuard',
+  workbench: 'lblUnifiedModelPicker lblHomeDashboardMode lblOverviewCardMode lblOverviewLayoutPush lblOverlayScrollbar lblAgHeader lblTitlebarIconBlend lblNavRail lblConvReorder lblContextTools lblInlineDiff lblOmniPreview lblChatFileChips lblSideStage lblCodexFlow lblThinkingFlowStyle lblAutoExpandThinking lblTodoDisplayMode lblSidePanelVtabs lblPromptEnhancer lblPromptEnhancerMode lblPromptHints turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus lblSingleTildeGuard',
   companions: 'lblVialEnabled lblCapsuleSkin lblVialCeiling lblMascot lblMascotWinter lblMascotHabitat lblMascotCodex masTavernTitle',
   system: 'dockPlace lblStudioPinned lblConflictMode lblCustomCss shortcutPanelLabel shortcutToggleLabel secConfig secAbout lblEnabled btnHotReloadHost',
 }
@@ -53,6 +53,7 @@ const DOCK_TERMS = {
   lblSideStage: '审查 舞台 放大 diff side stage review',
   lblCodexFlow: 'codexflow 步骤 轨道 聚合 画廊 flow rail gallery',
   lblThinkingFlowStyle: '思考 轨迹 极简 无框 antigravity 过程图片 报错展开 任务清单 thinking flow minimal gallery error checklist',
+  lblAutoExpandThinking: '思考 正文 推理 折叠 收起 展开 计时 auto expand thinking reasoning collapse compact timer',
   lblTodoDisplayMode: '任务清单 todo 步骤 反重力任务 checklist antigravity 内嵌 底部停靠 task',
   lblSidePanelVtabs: '右栏 纵向 垂直 标签 vtabs vertical tabs sash',
   lblPromptHints: '提示 结构 模板 清单 prompt hints checklist scaffold',

@@ -89,6 +89,7 @@ Classic 4 Palettes × Borealis 4×2 Ceramic Studios · Antigravity 1:1 Topbar & 
 - **Antigravity 1:1 Overview Card**: Calm frosted DSH Layer-1 surface (auto-yielding blur to external glass engines and harmonizing with Cyrene across every palette) featuring **Review / Files / Terminal / Browser (wired to DSH `0.4.0`'s built-in `browser` sidebar tab) / Plugins `>`**, auto-hiding empty (`0`) sections, auto-expanding active **Subagents / Background Tasks / Artifacts**, and stacking neatly beneath DSH's native `[data-session-panel]` when both are open.
 - **Distraction-Free Conversation & Review Flow**:
   - **CodexFlow & Inline Diff**: Calm grouped step timelines, read-only non-Git inline Diff previews, Better Sidebar native preview, and on-demand Git Diff.
+    - Antigravity Minimal keeps live thinking in a single timer row. Click the row or press Enter or Space to toggle the full text. To follow the text as it streams, enable **Auto-expand live thinking** in Workbench. Prism closes only rows it opened and you left untouched.
   - **Stable Code Folding & Clipped Smooth Caret**: Completed code blocks (`>= 48` lines) fold cleanly inside native inline banners; fluid optical caret clips strictly to scrolling ancestor bounds.
   - **Velvet Stream & Session Guards**: `CSS.highlights` 5-level ink fade-in inside active streaming blocks, cross-restart draft persistence, dynamically anchored context `/compact` guard above tall composers, and smooth middle-mouse autoscroll.
 

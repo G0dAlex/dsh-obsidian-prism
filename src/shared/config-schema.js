@@ -71,6 +71,7 @@ export const CONFIG_SCHEMA = Object.freeze({
   sideStage: Object.freeze({ type: 'boolean', default: true }),
   codexFlow: Object.freeze({ type: 'boolean', default: true }),
   thinkingFlowStyle: Object.freeze({ type: 'enum', values: Object.freeze(['antigravity', 'native']), default: 'antigravity' }),
+  autoExpandThinking: Object.freeze({ type: 'boolean', default: false }),
   todoDisplayMode: Object.freeze({ type: 'enum', values: Object.freeze(['antigravity', 'native']), default: 'antigravity' }),
   sidePanelVtabs: Object.freeze({ type: 'boolean', default: false }),
   promptEnhancer: Object.freeze({ type: 'boolean', default: true }),

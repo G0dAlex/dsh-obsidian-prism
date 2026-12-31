@@ -7,9 +7,8 @@
  *   - Antigravity Minimalist Flow (`thinkingFlowStyle: "antigravity"`):
  *       * Preserves 100% of native DSH SVG icons (`THINK_ICON`, tool icons, `StateDot`, chevrons)
  *       * Zero React DOM node moves — stamps pure `data-op-cf-*` attributes & managed sibling nodes only
- *       * Auto-expands live streaming `[data-variant="think"]` blocks and smoothly auto-collapses them
- *         into a compact localized elapsed-duration row (`思考了 34 秒` / `Thought for 34s`) once settled,
- *         always respecting manual user toggles
+ *       * Keeps live thinking in a compact elapsed-time row by default. Optional auto-expansion
+ *         closes only untouched rows opened by Prism itself.
  *       * Auto-expands errored `[data-tool]` / `[data-program-call]` rows (`data-state="error"` / `data-error="true"`)
  *         and badges them (`执行失败` / `Failed`) while keeping completed tools clean single-line rows
  *       * Stamps concise localized step/subagent metadata on `button[data-turn-process]`
@@ -296,7 +295,6 @@ export function createCodexFlowController(store, options = {}) {
   const thinkStartMs = new WeakMap()
   const thinkDurationMs = new WeakMap()
   const autoExpandedThink = new WeakSet()
-  const autoCollapsedThink = new WeakSet()
   const autoExpandedError = new WeakSet()
   const collapsedGalleries = new WeakSet()
 
@@ -498,6 +496,7 @@ export function createCodexFlowController(store, options = {}) {
     const think = target.closest(THINK_SELECTOR)
     if (think && target.closest('[data-disclosure-header], [data-disclosure-row], button[aria-expanded]')) {
       userTouched.add(think)
+      autoExpandedThink.delete(think)
       clearCollapseTimer(think)
       return
     }
@@ -749,6 +748,7 @@ export function createCodexFlowController(store, options = {}) {
     stopLiveTicker()
     runningThinkEls.clear()
     for (const el of stampedAttrEls) {
+      autoExpandedThink.delete(el)
       removeManagedAttr(el, CF_THINK_LIVE_ATTR)
       removeManagedAttr(el, CF_THINK_BADGE_ATTR)
       removeManagedAttr(el, CF_TOOL_STATE_ATTR)
@@ -828,10 +828,9 @@ export function createCodexFlowController(store, options = {}) {
       else removeManagedAttr(btn, CF_TURN_META_ATTR)
     }
 
-    // 2. Enhance `[data-variant="think"]` reasoning rows:
-    //    - Auto-expand while live streaming (`data-state="running"`)
-    //    - Live Chinese/English elapsed duration badge (zero React child mutations!)
-    //    - Graceful auto-collapse to `思考了 Xs` once settled unless user interacted
+    // 2. DSH owns the disclosure and mounts its body only when expanded.
+    // Keep that native state unless the user opted into automatic expansion.
+    const autoExpand = store?.get?.().autoExpandThinking === true
     let thinkNodes = []
     try { thinkNodes = [...doc.querySelectorAll(THINK_SELECTOR)] } catch { thinkNodes = [] }
     const activeRunning = new Set()
@@ -841,15 +840,19 @@ export function createCodexFlowController(store, options = {}) {
       const { button, row, expanded } = findDisclosureToggle(el)
       const badgeTarget = row || el
 
+      if (!autoExpand && autoExpandedThink.delete(el)) {
+        clearCollapseTimer(el)
+        if (button && expanded) clickNativeToggle(button)
+      }
+
       if (state === 'running') {
         activeRunning.add(el)
         stampThinkRunning(el, now)
         setManagedAttr(el, CF_THINK_LIVE_ATTR, '1')
         const elapsed = now - (thinkStartMs.get(el) || now)
         setManagedAttr(badgeTarget, CF_THINK_BADGE_ATTR, t('cfThinkingLive').replace('{t}', formatThinkingDuration(elapsed, t)))
-        if (button && !expanded && !userTouched.has(el) && !autoExpandedThink.has(el)) {
-          autoExpandedThink.add(el)
-          clickNativeToggle(button)
+        if (autoExpand && button && !expanded && !userTouched.has(el) && !autoExpandedThink.has(el)) {
+          if (clickNativeToggle(button)) autoExpandedThink.add(el)
         }
       } else {
         removeManagedAttr(el, CF_THINK_LIVE_ATTR)
@@ -875,7 +878,6 @@ export function createCodexFlowController(store, options = {}) {
           button
           && expanded
           && autoExpandedThink.has(el)
-          && !autoCollapsedThink.has(el)
           && !userTouched.has(el)
           && !collapseTimers.has(el)
         ) {
@@ -884,10 +886,7 @@ export function createCodexFlowController(store, options = {}) {
             if (destroyed || !isAntigravityMode() || !el.isConnected) return
             if (userTouched.has(el) || normalizeCodexFlowState(el) === 'running') return
             const cur = findDisclosureToggle(el)
-            if (cur.button && cur.expanded) {
-              autoCollapsedThink.add(el)
-              clickNativeToggle(cur.button)
-            }
+            if (autoExpandedThink.delete(el) && cur.button && cur.expanded) clickNativeToggle(cur.button)
           }, collapseDelayMs)
           collapseTimers.set(el, tid)
         }
@@ -1240,6 +1239,7 @@ export function createCodexFlowController(store, options = {}) {
   }
 
   doc.addEventListener?.('pointerdown', markUserInteraction, true)
+  doc.addEventListener?.('click', markUserInteraction, true)
   doc.addEventListener?.('keydown', onKeyDown, true)
   doc.addEventListener?.('visibilitychange', onVisibilityChange)
   const unsub = store?.subscribe?.(syncMode)
@@ -1253,6 +1253,7 @@ export function createCodexFlowController(store, options = {}) {
       stopObserving()
       observer = null
       doc.removeEventListener?.('pointerdown', markUserInteraction, true)
+      doc.removeEventListener?.('click', markUserInteraction, true)
       doc.removeEventListener?.('keydown', onKeyDown, true)
       doc.removeEventListener?.('visibilitychange', onVisibilityChange)
       try { unsub?.() } catch { /* ignore */ }
