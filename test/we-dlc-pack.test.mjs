@@ -50,7 +50,10 @@ const EXPECTED_BRIDGE_FILES = [
 
 test('all 22 upstream tools/wgc-scene-bridge files exist with GPL-3.0-only attribution', () => {
   assert.equal(fs.existsSync(BRIDGE_DIR), true, 'tools/wgc-scene-bridge directory must exist')
-  const actual = fs.readdirSync(BRIDGE_DIR).sort()
+  const actual = fs.readdirSync(BRIDGE_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .sort()
   assert.deepEqual(actual, [...EXPECTED_BRIDGE_FILES].sort())
 
   for (const file of EXPECTED_BRIDGE_FILES) {
