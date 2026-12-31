@@ -16,14 +16,14 @@
 
 ### 安全架构与边界
 
-**DSH Obsidian Prism**（`dsh-obsidian-prism`）设计为一款 **默认本地运行、零遥测、零宿主篡改** 的 DeepSeek Harness (DSH) Cordis 插件：
+**DSH Obsidian Prism**（`dsh-obsidian-prism`）设计为一款 **资源本地打包、零遥测、零宿主篡改** 的 DeepSeek Harness (DSH) Cordis 插件：
 
 1. **宿主二进制与数据库物理隔离**
    - 严禁修改 DSH `app.asar`、Electron 可执行文件或宿主 SQLite 数据库；
    - 仅通过官方 Cordis 运行时扩展点（`theme`、`slots`、`modelDirectories`、`webServer`、`webserver/index-inject`、`plugin_manager`）接入；
    - 不注入、不劫持、不终止任何外部操作系统进程。
-2. **本地资源、可选模型请求与零遥测**
-   - 提示词优化默认使用本地模板。主动启用 AI 后，改写会将草稿和按设置启用的上下文（近期对话、工作区名称、改动文件的相对路径）交给所选 DSH 模型或自定义 API。测试连接使用固定测试消息。
+2. **本地资源、手动触发的模型请求与零遥测**
+   - 提示词优化默认使用 AI。只有用户主动触发改写才会将草稿和按设置启用的上下文（近期对话、工作区名称、改动文件的相对路径）交给所选 DSH 模型或自定义 API。本地模板不会调用模型。测试连接使用固定测试消息。
    - 自定义密钥保存在宿主本地的 `prompt-enhancer.json` 中，未加密。更换接口地址或协议后需要重新填写。
    - 所有主题（含 Classic 四色与 Borealis 4×2 素烧陶瓷画室）、WebGL2 着色器、矢量图标与双语文案均 **100% 本地打包**；
    - 不发送任何外连遥测、统计、检查更新或远程 DLC 下载请求；
@@ -73,14 +73,14 @@
 
 ### Security Architecture & Boundaries
 
-**DSH Obsidian Prism (`dsh-obsidian-prism`)** is designed as a **local-by-default, telemetry-free, zero-host-tampering** Cordis plugin for DeepSeek Harness (DSH):
+**DSH Obsidian Prism (`dsh-obsidian-prism`)** is designed as a **locally bundled, telemetry-free, zero-host-tampering** Cordis plugin for DeepSeek Harness (DSH):
 
 1. **Zero Host Binary or Database Tampering**
    - Never patches DSH `app.asar`, Electron executables, or host SQLite databases.
    - Integrates exclusively through official Cordis runtime extension points (`theme`, `slots`, `modelDirectories`, `webServer`, `webserver/index-inject`, `plugin_manager`).
    - Never terminates or injects into external OS processes.
-2. **Local Assets, Optional Model Requests & Zero Telemetry**
-   - Prompt rewriting defaults to local templates. After opting into AI, a rewrite sends the draft and enabled context (recent messages, workspace name and relative paths of edited files) to a DSH model or custom API. Connection tests use a fixed probe.
+2. **Local Assets, User-Initiated Model Requests & Zero Telemetry**
+   - Prompt rewriting defaults to AI. Only a user-initiated rewrite sends the draft and enabled context (recent messages, workspace name and relative paths of edited files) to a DSH model or custom API. Local templates make no model calls. Connection tests use a fixed probe.
    - The host stores custom keys in plaintext in its local `prompt-enhancer.json`. Changing the endpoint or protocol requires re-entering the key.
    - All themes (including Classic and Borealis 4×2 Ceramic Studios), WebGL2 shaders, icons, and localization strings are shipped **100% locally** inside the package.
    - Makes **no** outbound telemetry, analytics, update-check, or remote DLC download requests.

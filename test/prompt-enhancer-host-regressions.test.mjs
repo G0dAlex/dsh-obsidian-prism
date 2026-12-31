@@ -12,7 +12,7 @@ import {
   peSanitizeHostConfig,
 } from '../src/host/prompt-enhancer.js'
 
-const finish = { type: 'finish', reason: { kind: 'completed' } }
+const finish = { type: 'finish', reason: { kind: 'stop' } }
 const delta = (text) => ({ type: 'text-delta', text })
 const user = (text) => ({ type: 'user/message', data: { source: { kind: 'user' }, content: text } })
 const assistant = (text) => ({ type: 'assistant/message', data: { message: { content: text } } })
@@ -168,6 +168,52 @@ test('Context follows user turns, includes only workspace writes and respects th
   await request('config', { maxContextTurns: 0 })
   await request('enhance', body)
   assert.equal(sent[2], sent[1])
+})
+
+test('DSH tool results pair by message.toolCallId and expose only successful workspace changes', async t => {
+  const invoke = (callId, name, args) => ({
+    type: 'tool/call', data: { callId, name, arguments: JSON.stringify(args) },
+  })
+  const result = (toolCallId, meta, isError = false) => ({
+    type: 'tool/result', data: { message: { role: 'tool', toolCallId, isError }, meta },
+  })
+  const events = [
+    user('previous'), invoke('old', 'write', { file_path: 'old.ts' }),
+    user('current'), result('old', { path: '/project/old.ts' }),
+    invoke('a', 'write', { file_path: 'alias.ts' }),
+    invoke('b', 'edit', { file_path: 'short.ts' }),
+    result('b', { path: '/project/src/edited.ts' }),
+    result('a', { path: '/project/src/new.ts', diffs: [] }),
+    invoke('outside', 'edit', { file_path: 'link.ts' }),
+    result('outside', { path: '/another/project/outside.ts' }),
+    invoke('failed', 'write', { file_path: 'failed.ts' }),
+    result('failed', { path: '/project/failed.ts' }, true),
+    invoke('pending', 'write', { file_path: 'pending.ts' }),
+    invoke('read', 'read', { file_path: 'read.ts' }),
+    result('read', { path: '/project/read.ts' }),
+    invoke('partial', 'apply_patch', { input: 'private patch text' }),
+    result('partial', { stopped: true, diffs: [{ path: '/project/partial.ts' }] }),
+    invoke('patch', 'apply_patch', { input: 'private patch text' }),
+    result('patch', { stopped: false, diffs: [
+      { path: '/project/src/one.ts', oldText: 'private content', newText: 'more private content' },
+      { path: '/project/src/one.ts' }, { path: '../outside.ts' }, { path: '/project/src/two.ts' },
+    ] }),
+  ]
+  const context = peExtractHostSessionContext(events, { cwd: '/project' }, 1)
+  assert.deepEqual(context.files, ['src/one.ts', 'src/two.ts', 'src/edited.ts', 'src/new.ts'])
+  let sent
+  const request = fixture(t, { events, async *stream(opts) {
+    sent = opts.messages[0]
+    yield { type: 'text-delta', index: 0, text: 'complete' }
+    yield finish
+  } })
+  const { events: stream } = await request('enhance', {
+    sessionId: 'session', prompt: 'draft', stream: true, maxContextTurns: 1,
+    context: { files: ['unknown.ts'] },
+  })
+  assert.match(stream, /event: done\ndata: .*"enhanced":"complete"/)
+  assert.match(sent, /<changed_files>\nsrc\/one\.ts, src\/two\.ts, src\/edited\.ts, src\/new\.ts\n<\/changed_files>/)
+  assert.doesNotMatch(sent, /private|unknown\.ts|previous/)
 })
 
 test('Status, probe and rewrite agree on the model when a preferred provider breaks a tie', async (t) => {

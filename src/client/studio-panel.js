@@ -3144,6 +3144,7 @@ export function createStudioPanel(store, services = {}) {
   let stopPlacement = null
   let stopCompanions = null
   let weZoneCtrl = null
+  let revealPeSettings = false
   let peAiCardCtrl = null
   let peAiCardLocale = ''
   let dockAnimTimer = null
@@ -3885,9 +3886,12 @@ export function createStudioPanel(store, services = {}) {
     if (!isOpen || activeTab !== 'wallpaper' || modifiedOnly) {
       disposeWeZone()
     }
-    if (!isOpen || activeTab !== 'workbench' || modifiedOnly || cfg.promptEnhancer === false || cfg.promptEnhancerMode !== 'ai') {
-      disposePeAiCard()
-    }
+    const peMode = cfg.promptEnhancerMode || 'ai'
+    const showPeSettings = isOpen && activeTab === 'workbench' && !modifiedOnly &&
+      cfg.promptEnhancer !== false && (peMode === 'ai' || revealPeSettings)
+    // Opening model settings from the composer must not switch a local user's engine.
+    if (!showPeSettings || peMode === 'ai') revealPeSettings = false
+    if (!showPeSettings) disposePeAiCard()
 
     if (!isOpen) {
       syncHostDockLayout({ open: false, side: false, push: false, width: 0, resizing: false })
@@ -4724,7 +4728,7 @@ export function createStudioPanel(store, services = {}) {
             renderSegmented(
               t('lblPromptEnhancerMode'),
               t('descPromptEnhancerMode'),
-              cfg.promptEnhancerMode || 'local',
+              peMode,
               [
                 ['ai', t('optPeModeAi')],
                 ['local', t('optPeModeLocal')],
@@ -4732,7 +4736,7 @@ export function createStudioPanel(store, services = {}) {
               (v) => store.update({ promptEnhancerMode: v }),
             ),
           ]
-          if (cfg.promptEnhancer !== false && cfg.promptEnhancerMode === 'ai') {
+          if (showPeSettings) {
             if (!peAiCardCtrl || peAiCardLocale !== locale) {
               disposePeAiCard()
               peAiCardCtrl = createPromptEnhancerStudioCard({
@@ -4740,6 +4744,9 @@ export function createStudioPanel(store, services = {}) {
                 window,
                 t,
               })
+              peAiCardCtrl.element.tabIndex = -1
+              peAiCardCtrl.element.setAttribute('role', 'group')
+              peAiCardCtrl.element.setAttribute('aria-label', t('peCardTitle'))
               peAiCardLocale = locale
             }
             composerChildren.push(peAiCardCtrl.element)
@@ -5433,13 +5440,24 @@ export function createStudioPanel(store, services = {}) {
     }
   }
 
-  const open = (tab) => {
+  const open = (tab, target) => {
     if (!isOpen) returnFocus = document.activeElement
     ensureHost()
     if (tab && DOCK_TABS.some((x) => x.id === tab)) activeTab = tab
+    const goToPromptSettings = tab === 'workbench' && target === 'prompt-enhancer'
+    if (goToPromptSettings) {
+      modifiedOnly = false
+      ghostMode = false
+      revealPeSettings = true
+    }
     isOpen = true
     syncThemeWatcher()
     render()
+    if (goToPromptSettings && peAiCardCtrl) {
+      const card = peAiCardCtrl.element
+      card.focus({ preventScroll: true })
+      card.scrollIntoView?.({ block: 'start' })
+    }
   }
 
   const close = () => {

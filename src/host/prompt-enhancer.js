@@ -422,6 +422,26 @@ function peWorkspaceFile(raw, cwd) {
   return rel
 }
 
+function peWriteResultPaths(data, fallback, cwd) {
+  if (data.message?.isError || data.isError || data.error || data.success === false ||
+      data.result?.isError || data.meta?.stopped) return []
+  // Prefer the host's canonical target over the requested path. apply_patch
+  // supplies diffs for multiple files, never forward patch text or tool output.
+  const meta = data.meta
+  if (typeof meta?.path === 'string') {
+    const file = peWorkspaceFile(meta.path, cwd)
+    return file ? [file] : []
+  }
+  if (!Array.isArray(meta?.diffs) || !meta.diffs.length) return fallback
+  const paths = new Set()
+  for (const diff of meta.diffs) {
+    const file = peWorkspaceFile(diff?.path, cwd)
+    if (file) paths.add(file)
+    if (paths.size >= 8) break
+  }
+  return [...paths]
+}
+
 function peSelectTurns(rounds, maxTurns) {
   const turns = []
   const files = new Set()
@@ -436,9 +456,11 @@ function peSelectTurns(rounds, maxTurns) {
     if (size > remaining) break
     remaining -= size
     turns.unshift(...messages)
-    for (let n = round.files.length - 1; n >= 0 && files.size < 8; n -= 1) {
-      const file = round.files[n]
-      if (!file.failed) files.add(file.path)
+    for (let n = round.writes.length - 1; n >= 0 && files.size < 8; n -= 1) {
+      for (const file of round.writes[n].paths) {
+        files.add(file)
+        if (files.size >= 8) break
+      }
     }
   }
   return { turns, files: [...files] }
@@ -449,7 +471,7 @@ export function peExtractHostSessionContext(events, header = null, maxTurns = 3)
   const cwd = typeof header?.cwd === 'string' ? header.cwd.trim() : ''
   const workspace = path.posix.basename(cwd.replace(/\\/g, '/'))
   const rounds = []
-  const writes = new Map()
+  const pending = new Map()
   let round = null
   let start = events.length
   let count = 0
@@ -469,7 +491,7 @@ export function peExtractHostSessionContext(events, header = null, maxTurns = 3)
       const role = kind === 'user' ? 'user' : /compact/i.test(kind || '') ? 'summary' : ''
       if (!role) continue
       const text = extractTextBlocks(data.content)
-      round = text ? { role, text, replies: [], files: [] } : null
+      round = text ? { role, text, replies: [], writes: [] } : null
       if (round) rounds.push(round)
     } else if (round && ev.type === 'assistant/message') {
       const text = extractTextBlocks(data.message?.content)
@@ -479,17 +501,21 @@ export function peExtractHostSessionContext(events, header = null, maxTurns = 3)
       try {
         const args = typeof data.arguments === 'string' ? JSON.parse(data.arguments) : data.arguments
         const file = peWorkspaceFile(args?.file_path || args?.path || args?.TargetFile || args?.AbsolutePath, cwd)
-        if (!file) continue
-        const write = { path: file, failed: false }
-        round.files.push(write)
-        const id = data.id || data.toolCallId || data.callId
-        if (id) writes.set(id, write)
+        const id = data.callId || data.toolCallId || data.id
+        if (!file && !id) continue
+        // Current DSH calls have a callId and must settle. Older snapshots
+        // may record only a call, without a matching tool/result event.
+        const fallback = file ? [file] : []
+        const write = { paths: data.callId ? [] : fallback }
+        round.writes.push(write)
+        if (id) pending.set(id, { write, fallback })
       } catch { /* ignore partial tool args */ }
     } else if (ev.type === 'tool/result' || ev.type === 'tool/error') {
-      const write = writes.get(data.toolCallId || data.callId || data.id)
-      if (write && (ev.type === 'tool/error' || data.isError || data.error || data.success === false || data.result?.isError)) {
-        write.failed = true
-      }
+      const id = data.message?.toolCallId || data.toolCallId || data.callId || data.id
+      const match = pending.get(id)
+      if (!match) continue
+      pending.delete(id)
+      match.write.paths = ev.type === 'tool/error' ? [] : peWriteResultPaths(data, match.fallback, cwd)
     }
   }
   return { workspace, ...peSelectTurns(rounds, maxTurns) }
@@ -502,7 +528,7 @@ export function peSanitizeClientContext(payload = {}, maxTurns = 3) {
     const text = peCompactText(item?.text)
     if (!text) continue
     if (item.role === 'user' || item.role === 'summary') {
-      rounds.push({ role: item.role, text, replies: [], files: [] })
+      rounds.push({ role: item.role, text, replies: [], writes: [] })
     } else if (item.role === 'assistant') {
       rounds.at(-1)?.replies.push(text)
     }

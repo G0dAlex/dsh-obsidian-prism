@@ -3,7 +3,7 @@
  * Streaming AI preview, 4 Presets & 1-Click Undo (`prompt-enhancer.js`)
  *
  * Faithful community port of upstream RMvdesi/obsidian-prism upgraded for DSH:
- *   - Opt-in AI mode streams real-time SSE deltas from `/api/dsh-obsidian-prism/prompt-enhancer/enhance`
+ *   - Default AI mode streams real-time SSE deltas from `/api/dsh-obsidian-prism/prompt-enhancer/enhance`
  *     using DSH's native `ctx.llm` with a configured or automatically ranked
  *     model, or an optional custom API endpoint.
  *   - Reads active session conversation turns & recently changed files (host session store
@@ -24,6 +24,7 @@ const PE_SVG_NS = 'http://www.w3.org/2000/svg'
 const PE_MAX_CHARS = 10000
 const PE_UNDO_TTL_MS = 900000
 const PE_CONFIG_EVENT = 'prism:prompt-enhancer-config'
+const PE_LAST_SETTINGS = 'dsh.obsidianPrism.peOfflineSettings.v1'
 const PE_MAX_UNDO = 24
 const PE_PRESETS = Object.freeze(['concise', 'architecture', 'debug', 'elaborate'])
 const PE_PRESET_SET = new Set(PE_PRESETS)
@@ -383,6 +384,68 @@ function peCreateSvg(doc, kind) {
   return svg
 }
 
+// Mirror the visible text area inside the composer. Mutating the controlled
+// editor on every delta would also publish partial drafts to host autosave.
+function peInlineStream(doc, win, root, editor) {
+  const layer = doc.createElement('div')
+  layer.className = 'op-pe-stream'
+  layer.setAttribute('data-pe-streaming', '1')
+  layer.setAttribute('aria-hidden', 'true')
+  const css = win.getComputedStyle(editor)
+  for (const prop of ['color', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight',
+    'letterSpacing', 'textAlign', 'direction', 'tabSize', 'padding']) {
+    layer.style[prop] = css[prop]
+  }
+  const number = value => Number.parseFloat(value) || 0
+  const border = number(css.borderTopWidth) + number(css.borderBottomWidth)
+  const extra = css.boxSizing === 'border-box' ? border : -(number(css.paddingTop) + number(css.paddingBottom))
+  const min = number(css.minHeight)
+  const max = number(css.maxHeight) || Infinity
+  const clips = []
+  for (let el = editor.parentElement; el && el !== root.parentElement; el = el.parentElement) {
+    if (/auto|scroll|hidden|clip/.test(win.getComputedStyle(el).overflowY)) clips.push(el)
+  }
+  root.appendChild(layer)
+  const position = () => {
+    if (!layer.isConnected) return
+    const box = root.getBoundingClientRect()
+    const rect = editor.getBoundingClientRect()
+    const left = rect.left + editor.clientLeft
+    let top = Math.max(box.top, rect.top + editor.clientTop)
+    let bottom = Math.min(box.bottom, rect.top + editor.clientTop + editor.clientHeight)
+    for (const clip of clips) {
+      const bounds = clip.getBoundingClientRect()
+      top = Math.max(top, bounds.top)
+      bottom = Math.min(bottom, bounds.bottom)
+    }
+    layer.style.left = (left - box.left) + 'px'
+    layer.style.top = (top - box.top) + 'px'
+    layer.style.width = editor.clientWidth + 'px'
+    layer.style.height = Math.max(0, bottom - top) + 'px'
+    layer.scrollTop = layer.scrollHeight
+  }
+  editor.style.setProperty('--op-pe-stream-height', css.minHeight || '0px')
+  editor.setAttribute('data-op-pe-previewing', '1')
+  position()
+  return {
+    position,
+    update(text) {
+      layer.textContent = text
+      // Let a one-line draft grow with the rewrite, respecting the host cap.
+      if (layer.scrollHeight > layer.clientHeight) {
+        const height = Math.max(min, Math.min(max, win.innerHeight * 0.3, layer.scrollHeight + extra))
+        editor.style.setProperty('--op-pe-stream-height', height + 'px')
+      }
+      position()
+    },
+    remove() {
+      layer.remove()
+      editor.removeAttribute('data-op-pe-previewing')
+      editor.style.removeProperty('--op-pe-stream-height')
+    },
+  }
+}
+
 function peShortModelLabel(model) {
   const s = String(model || '').trim()
   if (!s) return ''
@@ -444,17 +507,12 @@ export function createPromptEnhancerController(store, options = {}) {
     return null
   }
 
-  const isAiMode = () => {
-    const cfg = store?.get?.()
-    return cfg?.promptEnhancerMode === 'ai' && Boolean(getFetchImpl())
-  }
+  const isAiMode = () => store?.get?.()?.promptEnhancerMode !== 'local'
 
   const tr = () => createTranslator(store?.get?.().language || 'auto').t
 
   const showToast = (msg, durationMs = 2600) => {
     if (!toastEl || !msg) return
-    toastEl.removeAttribute('data-pe-streaming')
-    toastEl.removeAttribute('aria-live')
     toastEl.textContent = msg
     toastEl.hidden = false
     if (toastTimer) clearTimeout(toastTimer)
@@ -523,7 +581,7 @@ export function createPromptEnhancerController(store, options = {}) {
     earBtn.setAttribute('data-pe-busy', busy ? '1' : '0')
     earBtn.setAttribute('data-pe-mode', isAiMode() ? 'ai' : 'local')
     earBtn.setAttribute('aria-busy', busy ? 'true' : 'false')
-    const tip = busy ? t('peBtnCancelTitle') : t('peBtnTitle')
+    const tip = busy ? t('peBtnCancelTitle') : t(isAiMode() ? 'peBtnAiTitle' : 'peBtnTitle')
     earBtn.setAttribute('aria-label', tip)
     earBtn.title = tip
   }
@@ -545,6 +603,7 @@ export function createPromptEnhancerController(store, options = {}) {
 
   const updateDockPosition = () => {
     if (!suiteEl || !anchorCard) return
+    activeStream?.preview?.position()
     const rect = anchorCard.getBoundingClientRect?.()
     if (!rect || rect.width <= 0) return
     const vw = win?.innerWidth || 1280
@@ -562,11 +621,14 @@ export function createPromptEnhancerController(store, options = {}) {
     const undoPos = dockMode === 'right' ? (rightGap < 118 ? 'above' : 'side') : 'inline'
     suiteEl.setAttribute('data-pe-dock', dockMode)
     suiteEl.setAttribute('data-pe-undo-pos', undoPos)
+    // Keep the original side menu when there is room next to the composer.
+    if (menuOpen && menuEl) {
+      const fits = dockMode === 'right' && rightGap >= menuEl.offsetWidth + 12
+      menuEl.toggleAttribute('data-pe-side', fits)
+    }
   }
 
-  const cancelActiveStream = ({ notify = true } = {}) => {
-    const req = activeStream
-    if (!req) return false
+  const finishStream = (req) => {
     activeStream = null
     if (req.rafId) {
       try {
@@ -575,6 +637,14 @@ export function createPromptEnhancerController(store, options = {}) {
       } catch { /* ignore */ }
       req.rafId = 0
     }
+    req.preview?.remove()
+    req.preview = null
+  }
+
+  const cancelActiveStream = ({ notify = true } = {}) => {
+    const req = activeStream
+    if (!req) return false
+    finishStream(req)
     try { req.abortCtl.abort() } catch { /* ignore */ }
     syncDraftAndUndoUi()
     if (notify) showToast(tr()('peCancelled'), 1800)
@@ -656,7 +726,7 @@ export function createPromptEnhancerController(store, options = {}) {
     menuEl.appendChild(ctxItem)
 
     // AI semantic mode switch (instant toggle between Fast AI and Local Template)
-    const curAi = store?.get?.()?.promptEnhancerMode === 'ai'
+    const curAi = isAiMode()
     const aiItem = doc.createElement('button')
     aiItem.type = 'button'
     aiItem.className = 'op-pe-mi'
@@ -674,7 +744,7 @@ export function createPromptEnhancerController(store, options = {}) {
       ev.stopPropagation()
       cancelActiveStream({ notify: false })
       store?.update?.({ promptEnhancerMode: curAi ? 'local' : 'ai' })
-      closeMenu()
+      renderMenu()
       syncBusyUi()
       if (!curAi) showToast(t('peAiEnabled'), 6000)
       else hideToast()
@@ -697,19 +767,30 @@ export function createPromptEnhancerController(store, options = {}) {
       ev.stopPropagation()
       closeMenu()
       try {
-        win?.__dshObsidianPrism?.openStudio?.('workbench')
+        win?.__dshObsidianPrism?.openStudio?.('workbench', 'prompt-enhancer')
       } catch { /* ignore */ }
     })
     menuEl.appendChild(cfgItem)
   }
 
-  const startAiEnhance = (editor, key, orig) => {
-    const fetchFn = getFetchImpl()
-    if (!fetchFn) return false
+  const applyOffline = (editor, key, orig, ai) => {
+    const prefs = offlineSettings()
+    if (ai && prefs?.autoFallbackLocal === false) {
+      showToast(tr()('peRestartHint'))
+      return false
+    }
+    const budget = prefs?.maxContextTurns ?? (ai ? 0 : 3)
+    const context = includeCtx && budget ? peExtractRecentContext(doc, anchorCard, budget, prismSessionId(options.ctx)) : null
+    return applyLocalEnhance(editor, key, orig, context, ai ? tr()('peRestartHint') : '')
+  }
 
+  const startEnhance = (editor, key, orig, ai) => {
+    const fetchFn = getFetchImpl()
+    if (!fetchFn || (!ai && (!includeCtx || hostConfig))) return applyOffline(editor, key, orig, ai)
     const t = tr()
     const abortCtl = new AbortController()
     const req = {
+      ai,
       editor,
       key,
       orig,
@@ -721,7 +802,7 @@ export function createPromptEnhancerController(store, options = {}) {
     }
     activeStream = req
     syncDraftAndUndoUi()
-    showToast(t('peStreaming'), 0)
+    if (ai) showToast(t('peStreaming'), 0)
 
     const scheduleFrame = (fn) => {
       if (typeof win?.requestAnimationFrame === 'function') return win.requestAnimationFrame(fn)
@@ -738,20 +819,27 @@ export function createPromptEnhancerController(store, options = {}) {
       // The composer remains authoritative. Only a completed result may
       // replace it, so interrupted responses never leak into draft autosave.
       const text = req.streamRaw.replace(PE_STREAM_THINK_OPEN, '').trimStart()
-      if (text && toastEl) {
-        toastEl.setAttribute('aria-live', 'off')
-        toastEl.setAttribute('data-pe-streaming', '1')
-        toastEl.textContent = text.length > 240 ? `…${text.slice(-240)}` : text
-        toastEl.scrollTop = toastEl.scrollHeight
+      if (text && suiteEl) {
+        if (!req.preview) {
+          hideToast()
+          req.preview = peInlineStream(doc, win, suiteEl, editor)
+        }
+        req.preview.update(text)
       }
     }
 
     void (async () => {
       const config = await loadHostConfig()
       if (activeStream !== req || destroyed) return
-      if (!config || !isAiMode() || !isCurrentDraft(editor, key, orig)) {
+      if (ai !== isAiMode() || !isCurrentDraft(editor, key, orig)) {
         cancelActiveStream({ notify: false })
-        if (!config) showToast(t('peRestartHint'))
+        return
+      }
+      if (!ai || !config) {
+        finishStream(req)
+        hideToast()
+        syncDraftAndUndoUi()
+        applyOffline(editor, key, orig, ai)
         return
       }
       const maxContextTurns = includeCtx ? config.maxContextTurns : 0
@@ -818,15 +906,7 @@ export function createPromptEnhancerController(store, options = {}) {
       }
 
       if (destroyed || activeStream !== req) return
-      if (req.rafId) {
-        try {
-          if (typeof win?.cancelAnimationFrame === 'function') win.cancelAnimationFrame(req.rafId)
-          else clearTimeout(req.rafId)
-        } catch { /* ignore */ }
-        req.rafId = 0
-      }
-
-      activeStream = null
+      finishStream(req)
 
       if (!isAiMode() || !isCurrentDraft(editor, key, orig)) {
         syncDraftAndUndoUi()
@@ -896,15 +976,13 @@ export function createPromptEnhancerController(store, options = {}) {
     const editor = activeEditor
     if (!isCurrentDraft(editor, key, orig)) return false
 
-    if (isAiMode()) {
+    const ai = isAiMode()
+    if (ai) {
       // Probe focus guard cleanly before starting async stream so session switches reject synchronously
       try { editor.focus?.() } catch { /* ignore */ }
       if (!isCurrentDraft(editor, key, orig)) return false
-      return startAiEnhance(editor, key, orig)
     }
-    const budget = hostConfig?.maxContextTurns ?? (getFetchImpl() ? 0 : 3)
-    const context = includeCtx && budget ? peExtractRecentContext(doc, anchorCard, budget, prismSessionId(options.ctx)) : null
-    return applyLocalEnhance(editor, key, orig, context)
+    return startEnhance(editor, key, orig, ai)
   }
 
   const runUndo = () => {
@@ -955,8 +1033,21 @@ export function createPromptEnhancerController(store, options = {}) {
     }
   }
 
-  // Read committed settings before each AI request, including changes saved
-  // from another window. Share any pending read with the local preview.
+  // Persist only the two offline preferences, never keys, URLs or drafts.
+  // A cached preference must never authorize an AI request.
+  const rememberSettings = (config) => {
+    hostConfig = config
+    try { win.localStorage?.setItem(PE_LAST_SETTINGS, JSON.stringify(config)) } catch { /* in-memory only */ }
+  }
+
+  const offlineSettings = () => {
+    try {
+      return readHostSettings(JSON.parse(win.localStorage?.getItem(PE_LAST_SETTINGS) || 'null')) || hostConfig
+    } catch { return hostConfig }
+  }
+
+  // Re-read before every AI request. If the host is unreachable, only the
+  // local template can run, subject to the last confirmed fallback setting.
   const loadHostConfig = () => {
     if (configRequest) return configRequest.promise
     const fetchFn = getFetchImpl()
@@ -972,11 +1063,11 @@ export function createPromptEnhancerController(store, options = {}) {
       return data?.ok ? readHostSettings(data.config) : null
     }).catch(() => null).then((config) => {
       if (configRequest === request && !destroyed) {
-        hostConfig = config
+        if (config) rememberSettings(config)
         configRequest = null
       }
       clearTimeout(timer)
-      return hostConfig
+      return config
     })
     return request.promise
   }
@@ -986,7 +1077,7 @@ export function createPromptEnhancerController(store, options = {}) {
     if (!config || destroyed) return
     configRequest?.ctl.abort()
     configRequest = null
-    hostConfig = config
+    rememberSettings(config)
     cancelActiveStream({ notify: false })
   }
 
@@ -1043,7 +1134,7 @@ export function createPromptEnhancerController(store, options = {}) {
     startObserving()
 
     const found = findPrimaryComposer()
-    if (activeStream && (!isAiMode() || activeStream.editor !== found?.editor || activeStream.key !== getUndoKey())) {
+    if (activeStream && (activeStream.ai !== isAiMode() || activeStream.editor !== found?.editor || activeStream.key !== getUndoKey())) {
       cancelActiveStream({ notify: false })
     }
     if (!found) {
@@ -1102,8 +1193,8 @@ export function createPromptEnhancerController(store, options = {}) {
         else {
           menuOpen = true
           renderMenu()
-          updateDockPosition()
           if (menuEl) menuEl.hidden = false
+          updateDockPosition()
         }
       })
 
@@ -1146,6 +1237,7 @@ export function createPromptEnhancerController(store, options = {}) {
       if (typeof win?.ResizeObserver === 'function') {
         dockObserver = new win.ResizeObserver(updateDockPosition)
         dockObserver.observe(anchorCard)
+        dockObserver.observe(activeEditor)
         const track = anchorCard.closest?.('[data-conversation-scroll], [data-conversation-content]')
         if (track) dockObserver.observe(track)
       }
@@ -1159,8 +1251,10 @@ export function createPromptEnhancerController(store, options = {}) {
       if (!isAiMode()) void loadHostConfig()
     } else {
       if (activeEditor !== found.editor) {
+        if (activeEditor) dockObserver?.unobserve?.(activeEditor)
         try { activeEditor?.removeEventListener?.('input', onEditorInput) } catch { /* ignore */ }
         activeEditor = found.editor
+        dockObserver?.observe(activeEditor)
         try { activeEditor.addEventListener('input', onEditorInput, { passive: true }) } catch { /* ignore */ }
       }
       if (earLbl) earLbl.textContent = t('peBtn')
@@ -1225,6 +1319,13 @@ export function createPromptEnhancerController(store, options = {}) {
 
   const onKeyDown = (ev) => {
     if (destroyed || !isEnabled() || !ev || ev.defaultPrevented || ev.repeat || ev.isComposing || ev.keyCode === 229) return
+    if (activeStream?.preview && ev.key === 'Enter' && !ev.shiftKey && activeEditor?.contains(ev.target)) {
+      // The visible rewrite is still provisional. Do not submit the hidden draft.
+      ev.preventDefault()
+      ev.stopPropagation()
+      cancelActiveStream()
+      return
+    }
     if (ev.key === 'Escape') {
       if (activeStream) {
         ev.preventDefault()
@@ -1247,6 +1348,7 @@ export function createPromptEnhancerController(store, options = {}) {
   }
 
   const onPointerDown = (ev) => {
+    if (activeStream?.preview && activeEditor?.contains(ev.target)) cancelActiveStream({ notify: false })
     if (!menuOpen) return
     const t = ev?.target
     if (t && suiteEl && suiteEl.contains?.(t)) return
