@@ -307,6 +307,58 @@ html[data-dsh-prism="on"][data-dsh-prism-ag-header="1"] [data-conversation-heade
   border-radius: 7px;
 }
 
+/* Top-right titlebar third-party plugin icon harmony (Upstream #552)
+ * Gently blends colored third-party utility icons into Prism's surface palette
+ * at rest while restoring original vibrant colors smoothly on interaction. */
+html[data-dsh-prism="on"][data-dsh-prism-titlebar-blend="subtle"] [data-op-hdr-ext="1"]:not([data-op-ag-role]):not([data-op-ag-btn="1"]):not([data-op-ov-header-toggle="1"]) :is(img, svg),
+html[data-dsh-prism="on"][data-dsh-prism-titlebar-blend="mono"] [data-op-hdr-ext="1"]:not([data-op-ag-role]):not([data-op-ag-btn="1"]):not([data-op-ov-header-toggle="1"]) :is(img, svg) {
+  transition:
+    filter var(--op-motion-fast, 150ms) ease,
+    opacity var(--op-motion-fast, 150ms) ease;
+}
+
+/* Subtle mode — gentle desaturation at rest, vibrant on interaction */
+html[data-dsh-prism="on"][data-dsh-prism-titlebar-blend="subtle"] [data-op-hdr-ext="1"]:not([data-op-ag-role]):not([data-op-ag-btn="1"]):not([data-op-ov-header-toggle="1"]) :is(img, svg) {
+  filter: saturate(0.28) brightness(0.96);
+  opacity: 0.82;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-titlebar-blend="subtle"] body:not([data-ds-dark-theme]) [data-op-hdr-ext="1"]:not([data-op-ag-role]):not([data-op-ag-btn="1"]):not([data-op-ov-header-toggle="1"]) :is(img, svg) {
+  filter: saturate(0.32) contrast(0.94);
+  opacity: 0.82;
+}
+
+/* Mono mode — clean theme-matched monochrome at rest, original color on interaction */
+html[data-dsh-prism="on"][data-dsh-prism-titlebar-blend="mono"] [data-op-hdr-ext="1"]:not([data-op-ag-role]):not([data-op-ag-btn="1"]):not([data-op-ov-header-toggle="1"]) :is(img, svg) {
+  filter: grayscale(1) brightness(1.08) contrast(0.96);
+  opacity: 0.78;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-titlebar-blend="mono"] body:not([data-ds-dark-theme]) [data-op-hdr-ext="1"]:not([data-op-ag-role]):not([data-op-ag-btn="1"]):not([data-op-ov-header-toggle="1"]) :is(img, svg) {
+  filter: grayscale(1) contrast(1.05) brightness(0.84);
+  opacity: 0.78;
+}
+
+/* Interactive restoration — full original color on hover, focus, or active/open state */
+html[data-dsh-prism="on"][data-dsh-prism-titlebar-blend="subtle"] [data-op-hdr-ext="1"]:not([data-op-ag-role]):not([data-op-ag-btn="1"]):not([data-op-ov-header-toggle="1"]):is(:hover, :focus-visible, [aria-expanded="true"], [aria-pressed="true"], [data-state="open"], [data-active="true"]) :is(img, svg),
+html[data-dsh-prism="on"][data-dsh-prism-titlebar-blend="subtle"] [data-op-hdr-ext="1"]:not([data-op-ag-role]):not([data-op-ag-btn="1"]):not([data-op-ov-header-toggle="1"]) :is(:hover, :focus-visible, [aria-expanded="true"], [aria-pressed="true"], [data-state="open"], [data-active="true"]) :is(img, svg),
+html[data-dsh-prism="on"][data-dsh-prism-titlebar-blend="mono"] [data-op-hdr-ext="1"]:not([data-op-ag-role]):not([data-op-ag-btn="1"]):not([data-op-ov-header-toggle="1"]):is(:hover, :focus-visible, [aria-expanded="true"], [aria-pressed="true"], [data-state="open"], [data-active="true"]) :is(img, svg),
+html[data-dsh-prism="on"][data-dsh-prism-titlebar-blend="mono"] [data-op-hdr-ext="1"]:not([data-op-ag-role]):not([data-op-ag-btn="1"]):not([data-op-ov-header-toggle="1"]) :is(:hover, :focus-visible, [aria-expanded="true"], [aria-pressed="true"], [data-state="open"], [data-active="true"]) :is(img, svg) {
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+html[data-dsh-prism-motion="off"] [data-op-hdr-ext="1"] :is(img, svg),
+html[data-dsh-prism-battery-saver="1"] [data-op-hdr-ext="1"] :is(img, svg) {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-op-hdr-ext="1"] :is(img, svg) {
+    transition: none !important;
+  }
+}
+
 .op-ov-header-dot {
   position: absolute;
   top: 4px;

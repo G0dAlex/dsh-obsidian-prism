@@ -27,6 +27,12 @@ import { createTranslator } from '../../shared/i18n.js'
 import { bindPrismSearchKeys } from './search-keys.js'
 import { prismMotionQuery, prismMotionReduced } from './motion-engine.js'
 import {
+  SLIDER_EFFORT_STOPS,
+  normalizeSliderEffortLevel,
+  isSliderOffEffortLevel,
+  resolveSliderEffortRank,
+  formatSliderEffortLabel,
+  resolveSliderAmbientOptics,
   resolveSliderTheme,
   usesCanvasFxTheme,
   sweepDurationForTheme,
@@ -51,6 +57,13 @@ const PROVIDER_FILTER_STORAGE_KEY = 'dsh.obsidianPrism.modelPicker.provider.v1'
 const EFFORT_MEMORY_STORAGE_KEY = 'dsh.obsidianPrism.effortMemory.v1'
 const EFFORT_MEMORY_MAX_ENTRIES = 64
 
+export function mpFormatEffortMemoryKey(providerId, modelId) {
+  const provider = String(providerId || '').trim()
+  const model = String(modelId || '').trim()
+  if (!provider && !model) return ''
+  return `${provider}::${model}`
+}
+
 export function loadEffortMemory(storage) {
   try {
     const raw = storage?.getItem?.(EFFORT_MEMORY_STORAGE_KEY)
@@ -72,28 +85,100 @@ export function loadEffortMemory(storage) {
   }
 }
 
+/**
+ * Pure merge-before-write helper for cross-view `effortMemoryMap` synchronization (#593).
+ *
+ * Accepts either:
+ *   - `mpMergeLatestEffortMemory(latestMap, dirtyPatch[, maxEntries])`
+ *   - `mpMergeLatestEffortMemory(latestMap, localMap, dirtyKeys[, maxEntries])`
+ *
+ * Only dirty/updated keys are merged into `latestMap` so updates made to other models by
+ * another view (list view, periodic grid, inline slider, or another tab) are never overwritten.
+ * Returns `{ map, changed }` so callers skip redundant storage writes when nothing changed.
+ */
+export function mpMergeLatestEffortMemory(
+  latestMap,
+  dirtyOrLocalMap,
+  dirtyKeysOrMaxEntries = null,
+  maxEntries = EFFORT_MEMORY_MAX_ENTRIES
+) {
+  const isDirtyFilter = Array.isArray(dirtyKeysOrMaxEntries) || dirtyKeysOrMaxEntries instanceof Set
+  const capRaw = isDirtyFilter ? maxEntries : (typeof dirtyKeysOrMaxEntries === 'number' ? dirtyKeysOrMaxEntries : maxEntries)
+  const cap = Number.isFinite(capRaw) && capRaw > 0 ? Math.floor(capRaw) : EFFORT_MEMORY_MAX_ENTRIES
+
+  const merged = {}
+  if (latestMap && typeof latestMap === 'object' && !Array.isArray(latestMap)) {
+    let count = 0
+    for (const [k, v] of Object.entries(latestMap)) {
+      if (count >= cap) break
+      if (typeof k === 'string' && k && k !== '::' && typeof v === 'string' && v) {
+        merged[k] = v
+        count += 1
+      }
+    }
+  }
+
+  const patchSource = dirtyOrLocalMap && typeof dirtyOrLocalMap === 'object' && !Array.isArray(dirtyOrLocalMap)
+    ? dirtyOrLocalMap
+    : null
+  if (!patchSource) return { map: merged, changed: false }
+
+  const keysToMerge = isDirtyFilter
+    ? [...dirtyKeysOrMaxEntries]
+    : Object.keys(patchSource)
+
+  let changed = false
+  for (let i = 0; i < keysToMerge.length; i += 1) {
+    const key = String(keysToMerge[i] || '').trim()
+    if (!key || key === '::') continue
+    if (!Object.prototype.hasOwnProperty.call(patchSource, key)) continue
+    const val = String(patchSource[key] || '').trim()
+    if (!val) continue
+    if (merged[key] === val) continue
+    delete merged[key]
+    merged[key] = val
+    changed = true
+  }
+
+  if (!changed) return { map: merged, changed: false }
+  const entries = Object.entries(merged)
+  const bounded = entries.length > cap
+    ? Object.fromEntries(entries.slice(entries.length - cap))
+    : merged
+  return { map: bounded, changed: true }
+}
+
 export function saveEffortMemory(storage, providerId, modelId, effortId) {
-  const key = `${String(providerId || '').trim()}::${String(modelId || '').trim()}`
+  const key = mpFormatEffortMemoryKey(providerId, modelId)
   const val = String(effortId || '').trim()
-  if (!key || key === '::' || !val) return {}
-  const map = loadEffortMemory(storage)
-  delete map[key]
-  map[key] = val
-  const entries = Object.entries(map)
-  const bounded = entries.length > EFFORT_MEMORY_MAX_ENTRIES
-    ? Object.fromEntries(entries.slice(entries.length - EFFORT_MEMORY_MAX_ENTRIES))
-    : map
-  try { storage?.setItem?.(EFFORT_MEMORY_STORAGE_KEY, JSON.stringify(bounded)) } catch { /* ignore */ }
-  return bounded
+  if (!key || !val) return {}
+  // Always re-read latest persisted map and merge ONLY this dirty key before writing (#593)
+  const latest = loadEffortMemory(storage)
+  const { map: merged, changed } = mpMergeLatestEffortMemory(latest, { [key]: val })
+  if (!changed) return merged
+  try { storage?.setItem?.(EFFORT_MEMORY_STORAGE_KEY, JSON.stringify(merged)) } catch { /* ignore */ }
+  return merged
 }
 
 export function resolveRememberedEffort(memory, item, fallbackEffortId) {
   if (!item || !Array.isArray(item.efforts) || item.efforts.length === 0) return undefined
-  const key = `${String(item.providerId || '').trim()}::${String(item.modelId || '').trim()}`
+  const findMatchingEffortId = (candidateId) => {
+    if (!candidateId) return null
+    const exact = item.efforts.find((e) => e.id === candidateId)
+    if (exact) return exact.id
+    const norm = normalizeSliderEffortLevel(candidateId)
+    if (!norm) return null
+    const byNorm = item.efforts.find((e) => normalizeSliderEffortLevel(e) === norm)
+    return byNorm ? byNorm.id : null
+  }
+  const key = mpFormatEffortMemoryKey(item.providerId, item.modelId)
   const saved = memory && typeof memory === 'object' ? memory[key] : null
-  if (saved && item.efforts.some((e) => e.id === saved)) return saved
-  if (fallbackEffortId && item.efforts.some((e) => e.id === fallbackEffortId)) return fallbackEffortId
-  if (item.defaultEffort && item.efforts.some((e) => e.id === item.defaultEffort)) return item.defaultEffort
+  const fromSaved = findMatchingEffortId(saved)
+  if (fromSaved) return fromSaved
+  const fromFallback = findMatchingEffortId(fallbackEffortId)
+  if (fromFallback) return fromFallback
+  const fromDefault = findMatchingEffortId(item.defaultEffort)
+  if (fromDefault) return fromDefault
   return item.efforts[0].id
 }
 
@@ -123,6 +208,243 @@ export function writeModelProviderPreference(storage, providerId) {
     storage.setItem(PROVIDER_FILTER_STORAGE_KEY, value)
     return true
   } catch { return false }
+}
+
+const MP_KB_HINT_ZH = '↑↓ 选模型 · ←→ 调深度 · Enter 确认'
+const MP_KB_HINT_EN = '↑↓ Model · ←→ Effort · Enter Confirm'
+const MP_PERIODIC_GRID_COLS = 2
+
+export function mpStepIndex(cur, delta, len, opts = null) {
+  const count = Number.isFinite(len) ? Math.floor(len) : 0
+  if (count <= 0) return -1
+  const step = Number.isFinite(delta) ? Math.trunc(delta) : 0
+  const wrap = opts?.wrap !== false
+  if (!Number.isFinite(cur) || cur < 0) {
+    return step < 0 ? count - 1 : 0
+  }
+  const base = Math.max(0, Math.min(count - 1, Math.trunc(cur)))
+  if (wrap) {
+    return ((base + step) % count + count) % count
+  }
+  return Math.max(0, Math.min(count - 1, base + step))
+}
+
+export function mpStepGridIndex(cur, direction, len, cols = 1) {
+  const count = Number.isFinite(len) ? Math.floor(len) : 0
+  if (count <= 0) return -1
+  if (direction === 'home') return 0
+  if (direction === 'end') return count - 1
+  const colCount = Math.max(1, Math.floor(Number(cols) || 1))
+  if (colCount <= 1) {
+    if (direction === 'down' || direction === 'right') return mpStepIndex(cur, 1, count, { wrap: true })
+    if (direction === 'up' || direction === 'left') return mpStepIndex(cur, -1, count, { wrap: true })
+    return Number.isFinite(cur) && cur >= 0 ? Math.min(count - 1, Math.trunc(cur)) : 0
+  }
+  if (!Number.isFinite(cur) || cur < 0) {
+    return (direction === 'up' || direction === 'left') ? count - 1 : 0
+  }
+  const base = Math.max(0, Math.min(count - 1, Math.trunc(cur)))
+  if (direction === 'right') return mpStepIndex(base, 1, count, { wrap: true })
+  if (direction === 'left') return mpStepIndex(base, -1, count, { wrap: true })
+  if (direction === 'down') {
+    if (base + colCount < count) return base + colCount
+    const col = base % colCount
+    return col < count ? col : 0
+  }
+  if (direction === 'up') {
+    if (base - colCount >= 0) return base - colCount
+    const col = base % colCount
+    const lastInCol = col + Math.floor((count - 1 - col) / colCount) * colCount
+    return lastInCol >= 0 && lastInCol < count ? lastInCol : count - 1
+  }
+  return base
+}
+
+export function mpStepEffortIndex(cur, delta, len) {
+  const count = Number.isFinite(len) ? Math.floor(len) : 0
+  if (count <= 0) return -1
+  const step = Number.isFinite(delta) ? Math.trunc(delta) : 0
+  const base = Number.isFinite(cur) && cur >= 0 ? Math.trunc(cur) : 0
+  return Math.max(0, Math.min(count - 1, base + step))
+}
+
+export function mpResolveKeyboardAction(ev, ctx = {}) {
+  if (!ev || typeof ev !== 'object') return null
+  if (ev.defaultPrevented || ctx.isComposing || ev.isComposing || ev.keyCode === 229) return null
+  if (typeof ev.getModifierState === 'function' && ev.getModifierState('AltGraph')) return null
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return null
+
+  const key = String(ev.key || '')
+  const inSearch = Boolean(ctx.inSearchInput)
+  const searchVal = String(ctx.searchValue || '')
+  const hasNonEmptySearch = inSearch && searchVal.length > 0
+  const onProviderTab = Boolean(ctx.onProviderTab)
+  const onEffortTrack = Boolean(ctx.onEffortTrack)
+  const onAuxiliaryControl = Boolean(ctx.onAuxiliaryControl)
+  const hasSlider = Boolean(ctx.hasSlider)
+  const hasModels = Boolean(ctx.hasModels)
+  const hasProviderTabs = Boolean(ctx.hasProviderTabs)
+  const viewMode = ctx.viewMode === 'periodic' ? 'periodic' : 'list'
+
+  if (key === 'Escape') {
+    if (hasNonEmptySearch) return { type: 'clear-search' }
+    return { type: 'close' }
+  }
+
+  if (key === 'Tab') {
+    return { type: 'focus-cycle', delta: ev.shiftKey ? -1 : 1 }
+  }
+
+  if (key === 'ArrowDown' || key === 'ArrowUp') {
+    if (onEffortTrack) {
+      return { type: 'step-effort', delta: key === 'ArrowUp' ? 1 : -1 }
+    }
+    if (!hasModels) return null
+    return {
+      type: 'move-model',
+      direction: key === 'ArrowDown' ? 'down' : 'up',
+      delta: key === 'ArrowDown' ? 1 : -1,
+    }
+  }
+
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    if (onProviderTab) return null
+    // CRITICAL: Preserve normal text cursor movement when editing non-empty search text unless Shift is held
+    if (hasNonEmptySearch && !ev.shiftKey) return null
+    const delta = key === 'ArrowRight' ? 1 : -1
+    if (hasSlider) {
+      return { type: 'step-effort', delta }
+    }
+    if (viewMode === 'periodic' && hasModels) {
+      return { type: 'move-model', direction: key === 'ArrowRight' ? 'right' : 'left', delta }
+    }
+    return null
+  }
+
+  if (key === 'Home' || key === 'End') {
+    if (onProviderTab) return null
+    if (onEffortTrack) {
+      return { type: 'set-effort-edge', edge: key === 'Home' ? 'start' : 'end' }
+    }
+    if (hasNonEmptySearch && !ev.shiftKey) return null
+    if (!hasModels) return null
+    return { type: 'move-model', direction: key === 'Home' ? 'home' : 'end' }
+  }
+
+  if ((key === '[' || key === ']') && !inSearch && hasProviderTabs) {
+    return { type: 'step-provider', delta: key === ']' ? 1 : -1 }
+  }
+
+  if (key === 'Enter') {
+    if (onProviderTab || onAuxiliaryControl) return null
+    if (!hasModels) return null
+    return { type: 'confirm-model' }
+  }
+
+  return null
+}
+
+export function mpResolveGlobalShortcut(ev, ctx = {}) {
+  if (!ev || typeof ev !== 'object') return null
+  if (ev.defaultPrevented || ev.repeat || ctx.isComposing || ev.isComposing || ev.keyCode === 229) return null
+  if (typeof ev.getModifierState === 'function' && ev.getModifierState('AltGraph')) return null
+  if (!ctx.enabled) return null
+  if (ctx.inOpenMenu || ctx.inModal) return null
+
+  const code = String(ev.code || '')
+  const key = String(ev.key || '')
+
+  // Chord 1: Alt+Shift+M — always available non-colliding chord everywhere outside menus/modals
+  if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && (code === 'KeyM' || key.toLowerCase() === 'm')) {
+    return { type: 'open-picker', shortcut: 'alt+shift+m' }
+  }
+
+  // Chord 2: Ctrl+/ (or Cmd+/ on macOS) — when not consumed by DSH (`!ev.defaultPrevented`)
+  // and focus is in the composer or a non-editor conversation area
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && (code === 'Slash' || key === '/')) {
+    if (ctx.inTerminal) return null
+    if (ctx.inComposer || !ctx.inNonComposerEditable) {
+      return { type: 'open-picker', shortcut: 'ctrl+/' }
+    }
+  }
+
+  return null
+}
+
+export function mpFindComposerEditor(composer) {
+  if (!composer || typeof composer.querySelector !== 'function') return null
+  try {
+    const el = composer.querySelector('textarea:not([disabled]), [contenteditable="true"], [contenteditable=""]')
+    if (!el || el.hidden || el.getAttribute?.('aria-hidden') === 'true') return null
+    return el
+  } catch {
+    return null
+  }
+}
+
+export function mpFindActiveModelTrigger(doc, composer, knownModelNames = [], knownEffortNames = []) {
+  const isUsableTrigger = (btn) => {
+    if (!btn || btn.nodeType !== 1) return false
+    if (btn.disabled || btn.hidden) return false
+    if (typeof btn.getAttribute === 'function') {
+      if (btn.getAttribute('aria-disabled') === 'true' || btn.getAttribute('aria-hidden') === 'true') return false
+    }
+    return true
+  }
+
+  const pickInScope = (scope) => {
+    if (!scope || typeof scope.querySelector !== 'function') return null
+    const preferredSelectors = [
+      '[data-slot="conversation.input.model"] button[aria-haspopup="menu"]',
+      'button[style*="--dsh-model-anchor"][aria-haspopup="menu"]',
+    ]
+    for (let i = 0; i < preferredSelectors.length; i += 1) {
+      try {
+        const hit = scope.querySelector(preferredSelectors[i])
+        if (isUsableTrigger(hit)) return hit
+      } catch { /* ignore selector errors on minimal stubs */ }
+    }
+    // Style fallback for minimal DOM mocks where `[style*=...]` isn't supported by querySelectorAll
+    if (typeof scope.querySelectorAll === 'function') {
+      const btns = scope.querySelectorAll('button[aria-haspopup="menu"]')
+      for (let i = 0; i < btns.length; i += 1) {
+        const b = btns[i]
+        if (!isUsableTrigger(b)) continue
+        const styleAttr = typeof b.getAttribute === 'function' ? String(b.getAttribute('style') || '') : ''
+        if (styleAttr.includes('--dsh-model-anchor')) return b
+        let p = b.parentNode
+        while (p && p !== scope && p.nodeType === 1) {
+          if (typeof p.getAttribute === 'function' && p.getAttribute('data-slot') === 'conversation.input.model') {
+            return b
+          }
+          p = p.parentNode
+        }
+      }
+    }
+    return null
+  }
+
+  if (composer) {
+    const direct = pickInScope(composer)
+    if (direct) return direct
+    const byName = findModelTriggerInComposer(composer, knownModelNames, knownEffortNames)
+    if (isUsableTrigger(byName)) return byName
+  }
+
+  if (doc) {
+    const active = doc.activeElement
+    if (active && active.nodeType === 1) {
+      const activeComposer = findComposerFromAnchor(active)
+      if (activeComposer && activeComposer !== composer) {
+        const hit = pickInScope(activeComposer) || findModelTriggerInComposer(activeComposer, knownModelNames, knownEffortNames)
+        if (isUsableTrigger(hit)) return hit
+      }
+    }
+    const globalHit = pickInScope(doc)
+    if (globalHit) return globalHit
+  }
+
+  return null
 }
 
 const BRAND_PATHS = Object.freeze({
@@ -205,21 +527,28 @@ export function detectModelBrand(modelName, providerId) {
     || (/^(?:r1|v3|v4)\b/.test(model) ? 'deepseek' : 'spark')
 }
 
+export function mpNormalizeEffortLevel(input) {
+  return normalizeSliderEffortLevel(input)
+}
+
+export function mpFormatEffortLabel(input, locale = 'en') {
+  return formatSliderEffortLabel(input, locale)
+}
+
 export function isOffEffortLevel(level) {
   if (!level) return false
-  const id = String(level.id || '').trim().toLowerCase()
-  const name = String(level.name || '').trim().toLowerCase()
-  return id === 'off' || id === 'none' || id === 'disabled'
-    || name === 'off' || name === 'none' || name === '关闭' || name === '无'
+  return isSliderOffEffortLevel(level)
 }
 
 export function resolveEffortTierKey(level, index, total) {
   if (isOffEffortLevel(level)) return 'off'
-  const raw = `${String(level?.id || '')} ${String(level?.name || '')}`.toLowerCase()
-  if (/\b(max|xhigh|extra|ultra|deepest)\b|最高|超高|极高|超深/.test(raw)) return 'max'
-  if (/\b(high|deep)\b|高/.test(raw)) return 'high'
-  if (/\b(medium|med|mid|balanced|normal)\b|中/.test(raw)) return 'medium'
-  if (/\b(low|minimal|lite|fast)\b|低|极低/.test(raw)) return 'low'
+  const normalized = normalizeSliderEffortLevel(level)
+  if (normalized === 'ultra') return 'ultra'
+  if (normalized === 'max' || normalized === 'xhigh') return 'max'
+  if (normalized === 'high') return 'high'
+  if (normalized === 'medium') return 'medium'
+  if (normalized === 'low' || normalized === 'minimal') return 'low'
+  if (normalized === 'auto') return 'auto'
   if (total > 1 && Number.isFinite(index)) {
     const pct = index / (total - 1)
     if (pct >= 0.85) return 'max'
@@ -369,10 +698,10 @@ function buildRosterKey(flat) {
   ]))
 }
 
-function buildRenderSignature(cfg, rosterKey, snapshot, useExternalSlider, pendingModelKey, pendingEffortId) {
+function buildRenderSignature(cfg, rosterKey, snapshot, useExternalSlider, pendingModelKey, pendingEffortId, ambientIntensity = 100) {
   const cur = readSnapshotSelection(snapshot)
   return JSON.stringify([
-    cfg.language, useExternalSlider, pendingModelKey, pendingEffortId,
+    cfg.language, ambientIntensity, useExternalSlider, pendingModelKey, pendingEffortId,
     cur?.provider, cur?.model, cur?.reasoningEffort,
   ]) + rosterKey
 }
@@ -653,6 +982,13 @@ export function createSessionModelPickerBridge({
   let selectionRevision = 0
   let activeProviderFilter = readModelProviderPreference(win?.localStorage)
   let searchQuery = ''
+  let closingPicker = false
+  let pendingAutoFocusOnOpen = false
+  let autoFocusClearTimer = 0
+  let lastKbScrollAt = 0
+  let boundMenuForKeys = null
+  let boundTriggerForKeys = null
+  const handledKeyEvents = new WeakSet()
   const effortsCacheByModel = new Map()
   const PENDING_DEADLINE_MS = 3000
   const motionMedia = prismMotionQuery(win)
@@ -982,6 +1318,149 @@ export function createSessionModelPickerBridge({
     view.teamRow.setAttribute('data-disabled', state.disabled ? '1' : '0')
   }
 
+  const closePicker = ({ returnFocus = true } = {}) => {
+    if (closingPicker) return
+    closingPicker = true
+    try {
+      const composer = findComposerFromAnchor(anchorEl)
+      const trigger = activeTrigger
+      const editor = mpFindComposerEditor(composer)
+      if (trigger && trigger.getAttribute?.('aria-expanded') === 'true' && typeof trigger.click === 'function') {
+        try { trigger.click() } catch { /* ignore */ }
+      }
+      if (returnFocus) {
+        const focusTarget = editor || trigger
+        const menuClosedNow = !trigger || trigger.getAttribute?.('aria-expanded') !== 'true'
+        if (menuClosedNow && focusTarget && typeof focusTarget.focus === 'function') {
+          try { focusTarget.focus({ preventScroll: true }) } catch { try { focusTarget.focus() } catch { /* ignore */ } }
+        }
+        if (focusTarget && typeof focusTarget.focus === 'function' && typeof queueMicrotask === 'function') {
+          queueMicrotask(() => {
+            if (disposed) return
+            if (activeMenu && activeTrigger?.getAttribute?.('aria-expanded') === 'true') return
+            const cur = doc?.activeElement
+            if (cur === focusTarget) return
+            if (!cur || cur === doc.body || cur === trigger || (panelRoot && panelRoot.contains?.(cur))) {
+              try { focusTarget.focus({ preventScroll: true }) } catch { try { focusTarget.focus() } catch { /* ignore */ } }
+            }
+          })
+        }
+      }
+    } finally {
+      closingPicker = false
+    }
+  }
+
+  const handlePickerKeyDown = (ev, explicitSource = null) => {
+    if (!ev || typeof ev !== 'object') return false
+    if (handledKeyEvents.has(ev)) return false
+    if (closingPicker || disposed || !activeMenu || !panelRoot || !panelView) return false
+    const view = panelView
+    const target = ev.target || doc?.activeElement || null
+    const inSearchInput = explicitSource === 'search' || target === view.searchInput
+    const onProviderTab = explicitSource === 'tab'
+      || Boolean(target && target.getAttribute?.('role') === 'tab' && view.tabs?.contains?.(target))
+    const onEffortTrack = explicitSource === 'track' || target === view.track
+    const onAuxiliaryControl = Boolean(
+      target && (
+        target === view.searchClear
+        || target === view.teamSwitch
+        || target === view.teamInfoBtn
+        || target.classList?.contains?.('op-mp-empty-action')
+      )
+    )
+    const searchValue = inSearchInput ? String(view.searchInput?.value ?? searchQuery ?? '') : String(searchQuery || '')
+    const action = mpResolveKeyboardAction(ev, {
+      inSearchInput,
+      searchValue,
+      onProviderTab,
+      onEffortTrack,
+      onAuxiliaryControl,
+      hasSlider: Boolean(view.sliderVisible && view.efforts.length >= 2),
+      hasModels: view.currentVisibleModels.length > 0,
+      hasProviderTabs: view.providerPillEls.length > 1 && view.tabs?.style?.display !== 'none',
+      viewMode: view.viewMode || 'list',
+    })
+    if (!action) return false
+    handledKeyEvents.add(ev)
+
+    if (action.type === 'clear-search') {
+      if (typeof ev.preventDefault === 'function') ev.preventDefault()
+      if (typeof ev.stopPropagation === 'function') ev.stopPropagation()
+      searchQuery = ''
+      if (view.searchInput) view.searchInput.value = ''
+      if (view.searchClear) view.searchClear.style.display = 'none'
+      view.kbKey = null
+      view.populateModelList()
+      view.syncKeyboardHighlight({ scroll: false, syncSlider: true })
+      return true
+    }
+
+    if (action.type === 'close') {
+      // Allow Escape to propagate naturally to host/document while closing cleanly via trigger when needed
+      closePicker({ returnFocus: true })
+      if (!activeTrigger || activeTrigger.getAttribute?.('aria-expanded') !== 'true') {
+        if (typeof ev.preventDefault === 'function') ev.preventDefault()
+      }
+      return true
+    }
+
+    if (action.type === 'move-model') {
+      if (typeof ev.preventDefault === 'function') ev.preventDefault()
+      if (typeof ev.stopPropagation === 'function') ev.stopPropagation()
+      const focusRow = explicitSource === 'row'
+        || Boolean(doc?.activeElement && view.list?.contains?.(doc.activeElement) && doc.activeElement.classList?.contains?.('op-mp-row'))
+      view.moveKeyboardHighlight(action.direction, { focusRow })
+      return true
+    }
+
+    if (action.type === 'step-effort') {
+      if (typeof ev.preventDefault === 'function') ev.preventDefault()
+      if (typeof ev.stopPropagation === 'function') ev.stopPropagation()
+      view.stepEffortByKeyboard(action.delta)
+      return true
+    }
+
+    if (action.type === 'set-effort-edge') {
+      if (typeof ev.preventDefault === 'function') ev.preventDefault()
+      if (typeof ev.stopPropagation === 'function') ev.stopPropagation()
+      view.stepEffortByKeyboard(action.edge)
+      return true
+    }
+
+    if (action.type === 'step-provider') {
+      if (typeof ev.preventDefault === 'function') ev.preventDefault()
+      if (typeof ev.stopPropagation === 'function') ev.stopPropagation()
+      view.stepProviderByKeyboard(action.delta)
+      return true
+    }
+
+    if (action.type === 'focus-cycle') {
+      if (typeof ev.preventDefault === 'function') ev.preventDefault()
+      if (typeof ev.stopPropagation === 'function') ev.stopPropagation()
+      view.cycleFocus(action.delta, target)
+      return true
+    }
+
+    if (action.type === 'confirm-model') {
+      if (typeof ev.preventDefault === 'function') ev.preventDefault()
+      if (typeof ev.stopPropagation === 'function') ev.stopPropagation()
+      view.confirmHighlightedModel()
+      return true
+    }
+
+    return false
+  }
+
+  const onMenuKeyDown = (ev) => {
+    handlePickerKeyDown(ev, 'menu')
+  }
+
+  const onTriggerKeyDown = (ev) => {
+    if (!activeMenu) return
+    handlePickerKeyDown(ev, 'trigger')
+  }
+
   const detachMenu = () => {
     clearPendingTeamToggle(activeMenu)
     dragState = null
@@ -1009,6 +1488,14 @@ export function createSessionModelPickerBridge({
       try { clearTimeout(listSwitchTimer) } catch { /* ignore */ }
       listSwitchTimer = 0
     }
+    if (boundMenuForKeys && typeof boundMenuForKeys.removeEventListener === 'function') {
+      try { boundMenuForKeys.removeEventListener('keydown', onMenuKeyDown) } catch { /* ignore */ }
+    }
+    boundMenuForKeys = null
+    if (boundTriggerForKeys && typeof boundTriggerForKeys.removeEventListener === 'function') {
+      try { boundTriggerForKeys.removeEventListener('keydown', onTriggerKeyDown) } catch { /* ignore */ }
+    }
+    boundTriggerForKeys = null
     if (panelRoot && panelRoot.parentNode) {
       try { panelRoot.parentNode.removeChild(panelRoot) } catch { /* ignore */ }
     }
@@ -1146,14 +1633,35 @@ export function createSessionModelPickerBridge({
     return null
   }
 
+  const resolveBridgeAmbientIntensity = () => {
+    try {
+      if (doc?.documentElement?.getAttribute?.('data-dsh-prism-ambient') === '0') return 0
+    } catch { /* ignore */ }
+    const raw = store.get()?.ambientIntensity
+    if (raw === undefined || raw === null || raw === '') return 100
+    const n = Number(raw)
+    return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 100
+  }
+
   const resolveActiveEffort = (modelEntry, snapshot) => {
     if (!modelEntry || !modelEntry.efforts.length) return { index: -1, level: null }
     const cur = readSnapshotSelection(snapshot)
-    const effId = pendingEffortId
+    const stagedCommit = panelView?.pendingCommit
+    const stagedEffortId = stagedCommit
+      && stagedCommit.providerId === modelEntry.providerId
+      && stagedCommit.modelId === modelEntry.modelId
+      ? stagedCommit.effortId
+      : null
+    const effId = stagedEffortId
+      || pendingEffortId
       || (modelEntry.selected ? cur?.reasoningEffort : null)
       || modelEntry.defaultEffort
       || modelEntry.efforts[0].id
     let idx = modelEntry.efforts.findIndex((e) => e.id === effId)
+    if (idx < 0) {
+      const norm = normalizeSliderEffortLevel(effId)
+      if (norm) idx = modelEntry.efforts.findIndex((e) => normalizeSliderEffortLevel(e) === norm)
+    }
     if (idx < 0) idx = 0
     return { index: idx, level: modelEntry.efforts[idx] }
   }
@@ -1207,8 +1715,11 @@ export function createSessionModelPickerBridge({
       theme: resolveSliderTheme(activeModel.brand),
       count: activeModel.efforts.length,
       hasOffFirst: activeModel.efforts.length > 0 && isOffEffortLevel(activeModel.efforts[0]),
+      ambientIntensity: resolveBridgeAmbientIntensity(),
     })
-    triggerGlyphEl.setAttribute('data-tier', vis.tier)
+    if (triggerGlyphEl.getAttribute('data-tier') !== vis.tier) {
+      triggerGlyphEl.setAttribute('data-tier', vis.tier)
+    }
 
     if (detectExternalEffortSlider(doc)) {
       if (triggerEffortSpan && triggerEffortSpan.style) {
@@ -1222,8 +1733,10 @@ export function createSessionModelPickerBridge({
     const normalizedEfforts = new Set(
       effortNames.map((n) => n.replace(/\s+/g, '').toLowerCase()).filter(Boolean)
     )
+    const activeEffortCanon = normalizeSliderEffortLevel(level)
+    const normalizedModelName = String(activeModel.modelName || '').replace(/\s+/g, '').toLowerCase()
     let matchedSpan = null
-    if (normalizedEfforts.size > 0) {
+    if (normalizedEfforts.size > 0 || activeEffortCanon) {
       const spans = trigger.querySelectorAll('span')
       for (let i = spans.length - 1; i >= 0; i -= 1) {
         const sp = spans[i]
@@ -1233,6 +1746,20 @@ export function createSessionModelPickerBridge({
         if (normalizedEfforts.has(key)) {
           matchedSpan = sp
           break
+        }
+      }
+      if (!matchedSpan && activeEffortCanon) {
+        for (let i = spans.length - 1; i >= 0; i -= 1) {
+          const sp = spans[i]
+          if (sp.classList && sp.classList.contains('op-mp-glyph')) continue
+          if (typeof sp.getAttribute === 'function' && sp.getAttribute('data-model-id') !== null) continue
+          const txt = String(sp.textContent || '').trim()
+          const key = txt.replace(/\s+/g, '').toLowerCase()
+          if (!key || key === normalizedModelName || txt.length > 20) continue
+          if (normalizeSliderEffortLevel(txt) === activeEffortCanon) {
+            matchedSpan = sp
+            break
+          }
         }
       }
     }
@@ -1246,7 +1773,10 @@ export function createSessionModelPickerBridge({
         triggerEffortSpan = matchedSpan
         triggerEffortPrevColor = matchedSpan.style.color || ''
       }
-      matchedSpan.style.color = vis.textColor || triggerEffortPrevColor
+      const nextColor = vis.textColor || triggerEffortPrevColor
+      if (matchedSpan.style.color !== nextColor) {
+        matchedSpan.style.color = nextColor
+      }
     }
   }
 
@@ -1667,6 +2197,11 @@ export function createSessionModelPickerBridge({
     trailingSep.style.display = 'none'
     panelRoot.appendChild(trailingSep)
 
+    const kbHint = doc.createElement('div')
+    kbHint.className = 'op-mp-kb-hint'
+    kbHint.setAttribute('aria-hidden', 'true')
+    panelRoot.appendChild(kbHint)
+
     // Mutable live view state shared by in-place list & persistent slider handlers
     const view = {
       menu,
@@ -1704,13 +2239,21 @@ export function createSessionModelPickerBridge({
       lastGlowOpacity: '',
       lastNebulaOpacity: '',
       lastStarsOpacity: '',
+      lastFillGradient: '',
+      lastTrackFillOpacity: '',
       lastEffText: '',
+      lastEffColor: '',
+      lastTextChangeAt: 0,
       sliderTheme: 'codex',
       hasOffFirst: false,
       riseTimer: 0,
       snapping: false,
       pendingCommit: null,
       listModelSig: '',
+      listRosterSig: '',
+      rosterKey: '',
+      lang: '',
+      rowEntries: new Map(),
       starNodes,
       ticksLayer,
       tickEls: [],
@@ -1720,6 +2263,10 @@ export function createSessionModelPickerBridge({
       teamTip,
       teamSwitch,
       trailingSep,
+      kbHint,
+      kbKey: null,
+      kbEffortByModel: new Map(),
+      viewMode: 'list',
       providerSig: '',
       providerPillEls: [],
       flat: [],
@@ -1735,6 +2282,9 @@ export function createSessionModelPickerBridge({
       lastAppliedIdx: -1,
       lastEnergyActive: null,
       lastMaxActive: null,
+      lastUltraActive: null,
+      lastTier: '',
+      lastAmbientZero: null,
       lastStarRate: -1,
       animState: { x: 0, v: 0, target: 0, lastTs: 0 },
       t: (k) => k,
@@ -1851,7 +2401,19 @@ export function createSessionModelPickerBridge({
       fill.style.transform = `translate3d(-${clipStr}px, 0, 0)`
       fillInner.style.transform = `translate3d(${clipStr}px, 0, 0)`
 
-      const glowOp = (vis.energy * 0.92).toFixed(3)
+      // Keep functional track fill visibly painted even at ambient=0 or low canvas energy (PR #573)
+      const nextFillBg = vis.fillGradient || ''
+      if (view.lastFillGradient !== nextFillBg) {
+        view.lastFillGradient = nextFillBg
+        fillInner.style.backgroundImage = nextFillBg
+      }
+      const nextFillOp = vis.tier === 'off' ? '' : String(vis.trackFillOpacity ?? 1)
+      if (view.lastTrackFillOpacity !== nextFillOp) {
+        view.lastTrackFillOpacity = nextFillOp
+        fillInner.style.opacity = nextFillOp
+      }
+
+      const glowOp = Number(vis.glowOpacity ?? (vis.energy * 0.92)).toFixed(3)
       if (view.lastGlowOpacity !== glowOp) {
         view.lastGlowOpacity = glowOp
         glowHalo.style.opacity = glowOp
@@ -1907,7 +2469,78 @@ export function createSessionModelPickerBridge({
       // Paint at FIXED full track width `fw` with ZERO Canvas2D clipping:
       // GPU opposing-translate3d on `.op-mp-fill` / `.op-mp-fill-inner` reveals the exact
       // `[0, filledPx]` span at locked 120fps independently of Canvas2D texture cadence!
-      paintThemedSliderCanvas(view.sliderTheme, cctx, fw, tH, dark, pr, view.fxFlowTime, view.fxIntensity)
+      paintThemedSliderCanvas(view.sliderTheme, cctx, fw, tH, dark, pr, view.fxFlowTime, view.fxIntensity, {
+        ambientIntensity: resolveBridgeAmbientIntensity(),
+        isOff: view.lastTier === 'off',
+      })
+    }
+
+    const getModelKey = (item) => (item ? `${item.providerId}\0${item.modelId}` : '')
+
+    const isSameModel = (a, b) => Boolean(
+      a && b && a.providerId === b.providerId && a.modelId === b.modelId
+    )
+
+    const getHighlightedEntry = () => {
+      if (!view.kbKey || !view.currentVisibleModels.length) return null
+      for (let i = 0; i < view.currentVisibleModels.length; i += 1) {
+        const m = view.currentVisibleModels[i]
+        if (getModelKey(m) === view.kbKey) return { item: m, index: i }
+      }
+      return null
+    }
+
+    const getSliderTargetModel = () => {
+      const hi = getHighlightedEntry()
+      return hi ? hi.item : view.activeModel
+    }
+    view.getSliderTargetModel = getSliderTargetModel
+
+    const resolveEffortForModel = (modelEntry) => {
+      if (!modelEntry || !Array.isArray(modelEntry.efforts) || modelEntry.efforts.length === 0) {
+        return { index: -1, level: null }
+      }
+      if (isSameModel(modelEntry, view.activeModel)) {
+        return resolveActiveEffort(modelEntry, view.snapshot)
+      }
+      const key = getModelKey(modelEntry)
+      const dialedId = view.kbEffortByModel.get(key)
+      const effId = dialedId || resolveRememberedEffort(
+        loadEffortMemory(win?.localStorage),
+        modelEntry,
+        view.activeEffortInfo.level?.id,
+      )
+      let idx = modelEntry.efforts.findIndex((e) => e.id === effId)
+      if (idx < 0 && effId) {
+        const norm = normalizeSliderEffortLevel(effId)
+        if (norm) idx = modelEntry.efforts.findIndex((e) => normalizeSliderEffortLevel(e) === norm)
+      }
+      if (idx < 0) idx = 0
+      return { index: idx, level: modelEntry.efforts[idx] }
+    }
+    view.resolveEffortForModel = resolveEffortForModel
+
+    const syncActiveRowBadge = (idx) => {
+      if (!view.activeRowBadge || !view.efforts.length) return
+      const targetModel = getSliderTargetModel()
+      if (!isSameModel(targetModel, view.activeModel)) return
+      const clampedIdx = Math.max(0, Math.min(view.efforts.length - 1, idx))
+      const level = view.efforts[clampedIdx]
+      if (!level) return
+      if (isOffEffortLevel(level)) {
+        if (view.activeRowBadge.textContent !== '') view.activeRowBadge.textContent = ''
+        if (view.activeRowBadge.style.display !== 'none') view.activeRowBadge.style.display = 'none'
+      } else {
+        const nextTier = resolveEffortTierKey(level, clampedIdx, view.efforts.length)
+        const nextTxt = String(level.name || level.id)
+        if (view.activeRowBadge.style.display !== '') view.activeRowBadge.style.display = ''
+        if (view.activeRowBadge.getAttribute('data-tier') !== nextTier) {
+          view.activeRowBadge.setAttribute('data-tier', nextTier)
+        }
+        if (view.activeRowBadge.textContent !== nextTxt) {
+          view.activeRowBadge.textContent = nextTxt
+        }
+      }
     }
 
     const renderSliderFrame = (pctFloat, shownIdx, frameNow = 0) => {
@@ -1916,11 +2549,24 @@ export function createSessionModelPickerBridge({
       const idx = Math.max(0, Math.min(efforts.length - 1, shownIdx))
       const level = efforts[idx]
       const isCanvasTheme = usesCanvasFxTheme(view.sliderTheme)
+      const ambientIntensity = resolveBridgeAmbientIntensity()
+      const ambientZero = ambientIntensity <= 0
       const vis = computeSliderVisuals(pctFloat, level, {
         theme: view.sliderTheme,
         count: efforts.length,
         hasOffFirst: view.hasOffFirst,
+        ambientIntensity,
       })
+
+      if (ambientZero !== view.lastAmbientZero) {
+        view.lastAmbientZero = ambientZero
+        effSection.setAttribute('data-ambient-zero', ambientZero ? '1' : '0')
+      }
+
+      if (vis.tier !== view.lastTier) {
+        view.lastTier = vis.tier
+        effSection.setAttribute('data-tier', vis.tier)
+      }
 
       applyKnobAndFillGeometry(vis.pct, isCanvasTheme, vis)
 
@@ -1972,25 +2618,40 @@ export function createSessionModelPickerBridge({
         }
       }
 
-      const isMax = !isOffEffortLevel(level) && efforts.length > 1 && idx === efforts.length - 1
+      const isUltra = vis.tier === 'ultra'
+      if (isUltra !== view.lastUltraActive) {
+        view.lastUltraActive = isUltra
+        effSection.setAttribute('data-ultra', isUltra ? '1' : '0')
+      }
+
+      const isMax = !isOffEffortLevel(level) && efforts.length > 1 && (idx === efforts.length - 1 || isUltra)
       if (isMax !== view.lastMaxActive) {
         view.lastMaxActive = isMax
         effSection.setAttribute('data-max', isMax ? '1' : '0')
       }
 
       if (idx !== view.lastAppliedIdx) {
+        const tsNow = frameNow || nowMs()
         const prevTxt = view.lastEffText || effValue.textContent || ''
         const nextTxt = String(level.name || level.id)
+        const rapidSwitch = view.lastTextChangeAt > 0 && (tsNow - view.lastTextChangeAt) < 180
         view.lastAppliedIdx = idx
         view.lastEffText = nextTxt
         // Update persistent Text node data directly to avoid firing childList MutationObservers on document.body!
-        if (view.effValueTextNode) {
-          view.effValueTextNode.data = nextTxt
-        } else {
-          effValue.textContent = nextTxt
+        if (prevTxt !== nextTxt) {
+          view.lastTextChangeAt = tsNow
+          if (view.effValueTextNode) {
+            view.effValueTextNode.data = nextTxt
+          } else {
+            effValue.textContent = nextTxt
+          }
         }
-        effValue.style.color = vis.textColor || ''
-        if (!dragState && prevTxt && prevTxt !== nextTxt && effValue.classList && typeof effValue.classList.add === 'function' && !isReducedMotion()) {
+        const nextColor = vis.textColor || ''
+        if (view.lastEffColor !== nextColor) {
+          view.lastEffColor = nextColor
+          effValue.style.color = nextColor
+        }
+        if (!dragState && !rapidSwitch && prevTxt && prevTxt !== nextTxt && effValue.classList && typeof effValue.classList.add === 'function' && !isReducedMotion()) {
           effValue.classList.remove('is-rising')
           if (view.riseTimer) clearTimeout(view.riseTimer)
           effValue.classList.add('is-rising')
@@ -2001,8 +2662,13 @@ export function createSessionModelPickerBridge({
             }
           }, 240)
         }
-        track.setAttribute('aria-valuenow', String(idx))
-        track.setAttribute('aria-valuetext', nextTxt)
+        const idxStr = String(idx)
+        if (track.getAttribute('aria-valuenow') !== idxStr) {
+          track.setAttribute('aria-valuenow', idxStr)
+        }
+        if (track.getAttribute('aria-valuetext') !== nextTxt) {
+          track.setAttribute('aria-valuetext', nextTxt)
+        }
         for (let k = 0; k < view.tickEls.length; k += 1) {
           const wantOn = k <= idx ? '1' : '0'
           if (view.tickEls[k].getAttribute('data-on') !== wantOn) {
@@ -2011,14 +2677,7 @@ export function createSessionModelPickerBridge({
         }
         // Defer out-of-containment `.op-mp-list` badge text writes until drag settles
         if (!dragState && view.activeRowBadge) {
-          if (isOffEffortLevel(level)) {
-            view.activeRowBadge.textContent = ''
-            view.activeRowBadge.style.display = 'none'
-          } else {
-            view.activeRowBadge.style.display = ''
-            view.activeRowBadge.setAttribute('data-tier', resolveEffortTierKey(level, idx, efforts.length))
-            view.activeRowBadge.textContent = nextTxt
-          }
+          syncActiveRowBadge(idx)
         }
       }
     }
@@ -2148,42 +2807,42 @@ export function createSessionModelPickerBridge({
       flushPendingCommit()
     }
 
-    const syncActiveRowBadge = (idx) => {
-      if (!view.activeRowBadge || !view.efforts.length) return
-      const clampedIdx = Math.max(0, Math.min(view.efforts.length - 1, idx))
-      const level = view.efforts[clampedIdx]
-      if (!level) return
-      if (isOffEffortLevel(level)) {
-        view.activeRowBadge.textContent = ''
-        view.activeRowBadge.style.display = 'none'
-      } else {
-        view.activeRowBadge.style.display = ''
-        view.activeRowBadge.setAttribute('data-tier', resolveEffortTierKey(level, clampedIdx, view.efforts.length))
-        view.activeRowBadge.textContent = String(level.name || level.id)
-      }
-    }
-
     const commitEffortIndex = (targetIdx, deferUntilSettled = false) => {
       const efforts = view.efforts
-      if (efforts.length < 2 || !view.activeModel) return
+      const targetModel = getSliderTargetModel()
+      if (efforts.length < 2 || !targetModel) return
       const clampedIdx = Math.max(0, Math.min(efforts.length - 1, targetIdx))
       const level = efforts[clampedIdx]
       if (!level) return
       const snappedPct = clampedIdx / (efforts.length - 1)
+
+      if (!isSameModel(targetModel, view.activeModel)) {
+        // Previewed non-active model: remember dialed effort immediately & update slider in-place
+        const key = getModelKey(targetModel)
+        view.kbEffortByModel.set(key, level.id)
+        saveEffortMemory(win?.localStorage, targetModel.providerId, targetModel.modelId, level.id)
+        view.snapping = false
+        animateTo(snappedPct, false)
+        return
+      }
+
       const needsGlide = deferUntilSettled && !isReducedMotion()
         && typeof requestAnimationFrame === 'function'
         && Math.abs(view.animState.x - snappedPct) > 0.004
 
       view.pendingCommit = {
-        providerId: view.activeModel.providerId,
-        modelId: view.activeModel.modelId,
+        providerId: targetModel.providerId,
+        modelId: targetModel.modelId,
         effortId: level.id,
       }
+      // Keep trigger pill visually in sync immediately without flashing back to the previous tier (#593)
+      try { syncTriggerDecoration(findComposerFromAnchor(anchorEl), view.snapshot) } catch { /* non-fatal */ }
 
       if (needsGlide) {
         // Let the auto-snap spring complete at 120fps with ZERO React/DOM interruption,
         // then flush `dirAccess.select()` on the exact landing frame (or immediately on menu close).
         view.snapping = true
+        syncActiveRowBadge(clampedIdx)
         animateTo(snappedPct, false)
       } else {
         view.snapping = false
@@ -2210,6 +2869,12 @@ export function createSessionModelPickerBridge({
       dragState.clientX = ev.clientX
       if (!dragState.direct && Math.abs(ev.clientX - dragState.startClientX) >= 3) {
         dragState.direct = true
+      }
+      // Suspend menu backdrop-filter ONLY once pointer actually drags (>= 3px),
+      // avoiding full-popover blur flicker on stationary effort-tick clicks (#593).
+      if (!dragState.menuBlurSuspended && Math.abs(ev.clientX - dragState.startClientX) >= 3) {
+        dragState.menuBlurSuspended = true
+        if (menu && typeof menu.setAttribute === 'function') menu.setAttribute('data-op-mp-dragging', '1')
       }
       const p = Math.max(0, Math.min(1, (dragState.clientX - dragState.left - 14) / dragState.usable))
       dragState.lastIdx = indexFromPct(p)
@@ -2281,12 +2946,12 @@ export function createSessionModelPickerBridge({
         startClientX: ev.clientX,
         clientX: ev.clientX,
         direct: grabbedThumb,
+        menuBlurSuspended: false,
         lastIdx: indexFromPct(p),
         touch: ev.pointerType !== 'mouse',
       }
       effSection.setAttribute('data-dragging', '1')
       track.setAttribute('data-dragging', '1')
-      if (menu && typeof menu.setAttribute === 'function') menu.setAttribute('data-op-mp-dragging', '1')
       attachDragListeners()
       if (grabbedThumb) {
         view.animState.x = p
@@ -2319,26 +2984,225 @@ export function createSessionModelPickerBridge({
       ev.stopPropagation()
     })
     track.addEventListener('keydown', (ev) => {
+      if (handlePickerKeyDown(ev, 'track')) return
       if (view.efforts.length < 2) return
       const curIdx = indexFromPct(view.animState.target)
       if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') {
+        handledKeyEvents.add(ev)
         ev.preventDefault()
         ev.stopPropagation()
-        commitEffortIndex(curIdx + 1)
+        commitEffortIndex(mpStepEffortIndex(curIdx, 1, view.efforts.length))
       } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') {
+        handledKeyEvents.add(ev)
         ev.preventDefault()
         ev.stopPropagation()
-        commitEffortIndex(curIdx - 1)
+        commitEffortIndex(mpStepEffortIndex(curIdx, -1, view.efforts.length))
       } else if (ev.key === 'Home') {
+        handledKeyEvents.add(ev)
         ev.preventDefault()
         ev.stopPropagation()
         commitEffortIndex(0)
       } else if (ev.key === 'End') {
+        handledKeyEvents.add(ev)
         ev.preventDefault()
         ev.stopPropagation()
         commitEffortIndex(view.efforts.length - 1)
       }
     })
+
+    view.syncKeyboardHighlight = ({ scroll = false, syncSlider = true, focusRow = false } = {}) => {
+      let highlightedEntry = null
+      for (const [rowKey, entry] of view.rowEntries.entries()) {
+        const isKb = Boolean(view.kbKey && rowKey === view.kbKey)
+        if (isKb) {
+          highlightedEntry = entry
+          if (entry.rowBtn.getAttribute('data-op-mp-kb') !== '1') {
+            entry.rowBtn.setAttribute('data-op-mp-kb', '1')
+          }
+        } else if (entry.rowBtn.getAttribute('data-op-mp-kb') !== null) {
+          entry.rowBtn.removeAttribute('data-op-mp-kb')
+        }
+      }
+      if (highlightedEntry && highlightedEntry.rowBtn) {
+        const optId = highlightedEntry.rowBtn.getAttribute('id')
+        if (optId && searchInput) searchInput.setAttribute('aria-activedescendant', optId)
+        if (scroll && typeof highlightedEntry.rowBtn.scrollIntoView === 'function') {
+          lastKbScrollAt = Date.now()
+          try { highlightedEntry.rowBtn.scrollIntoView({ block: 'nearest' }) } catch { /* ignore */ }
+        }
+        if (focusRow && typeof highlightedEntry.rowBtn.focus === 'function') {
+          try { highlightedEntry.rowBtn.focus({ preventScroll: true }) } catch {
+            try { highlightedEntry.rowBtn.focus() } catch { /* ignore */ }
+          }
+        }
+      } else if (searchInput) {
+        searchInput.removeAttribute('aria-activedescendant')
+      }
+      if (syncSlider) {
+        const targetModel = getSliderTargetModel()
+        const targetEffort = resolveEffortForModel(targetModel)
+        view.syncSliderInPlace(
+          targetModel,
+          targetModel ? targetModel.efforts : [],
+          targetEffort.index,
+          detectExternalEffortSlider(doc),
+        )
+      }
+    }
+
+    view.clearKeyboardHighlight = (restoreSlider = true) => {
+      if (view.kbKey === null) return
+      view.kbKey = null
+      view.syncKeyboardHighlight({ scroll: false, syncSlider: restoreSlider })
+    }
+
+    view.moveKeyboardHighlight = (direction, { focusRow = false } = {}) => {
+      const models = view.currentVisibleModels
+      if (!models.length) return false
+      const cols = view.viewMode === 'periodic' ? MP_PERIODIC_GRID_COLS : 1
+      let curIdx = -1
+      const hi = getHighlightedEntry()
+      if (hi) {
+        curIdx = hi.index
+      } else if (view.activeModel) {
+        curIdx = models.findIndex((m) => isSameModel(m, view.activeModel))
+      }
+      const nextIdx = mpStepGridIndex(curIdx, direction, models.length, cols)
+      if (nextIdx < 0 || nextIdx >= models.length) return false
+      view.kbKey = getModelKey(models[nextIdx])
+      view.syncKeyboardHighlight({ scroll: true, syncSlider: true, focusRow })
+      return true
+    }
+
+    view.stepEffortByKeyboard = (deltaOrEdge) => {
+      if (!view.sliderVisible || view.efforts.length < 2) return false
+      const curIdx = indexFromPct(view.animState.target)
+      let nextIdx = curIdx
+      if (deltaOrEdge === 'start') nextIdx = 0
+      else if (deltaOrEdge === 'end') nextIdx = view.efforts.length - 1
+      else nextIdx = mpStepEffortIndex(curIdx, deltaOrEdge, view.efforts.length)
+      commitEffortIndex(nextIdx, false)
+      return true
+    }
+
+    view.stepProviderByKeyboard = (delta) => {
+      if (view.providerPillEls.length <= 1) return false
+      const cur = view.providerPillEls.findIndex((entry) => entry.id === activeProviderFilter)
+      const next = mpStepIndex(cur >= 0 ? cur : 0, delta, view.providerPillEls.length, { wrap: true })
+      if (next < 0) return false
+      const target = view.providerPillEls[next]
+      activeProviderFilter = target.id
+      writeModelProviderPreference(win?.localStorage, activeProviderFilter)
+      view.syncProviderPills()
+      view.populateModelList()
+      if (view.currentVisibleModels.length > 0) {
+        const activeInList = view.activeModel
+          ? view.currentVisibleModels.find((m) => isSameModel(m, view.activeModel))
+          : null
+        view.kbKey = getModelKey(activeInList || view.currentVisibleModels[0])
+        view.syncKeyboardHighlight({ scroll: true, syncSlider: true })
+      } else {
+        view.clearKeyboardHighlight(true)
+      }
+      return true
+    }
+
+    view.cycleFocus = (delta, fromEl = null) => {
+      const stops = []
+      if (view.searchInput) stops.push(view.searchInput)
+      if (view.tabs && view.tabs.style.display !== 'none' && view.providerPillEls.length > 1) {
+        const activePill = view.providerPillEls.find((p) => p.id === activeProviderFilter) || view.providerPillEls[0]
+        if (activePill?.btn) stops.push(activePill.btn)
+      }
+      if (view.currentVisibleModels.length > 0) {
+        const hi = getHighlightedEntry()
+        const targetItem = hi?.item
+          || (view.activeModel && view.currentVisibleModels.find((m) => isSameModel(m, view.activeModel)))
+          || view.currentVisibleModels[0]
+        const rowEntry = targetItem ? view.rowEntries.get(getModelKey(targetItem)) : null
+        if (rowEntry?.rowBtn) stops.push(rowEntry.rowBtn)
+      }
+      if (view.sliderVisible && view.track) stops.push(view.track)
+      if (view.teamRow && view.teamRow.style.display !== 'none' && view.teamSwitch && !view.teamSwitch.disabled) {
+        stops.push(view.teamSwitch)
+      }
+      if (!stops.length) return false
+      const currentEl = fromEl || doc?.activeElement || null
+      let curIdx = stops.indexOf(currentEl)
+      if (curIdx < 0 && currentEl && view.list?.contains?.(currentEl)) {
+        curIdx = stops.findIndex((s) => view.list.contains(s))
+      }
+      const nextIdx = mpStepIndex(curIdx, delta, stops.length, { wrap: true })
+      const nextEl = stops[nextIdx]
+      if (nextEl && typeof nextEl.focus === 'function') {
+        try { nextEl.focus({ preventScroll: true }) } catch {
+          try { nextEl.focus() } catch { /* ignore */ }
+        }
+        if (nextEl.classList?.contains?.('op-mp-row')) {
+          const pId = nextEl.getAttribute('data-provider') || ''
+          const mId = nextEl.getAttribute('data-model') || ''
+          if (mId && view.kbKey === null) {
+            view.kbKey = `${pId}\0${mId}`
+            view.syncKeyboardHighlight({ scroll: true, syncSlider: true })
+          }
+        }
+        return true
+      }
+      return false
+    }
+
+    view.confirmHighlightedModel = () => {
+      const hi = getHighlightedEntry()
+      const targetItem = hi?.item
+        || (searchQuery && view.currentVisibleModels.length > 0 ? view.currentVisibleModels[0] : null)
+        || view.activeModel
+        || view.currentVisibleModels[0]
+        || null
+      if (!targetItem) {
+        closePicker({ returnFocus: true })
+        return false
+      }
+      const key = getModelKey(targetItem)
+      const hasDialedEffort = view.kbEffortByModel.has(key)
+      const dialedEffortId = hasDialedEffort ? view.kbEffortByModel.get(key) : undefined
+      if (isSameModel(targetItem, view.activeModel)) {
+        flushPendingCommit()
+        if (dialedEffortId !== undefined) {
+          view.selectModelItem(targetItem, dialedEffortId)
+        }
+      } else {
+        view.selectModelItem(targetItem, dialedEffortId)
+      }
+      closePicker({ returnFocus: true })
+      return true
+    }
+
+    view.focusPickerForKeyboard = () => {
+      const models = view.currentVisibleModels
+      if (models.length > 0) {
+        const activeInList = view.activeModel
+          ? models.find((m) => isSameModel(m, view.activeModel))
+          : null
+        view.kbKey = getModelKey(activeInList || models[0])
+        view.syncKeyboardHighlight({ scroll: true, syncSlider: true })
+      }
+      const focusTarget = view.searchInput || view.rowEntries.get(view.kbKey)?.rowBtn || null
+      if (focusTarget && typeof focusTarget.focus === 'function') {
+        try { focusTarget.focus({ preventScroll: true }) } catch {
+          try { focusTarget.focus() } catch { /* ignore */ }
+        }
+        if (typeof queueMicrotask === 'function') {
+          queueMicrotask(() => {
+            if (disposed || activeMenu !== menu || !panelRoot || !panelRoot.contains?.(focusTarget)) return
+            if (doc?.activeElement !== focusTarget) {
+              try { focusTarget.focus({ preventScroll: true }) } catch {
+                try { focusTarget.focus() } catch { /* ignore */ }
+              }
+            }
+          })
+        }
+      }
+    }
 
     view.syncProviderPills = () => {
       for (let i = 0; i < view.providerPillEls.length; i += 1) {
@@ -2352,20 +3216,24 @@ export function createSessionModelPickerBridge({
       }
     }
 
-    view.selectModelItem = (item) => {
+    view.selectModelItem = (item, explicitEffortId = undefined) => {
       if (!item) return
       const isSelected = view.activeModel
         ? (item.providerId === view.activeModel.providerId && item.modelId === view.activeModel.modelId)
         : item.selected
-      if (isSelected) return
+      const nextEffortId = explicitEffortId !== undefined
+        ? explicitEffortId
+        : resolveRememberedEffort(
+          loadEffortMemory(win?.localStorage),
+          item,
+          view.activeEffortInfo.level?.id,
+        )
+      if (isSelected && (explicitEffortId === undefined || explicitEffortId === view.activeEffortInfo.level?.id)) {
+        return
+      }
       // Cancel any pending effort-only snap commit from the previous model
       view.snapping = false
       view.pendingCommit = null
-      const nextEffortId = resolveRememberedEffort(
-        loadEffortMemory(win?.localStorage),
-        item,
-        view.activeEffortInfo.level?.id,
-      )
       const nextKey = `${item.providerId}\0${item.modelId}`
       pendingModelKey = nextKey
       pendingEffortId = nextEffortId || null
@@ -2376,15 +3244,83 @@ export function createSessionModelPickerBridge({
         model: item.modelId,
       }
       if (nextEffortId !== undefined) payload.reasoningEffort = nextEffortId
-      void submitSelection(payload)
+      void submitSelection(payload, { rememberEffort: explicitEffortId !== undefined })
+    }
+
+    view.syncSelectedRowInPlace = (activeModel, activeEffortInfo) => {
+      const selectedKey = activeModel ? `${activeModel.providerId}\0${activeModel.modelId}` : ''
+      view.activeRowBadge = null
+      for (const [rowKey, entry] of view.rowEntries.entries()) {
+        const isSelected = Boolean(selectedKey && rowKey === selectedKey)
+        const selectedStr = isSelected ? 'true' : 'false'
+        if (entry.rowBtn.getAttribute('aria-checked') !== selectedStr) {
+          entry.rowBtn.setAttribute('aria-checked', selectedStr)
+        }
+        if (entry.rowBtn.getAttribute('data-selected') !== selectedStr) {
+          entry.rowBtn.setAttribute('data-selected', selectedStr)
+        }
+        if (entry.glyph.getAttribute('data-selected') !== selectedStr) {
+          entry.glyph.setAttribute('data-selected', selectedStr)
+        }
+
+        if (isSelected && entry.item.efforts.length > 0) {
+          if (!entry.badge) {
+            const badge = doc.createElement('span')
+            badge.className = 'op-mp-row-effort'
+            entry.labelWrap.appendChild(badge)
+            entry.badge = badge
+          }
+          if (activeEffortInfo.level && !isOffEffortLevel(activeEffortInfo.level)) {
+            const effTier = resolveEffortTierKey(
+              activeEffortInfo.level,
+              activeEffortInfo.index,
+              entry.item.efforts.length
+            )
+            const effText = String(activeEffortInfo.level.name || activeEffortInfo.level.id)
+            if (entry.badge.style.display !== '') entry.badge.style.display = ''
+            if (entry.badge.getAttribute('data-tier') !== effTier) {
+              entry.badge.setAttribute('data-tier', effTier)
+            }
+            if (entry.badge.textContent !== effText) {
+              entry.badge.textContent = effText
+            }
+          } else {
+            if (entry.badge.textContent !== '') entry.badge.textContent = ''
+            if (entry.badge.style.display !== 'none') entry.badge.style.display = 'none'
+          }
+          view.activeRowBadge = entry.badge
+        } else if (entry.badge) {
+          if (entry.badge.parentNode) entry.badge.parentNode.removeChild(entry.badge)
+          entry.badge = null
+        }
+
+        if (isSelected) {
+          if (!entry.check) {
+            const check = doc.createElement('span')
+            check.className = 'op-mp-row-check'
+            check.appendChild(createCheckSvgElement(doc))
+            entry.rowBtn.appendChild(check)
+            entry.check = check
+          }
+        } else if (entry.check) {
+          if (entry.check.parentNode) entry.check.parentNode.removeChild(entry.check)
+          entry.check = null
+        }
+      }
     }
 
     view.populateModelList = () => {
       const prevScroll = list.scrollTop || 0
       while (list.firstChild) list.removeChild(list.firstChild)
       view.activeRowBadge = null
+      view.rowEntries.clear()
+      const isPeriodic = readPeriodicModelPreference(win?.localStorage)
+      view.viewMode = isPeriodic ? 'periodic' : 'list'
+      list.setAttribute('data-view', view.viewMode)
+      view.listRosterSig = JSON.stringify([view.lang || '', activeProviderFilter, searchQuery, view.viewMode]) + (view.rosterKey || '')
 
-      const arrangedModels = filterModels(view.flat, activeProviderFilter, searchQuery)
+      const filtered = filterModels(view.flat, activeProviderFilter, searchQuery)
+      const arrangedModels = isPeriodic ? periodicModelLayout(filtered) : filtered
       view.currentVisibleModels = arrangedModels
       const totalCount = view.flat.length
       if (view.countBadge) {
@@ -2394,6 +3330,8 @@ export function createSessionModelPickerBridge({
       }
 
       if (!arrangedModels.length) {
+        view.kbKey = null
+        if (searchInput) searchInput.removeAttribute('aria-activedescendant')
         const empty = doc.createElement('div')
         empty.className = 'op-mp-empty'
         const emptyText = doc.createElement('div')
@@ -2422,7 +3360,7 @@ export function createSessionModelPickerBridge({
         return
       }
 
-      const showGroupTags = activeProviderFilter === '__all__' && view.providers.length > 1
+      const showGroupTags = !isPeriodic && activeProviderFilter === '__all__' && view.providers.length > 1
       let lastProvider = ''
       let groupCount = 0
       let selectedRowEl = null
@@ -2438,18 +3376,23 @@ export function createSessionModelPickerBridge({
           groupCount += 1
         }
 
+        const rowKey = `${item.providerId}\0${item.modelId}`
         const isSelected = view.activeModel
           ? (item.providerId === view.activeModel.providerId && item.modelId === view.activeModel.modelId)
           : item.selected
 
         const rowBtn = doc.createElement('button')
         rowBtn.type = 'button'
-        rowBtn.className = 'op-mp-row'
+        rowBtn.className = isPeriodic ? 'op-mp-row op-mp-tile' : 'op-mp-row'
+        rowBtn.setAttribute('id', `op-mp-opt-${i}`)
         rowBtn.setAttribute('role', 'menuitemradio')
         rowBtn.setAttribute('aria-checked', isSelected ? 'true' : 'false')
         rowBtn.setAttribute('data-selected', isSelected ? 'true' : 'false')
         rowBtn.setAttribute('data-provider', item.providerId)
         rowBtn.setAttribute('data-model', item.modelId)
+        if (view.kbKey && view.kbKey === rowKey) {
+          rowBtn.setAttribute('data-op-mp-kb', '1')
+        }
 
         const glyph = doc.createElement('span')
         glyph.className = 'op-mp-glyph op-mp-row-glyph'
@@ -2466,8 +3409,9 @@ export function createSessionModelPickerBridge({
         nameSpan.textContent = item.modelName
         labelWrap.appendChild(nameSpan)
 
+        let badge = null
         if (isSelected && item.efforts.length > 0) {
-          const badge = doc.createElement('span')
+          badge = doc.createElement('span')
           badge.className = 'op-mp-row-effort'
           if (view.activeEffortInfo.level && !isOffEffortLevel(view.activeEffortInfo.level)) {
             const effTier = resolveEffortTierKey(
@@ -2485,9 +3429,10 @@ export function createSessionModelPickerBridge({
         }
         rowBtn.appendChild(labelWrap)
 
+        let check = null
         if (isSelected) {
           selectedRowEl = rowBtn
-          const check = doc.createElement('span')
+          check = doc.createElement('span')
           check.className = 'op-mp-row-check'
           check.appendChild(createCheckSvgElement(doc))
           rowBtn.appendChild(check)
@@ -2496,10 +3441,42 @@ export function createSessionModelPickerBridge({
         rowBtn.addEventListener('click', (ev) => {
           ev.preventDefault()
           ev.stopPropagation()
+          view.kbKey = null
+          view.syncKeyboardHighlight({ scroll: false, syncSlider: false })
           view.selectModelItem(item)
         })
 
+        rowBtn.addEventListener('keydown', (ev) => {
+          handlePickerKeyDown(ev, 'row')
+        })
+
+        rowBtn.addEventListener('mousemove', () => {
+          if (view.kbKey !== null && Date.now() - lastKbScrollAt > 120) {
+            view.clearKeyboardHighlight(true)
+          }
+        })
+
+        rowBtn.addEventListener('pointerenter', (ev) => {
+          if (ev && ev.pointerType === 'touch') return
+          if (view.kbKey !== null && Date.now() - lastKbScrollAt > 120) {
+            view.clearKeyboardHighlight(true)
+          }
+        })
+
+        view.rowEntries.set(rowKey, {
+          item,
+          rowBtn,
+          glyph,
+          labelWrap,
+          badge,
+          check,
+        })
+
         list.appendChild(rowBtn)
+      }
+
+      if (view.kbKey && !view.rowEntries.has(view.kbKey)) {
+        view.kbKey = searchQuery ? getModelKey(arrangedModels[0]) : null
       }
 
       if (prevScroll > 0) {
@@ -2523,6 +3500,7 @@ export function createSessionModelPickerBridge({
       const prevTheme = view.sliderTheme
       const nextTheme = resolveSliderTheme(activeModel ? activeModel.brand : '')
       const nextIsCanvas = usesCanvasFxTheme(nextTheme)
+      const ambientZero = resolveBridgeAmbientIntensity() <= 0
       view.sliderVisible = show
       view.efforts = efforts
       view.sliderTheme = nextTheme
@@ -2535,15 +3513,18 @@ export function createSessionModelPickerBridge({
         return
       }
 
-      divider.style.display = ''
-      effSection.style.display = ''
-      effSection.setAttribute('data-theme', nextTheme)
-      effSection.setAttribute('data-canvas-fx', nextIsCanvas ? '1' : '0')
-      track.setAttribute('aria-valuemax', String(efforts.length - 1))
+      if (divider.style.display !== '') divider.style.display = ''
+      if (effSection.style.display !== '') effSection.style.display = ''
+      if (effSection.getAttribute('data-theme') !== nextTheme) effSection.setAttribute('data-theme', nextTheme)
+      const canvasAttr = nextIsCanvas ? '1' : '0'
+      if (effSection.getAttribute('data-canvas-fx') !== canvasAttr) effSection.setAttribute('data-canvas-fx', canvasAttr)
+      const maxStr = String(efforts.length - 1)
+      if (track.getAttribute('aria-valuemax') !== maxStr) track.setAttribute('aria-valuemax', maxStr)
       if (!wasVisible) refreshTrackSize()
 
       // Trigger fresh theme sweep-in whenever switching brand themes
-      if (nextIsCanvas && (prevTheme !== nextTheme || !wasVisible)) {
+      const themeChanged = prevTheme !== nextTheme
+      if (nextIsCanvas && (themeChanged || !wasVisible)) {
         view.fxAnimStart = nowMs()
         view.fxLastPaintAt = 0
         view.lastEnergyActive = null
@@ -2554,19 +3535,22 @@ export function createSessionModelPickerBridge({
         }
       }
 
-      // Rebuild tick dots ONLY when the effort list structure actually changes
+      // Rebuild/update tick dots ONLY when the effort list structure actually changes
       const nextEffortsKey = efforts.map((e) => `${e.id}:${e.name || ''}`).join('|')
-      if (nextEffortsKey !== view.effortsKey) {
+      const effortsChanged = nextEffortsKey !== view.effortsKey
+      if (effortsChanged) {
         view.effortsKey = nextEffortsKey
-        while (ticksLayer.firstChild) ticksLayer.removeChild(ticksLayer.firstChild)
-        view.tickEls = []
-        for (let k = 0; k < efforts.length; k += 1) {
-          const tick = doc.createElement('span')
-          tick.className = 'op-mp-tick'
-          const tickPct = efforts.length > 1 ? k / (efforts.length - 1) : 0
-          tick.style.left = `calc(14px + ${tickPct} * (100% - 28px))`
-          ticksLayer.appendChild(tick)
-          view.tickEls.push(tick)
+        if (view.tickEls.length !== efforts.length) {
+          while (ticksLayer.firstChild) ticksLayer.removeChild(ticksLayer.firstChild)
+          view.tickEls = []
+          for (let k = 0; k < efforts.length; k += 1) {
+            const tick = doc.createElement('span')
+            tick.className = 'op-mp-tick'
+            const tickPct = efforts.length > 1 ? k / (efforts.length - 1) : 0
+            tick.style.left = `calc(14px + ${tickPct} * (100% - 28px))`
+            ticksLayer.appendChild(tick)
+            view.tickEls.push(tick)
+          }
         }
         // Force fresh label/tick paint for the new model's effort names
         view.lastAppliedIdx = -1
@@ -2574,16 +3558,38 @@ export function createSessionModelPickerBridge({
 
       const clampedIdx = activeIdx >= 0 ? Math.min(efforts.length - 1, activeIdx) : 0
       const targetPct = efforts.length > 1 ? clampedIdx / (efforts.length - 1) : 0
+      const ambientChanged = ambientZero !== view.lastAmbientZero
+
+      // Zero-flicker fast path (#593): when already mounted on the same theme/efforts/stop/ambient,
+      // avoid resetting `lastAppliedIdx` or re-triggering label/attribute animations on confirmation scans.
+      if (
+        wasVisible
+        && !themeChanged
+        && !effortsChanged
+        && !ambientChanged
+        && clampedIdx === view.lastAppliedIdx
+        && Math.abs(view.animState.x - targetPct) < 0.0015
+        && Math.abs(view.animState.v) < 0.02
+      ) {
+        syncActiveRowBadge(clampedIdx)
+        return
+      }
+
       // Smoothly glide when switching models/efforts while already visible; jump only on initial mount
       if (!wasVisible) {
         view.lastAppliedIdx = -1
         view.lastEnergyActive = null
         view.lastMaxActive = null
+        view.lastUltraActive = null
+        view.lastTier = ''
         animateTo(targetPct, true)
       } else {
-        // Re-sync label/theme immediately even if new model shares the same slider position
-        view.lastAppliedIdx = -1
-        view.lastMaxActive = null
+        if (themeChanged || effortsChanged || ambientChanged) {
+          view.lastAppliedIdx = -1
+          view.lastMaxActive = null
+          view.lastUltraActive = null
+          view.lastTier = ''
+        }
         if (Math.abs(view.animState.x - targetPct) < 0.0015 && Math.abs(view.animState.v) < 0.02) {
           animateTo(targetPct, true)
         } else {
@@ -2597,29 +3603,18 @@ export function createSessionModelPickerBridge({
       searchQuery = String(searchInput.value || '')
       searchClear.style.display = searchQuery ? '' : 'none'
       view.populateModelList()
+      if (searchQuery && view.currentVisibleModels.length > 0) {
+        view.kbKey = getModelKey(view.currentVisibleModels[0])
+      } else {
+        view.kbKey = null
+      }
+      view.syncKeyboardHighlight({ scroll: false, syncSlider: true })
     })
 
     bindPrismSearchKeys(searchInput, (ev) => {
-      if (ev.key === 'Escape') {
-        if (searchQuery) {
-          ev.preventDefault()
-          ev.stopPropagation()
-          searchQuery = ''
-          searchInput.value = ''
-          searchClear.style.display = 'none'
-          view.populateModelList()
-        }
-        return
-      }
+      if (handlePickerKeyDown(ev, 'search')) return
+      if (ev.key === 'Escape') return
       ev.stopPropagation()
-      if (ev.key === 'Enter' && view.currentVisibleModels.length > 0) {
-        ev.preventDefault()
-        view.selectModelItem(view.currentVisibleModels[0])
-      } else if (ev.key === 'ArrowDown') {
-        ev.preventDefault()
-        const firstRow = list.querySelector ? list.querySelector('.op-mp-row') : null
-        if (firstRow && typeof firstRow.focus === 'function') firstRow.focus()
-      }
     })
 
     searchClear.addEventListener('click', (ev) => {
@@ -2628,8 +3623,18 @@ export function createSessionModelPickerBridge({
       searchQuery = ''
       searchInput.value = ''
       searchClear.style.display = 'none'
+      view.kbKey = null
       view.populateModelList()
+      view.syncKeyboardHighlight({ scroll: false, syncSlider: true })
       if (typeof searchInput.focus === 'function') searchInput.focus()
+    })
+
+    list.addEventListener('keydown', (ev) => {
+      handlePickerKeyDown(ev, 'list')
+    })
+
+    panelRoot.addEventListener('keydown', (ev) => {
+      handlePickerKeyDown(ev, 'panel')
     })
 
     panelView = view
@@ -2649,7 +3654,8 @@ export function createSessionModelPickerBridge({
       snapshot,
       useExternalSlider,
       pendingModelKey,
-      pendingEffortId
+      pendingEffortId,
+      resolveBridgeAmbientIntensity()
     )
     if (!force && panelRoot && panelRoot.parentNode === menu && lastRenderSig === nextSig) {
       syncTeamRow(menu, panelView)
@@ -2658,7 +3664,8 @@ export function createSessionModelPickerBridge({
     lastRenderSig = nextSig
 
     const view = ensurePanelView(menu)
-    const { t } = createTranslator(cfg.language)
+    const { t, locale } = createTranslator(cfg.language)
+    const isZh = String(locale || '').toLowerCase().startsWith('zh')
     const activeModel = getCurrentModelEntry(flat, snapshot)
     const activeEffortInfo = resolveActiveEffort(activeModel, snapshot)
 
@@ -2676,6 +3683,8 @@ export function createSessionModelPickerBridge({
     }
 
     view.t = t
+    view.lang = cfg.language
+    view.rosterKey = rosterKey
     view.flat = flat
     view.providers = providers
     view.snapshot = snapshot
@@ -2690,6 +3699,10 @@ export function createSessionModelPickerBridge({
     view.list.setAttribute('aria-label', t('mpSectionModels'))
     view.effTitle.textContent = t('mpSectionEffort')
     view.track.setAttribute('aria-label', t('mpSectionEffort'))
+    if (view.kbHint) {
+      const hintText = isZh ? MP_KB_HINT_ZH : MP_KB_HINT_EN
+      if (view.kbHint.textContent !== hintText) view.kbHint.textContent = hintText
+    }
 
     // Sync provider pills only when provider list or language changes
     const nextProvSig = JSON.stringify([cfg.language, providers])
@@ -2734,7 +3747,11 @@ export function createSessionModelPickerBridge({
           })
           btn.addEventListener('keydown', (ev) => {
             const key = ev.key
-            if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return
+            if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') {
+              handlePickerKeyDown(ev, 'tab')
+              return
+            }
+            handledKeyEvents.add(ev)
             ev.preventDefault()
             ev.stopPropagation()
             const current = view.providerPillEls.findIndex((entry) => entry.btn === btn)
@@ -2775,18 +3792,29 @@ export function createSessionModelPickerBridge({
     }
     view.syncProviderPills()
 
-    // Rebuild model list ONLY when model roster / active model / language changes
-    // (effort-only changes update `activeRowBadge` directly with ZERO list DOM churn or reflow!)
+    // Rebuild model list ONLY when the roster / filter / search / language / viewMode actually changes.
+    // Model-only & effort-only switches update rows IN-PLACE with zero DOM churn or flicker (#593)!
+    const curViewMode = readPeriodicModelPreference(win?.localStorage) ? 'periodic' : 'list'
+    const nextRosterViewSig = JSON.stringify([cfg.language, activeProviderFilter, searchQuery, curViewMode]) + rosterKey
     const nextListSig = JSON.stringify([cfg.language, activeModel?.providerId, activeModel?.modelId]) + rosterKey
+    const rosterChanged = nextRosterViewSig !== view.listRosterSig || view.rowEntries.size === 0
     const listChanged = nextListSig !== view.listModelSig
-    if (listChanged) {
+    if (rosterChanged) {
       view.listModelSig = nextListSig
       view.populateModelList()
+    } else if (listChanged) {
+      view.listModelSig = nextListSig
+      view.syncSelectedRowInPlace(activeModel, activeEffortInfo)
+    } else {
+      view.syncSelectedRowInPlace(activeModel, activeEffortInfo)
     }
+    view.syncKeyboardHighlight({ scroll: false, syncSlider: false })
 
     // Update effort slider in-place (NEVER destroys stars or interrupts spring glide!)
-    const efforts = activeModel ? activeModel.efforts : []
-    view.syncSliderInPlace(activeModel, efforts, activeEffortInfo.index, useExternalSlider)
+    const sliderModel = view.getSliderTargetModel()
+    const sliderEfforts = sliderModel ? sliderModel.efforts : []
+    const sliderEffortInfo = view.resolveEffortForModel(sliderModel)
+    view.syncSliderInPlace(sliderModel, sliderEfforts, sliderEffortInfo.index, useExternalSlider)
 
     const siblings = menu.children || []
     let hasVisibleSibling = false
@@ -2800,7 +3828,7 @@ export function createSessionModelPickerBridge({
     syncTeamRow(menu, view)
     view.trailingSep.style.display = hasVisibleSibling ? '' : 'none'
 
-    if (listChanged) {
+    if (rosterChanged) {
       scheduleReposition(menu, activeTrigger)
     }
   }
@@ -2895,6 +3923,18 @@ export function createSessionModelPickerBridge({
       activeMenu = menu
       activeTrigger = openSeat
       setMenuOpenFlag(true)
+      if (typeof menu.addEventListener === 'function') {
+        try {
+          menu.addEventListener('keydown', onMenuKeyDown)
+          boundMenuForKeys = menu
+        } catch { /* ignore */ }
+      }
+      if (openSeat && typeof openSeat.addEventListener === 'function') {
+        try {
+          openSeat.addEventListener('keydown', onTriggerKeyDown)
+          boundTriggerForKeys = openSeat
+        } catch { /* ignore */ }
+      }
       savedMenuStyle = menu.style
         ? {
           top: menu.style.top || '',
@@ -2940,6 +3980,14 @@ export function createSessionModelPickerBridge({
 
     if (!dragState && !(panelView && panelView.snapping)) {
       renderPanel(menu, snapshot, useExternalSlider, false)
+      if (pendingAutoFocusOnOpen && panelView) {
+        pendingAutoFocusOnOpen = false
+        if (autoFocusClearTimer) {
+          try { clearTimeout(autoFocusClearTimer) } catch { /* ignore */ }
+          autoFocusClearTimer = 0
+        }
+        panelView.focusPickerForKeyboard()
+      }
       // Fail open if the host hides/detaches our mounted view after a portal
       // transition; never leave DSH with a blank model menu.
       if (panelRoot && panelRoot.getAttribute?.('aria-hidden') === 'true'
@@ -3084,12 +4132,124 @@ export function createSessionModelPickerBridge({
   })
   const unsubDir = dirAccess.subscribe(() => { if (isPickerEnabled()) scheduleScan() })
 
+  const shortcutHost = (win && typeof win.addEventListener === 'function')
+    ? win
+    : (doc && typeof doc.addEventListener === 'function' ? doc : null)
+
+  const elementMatchesClosest = (el, selector) => {
+    if (!el || el.nodeType !== 1) return false
+    if (typeof el.closest === 'function') {
+      try { return Boolean(el.closest(selector)) } catch { /* ignore */ }
+    }
+    const tokens = String(selector || '').split(',').map((s) => s.trim()).filter(Boolean)
+    let cur = el
+    while (cur && cur.nodeType === 1) {
+      for (let i = 0; i < tokens.length; i += 1) {
+        const tok = tokens[i]
+        if (tok.startsWith('#') && cur.getAttribute?.('id') === tok.slice(1)) return true
+        if (tok.startsWith('.') && cur.classList?.contains?.(tok.slice(1))) return true
+        const attrMatch = tok.match(/^\[([a-z0-9-]+)(?:="([^"]*)")?\]$/i)
+        if (attrMatch) {
+          const val = cur.getAttribute?.(attrMatch[1])
+          if (attrMatch[2] === undefined ? val !== null && val !== undefined : val === attrMatch[2]) return true
+        }
+      }
+      cur = cur.parentNode
+    }
+    return false
+  }
+
+  const isEditableNode = (el) => {
+    if (!el || el.nodeType !== 1) return false
+    const tag = String(el.tagName || '').toUpperCase()
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
+    if (el.isContentEditable) return true
+    if (typeof el.getAttribute === 'function') {
+      const ce = el.getAttribute('contenteditable')
+      if (ce === '' || ce === 'true') return true
+    }
+    return elementMatchesClosest(el, 'input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+  }
+
+  const onGlobalShortcutKeyDown = (ev) => {
+    if (disposed || !ev || typeof ev !== 'object') return
+    if (!ev.altKey && !ev.ctrlKey && !ev.metaKey) return
+    if (!isEnabled()) return
+    const composer = findComposerFromAnchor(anchorEl)
+    if (composer && composer.isConnected === false) return
+
+    const focusEl = (ev.target && ev.target.nodeType === 1 ? ev.target : null)
+      || (doc && doc.activeElement && doc.activeElement.nodeType === 1 ? doc.activeElement : null)
+    const activeComposer = focusEl ? findComposerFromAnchor(focusEl) : null
+    // In multi-pane layouts, yield if focus belongs to a different composer card
+    if (activeComposer && composer && activeComposer !== composer) return
+
+    const inOpenMenu = Boolean(
+      activeMenu
+      || (win && win.__dshPrismModelMenuOpen)
+      || elementMatchesClosest(focusEl, '[data-model-menu], [data-trigger-menu], [data-menu-popup], [role="menu"], [role="listbox"]')
+      || (doc && typeof doc.querySelector === 'function' && doc.querySelector('button[aria-haspopup="menu"][aria-expanded="true"]'))
+    )
+    const inModal = elementMatchesClosest(focusEl, '[role="dialog"], [aria-modal="true"], #dsh-prism-studio-host')
+    const inTerminal = elementMatchesClosest(focusEl, '.xterm')
+    const inComposer = Boolean(
+      (composer && focusEl && composer.contains?.(focusEl))
+      || elementMatchesClosest(focusEl, '[data-composer-card], [data-composer-seat]')
+    )
+    const inNonComposerEditable = !inComposer && isEditableNode(focusEl)
+
+    const action = mpResolveGlobalShortcut(ev, {
+      enabled: isEnabled(),
+      inOpenMenu,
+      inModal,
+      inTerminal,
+      inComposer,
+      inNonComposerEditable,
+    })
+    if (!action) return
+
+    const snapshot = dirAccess.getSnapshot()
+    const flat = flattenModelSnapshot(snapshot)
+    const activeModel = getCurrentModelEntry(flat, snapshot)
+    const knownModelNames = flat.map((m) => m.modelName)
+    const knownEffortNames = activeModel ? activeModel.efforts.map((e) => String(e.name || e.id || '')) : []
+    const trigger = mpFindActiveModelTrigger(doc, composer, knownModelNames, knownEffortNames)
+    if (!trigger || typeof trigger.click !== 'function') return
+
+    if (typeof ev.preventDefault === 'function') ev.preventDefault()
+    if (typeof ev.stopPropagation === 'function') ev.stopPropagation()
+
+    pendingAutoFocusOnOpen = true
+    if (autoFocusClearTimer) {
+      try { clearTimeout(autoFocusClearTimer) } catch { /* ignore */ }
+    }
+    autoFocusClearTimer = setTimeout(() => {
+      autoFocusClearTimer = 0
+      pendingAutoFocusOnOpen = false
+    }, 1200)
+
+    try { trigger.click() } catch { /* ignore */ }
+    scheduleScan()
+  }
+
+  if (shortcutHost) {
+    try { shortcutHost.addEventListener('keydown', onGlobalShortcutKeyDown, false) } catch { /* ignore */ }
+  }
+
   syncObserverMode()
 
   return {
     scan,
     dispose() {
       disposed = true
+      pendingAutoFocusOnOpen = false
+      if (autoFocusClearTimer) {
+        try { clearTimeout(autoFocusClearTimer) } catch { /* ignore */ }
+        autoFocusClearTimer = 0
+      }
+      if (shortcutHost && typeof shortcutHost.removeEventListener === 'function') {
+        try { shortcutHost.removeEventListener('keydown', onGlobalShortcutKeyDown, false) } catch { /* ignore */ }
+      }
       if (scanRaf && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(scanRaf)
         scanRaf = 0

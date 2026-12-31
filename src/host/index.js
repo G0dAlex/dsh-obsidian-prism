@@ -74,9 +74,61 @@ export function resolveWallpaperDir(customRoot) {
 const INVALID_NAME_RE = /[\x00-\x1f\x7f<>:"|?*]/
 const EDGE_DOT_SPACE_RE = /^\.|[. ]$/
 const LEADING_SLASHES_RE = /^\/+/
+const NON_FS_SCHEME_RE = /^(?:https?:\/\/|dsh-resource:|blob:|data:|mailto:|javascript:|sidebar:|about:)/i
 const RANGE_RE = /^bytes=(\d*)-(\d*)$/
 const WALLPAPER_LIST_CACHE = new Map()
 const WALLPAPER_LIST_TTL_MS = 800
+
+function stripHostFileScheme(raw) {
+  let s = typeof raw === 'string' ? raw : String(raw || '')
+  s = s.replace(/^[ \t\r\n]+/, '')
+  if (!s) return ''
+  if (/^file:\/\//i.test(s)) {
+    s = s.slice(7)
+    if (/^localhost(?=[\\/])/i.test(s)) s = s.slice(9)
+    try { s = decodeURIComponent(s) } catch { /* keep undecoded */ }
+    if (/^\/[A-Za-z]:[\\/]/.test(s)) s = s.slice(1)
+    return s
+  }
+  if (/^file:(?=[A-Za-z]:[\\/]|\/)/i.test(s)) {
+    s = s.slice(5)
+    try { s = decodeURIComponent(s) } catch { /* keep undecoded */ }
+    return s
+  }
+  if (s.includes('%')) {
+    try { s = decodeURIComponent(s) } catch { /* keep undecoded */ }
+  }
+  if (/^\/[A-Za-z]:[\\/]/.test(s)) s = s.slice(1)
+  return s
+}
+
+export function hasNonDriveColonPath(raw) {
+  if (typeof raw !== 'string') return false
+  const trimmed = raw.trim()
+  if (!trimmed || NON_FS_SCHEME_RE.test(trimmed)) return false
+  const value = stripHostFileScheme(raw)
+  if (!value) return false
+  const rawSegs = value.replace(/\\/g, '/').split('/').filter(Boolean)
+  for (let idx = 0; idx < rawSegs.length; idx += 1) {
+    const seg = rawSegs[idx]
+    if (seg.includes(':') && !(idx === 0 && /^[a-zA-Z]:$/.test(seg))) return true
+  }
+  return false
+}
+
+export function hasTrailingDotOrSpaceSegment(raw) {
+  if (typeof raw !== 'string') return false
+  const trimmed = raw.trim()
+  if (!trimmed || NON_FS_SCHEME_RE.test(trimmed)) return false
+  const value = stripHostFileScheme(raw)
+  if (!value) return false
+  const rawSegs = value.replace(/\\/g, '/').split('/').filter(Boolean)
+  for (let idx = 0; idx < rawSegs.length; idx += 1) {
+    const seg = rawSegs[idx]
+    if (seg !== '.' && seg !== '..' && /[. ]$/.test(seg)) return true
+  }
+  return false
+}
 
 function ifNoneMatchMatches(header, etag) {
   if (!header || !etag) return false
@@ -93,18 +145,28 @@ function ifNoneMatchMatches(header, etag) {
 
 function resolveValidatedWallpaperFile(dir, decoded) {
   if (
-    !decoded
+    typeof dir !== 'string'
+    || !dir
+    || hasNonDriveColonPath(dir)
+    || hasTrailingDotOrSpaceSegment(dir)
+    || !decoded
     || decoded.includes('..')
     || decoded.includes('/')
     || decoded.includes('\\')
+    || decoded.includes(':')
+    || hasNonDriveColonPath(decoded)
+    || hasTrailingDotOrSpaceSegment(decoded)
     || INVALID_NAME_RE.test(decoded)
     || EDGE_DOT_SPACE_RE.test(decoded)
   ) return null
   const ext = path.extname(decoded).toLowerCase()
   const mime = ALLOWED_MEDIA_MIME[ext]
   if (!mime) return null
-  const candidate = path.resolve(dir, decoded)
-  const rootPrefix = dir.endsWith(path.sep) ? dir : dir + path.sep
+  const resolvedDir = path.resolve(dir)
+  if (hasNonDriveColonPath(resolvedDir) || hasTrailingDotOrSpaceSegment(resolvedDir)) return null
+  const candidate = path.resolve(resolvedDir, decoded)
+  if (hasNonDriveColonPath(candidate) || hasTrailingDotOrSpaceSegment(candidate)) return null
+  const rootPrefix = resolvedDir.endsWith(path.sep) ? resolvedDir : resolvedDir + path.sep
   if (!candidate.startsWith(rootPrefix)) return null
   try {
     const lstat = fs.lstatSync(candidate)
@@ -159,6 +221,7 @@ export function parseWallpaperRange(header, size) {
 }
 
 export function listWallpaperFiles(dir) {
+  if (typeof dir !== 'string' || !dir || hasNonDriveColonPath(dir) || hasTrailingDotOrSpaceSegment(dir)) return []
   const key = path.resolve(dir)
   try {
     const now = Date.now()

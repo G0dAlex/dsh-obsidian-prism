@@ -43,6 +43,31 @@ export function prismOwnsNode(node, sid) {
 
 const READING_ANCHORS = '[data-chat-turn],[data-presented-file],' + OUTLINE_QUESTION
 const PATH_EDITOR_SEL = '[data-composer-card] textarea:not(:disabled):not([readonly]),[data-composer-card] [contenteditable="true"][data-composer-input],[data-composer-card] [contenteditable="true"][data-lexical-editor]'
+const READING_SETTLE_DELAY_MS = 80
+const READING_SCROLL_UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home'])
+const READING_EDITABLE_SEL = 'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]'
+
+export function findActiveConversationScroller(doc = typeof document !== 'undefined' ? document : null, sid = null) {
+  if (!doc || typeof doc.querySelectorAll !== 'function') return null
+  const scrollers = doc.querySelectorAll('[data-conversation-scroll]')
+  let fallback = null
+  for (const el of scrollers) {
+    if (!el || el.isConnected === false || el.hidden) continue
+    if (el.closest?.('[hidden],[inert],[aria-hidden="true"],[data-conversation-variant="embedded"],[role="dialog"]')) continue
+    if (sid != null && prismOwnsNode(el, sid)) return el
+    if (!fallback) fallback = el
+  }
+  if (fallback) return fallback
+  const turn = doc.querySelector?.('[data-conversation-content]:not([data-conversation-variant="embedded"]) [data-chat-turn], [data-conversation-content]:not([data-conversation-variant="embedded"]) [data-user-message]')
+  return turn ? prismScrollContainer(turn) : null
+}
+
+export function isScrollerNearBottom(scroller, threshold = 64) {
+  if (!scroller) return true
+  const maxTop = Math.max(0, (Number(scroller.scrollHeight) || 0) - (Number(scroller.clientHeight) || 0))
+  if (maxTop <= 0) return true
+  return (maxTop - (Number(scroller.scrollTop) || 0)) <= threshold
+}
 
 function eligibleReadingAnchor(el, session) {
   return !el.closest('[hidden],[inert],[aria-hidden="true"],aside,[role="dialog"]') && prismOwnsNode(el, session)
@@ -96,12 +121,123 @@ export function computeBottomRightAvoidance(doc, win, baseRight = 18, baseBottom
 
 export function createReadingNav(store, ctx) {
   let mark = null
+  let disposed = false
   const sid = () => prismSessionId(ctx)
+  let lastSessionId = sid()
+  let lastScroller = typeof document !== 'undefined' ? findActiveConversationScroller(document, lastSessionId) : null
+  let userScrolledUp = false
+  let settleTimer = 0
+  let settleRaf = 0
+  let settleSession = null
+
+  const cancelSettle = () => {
+    if (settleTimer) {
+      clearTimeout(settleTimer)
+      settleTimer = 0
+    }
+    if (settleRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(settleRaf)
+    }
+    settleRaf = 0
+    settleSession = null
+  }
+
+  const markUserScrolledUp = () => {
+    userScrolledUp = true
+    cancelSettle()
+  }
+
+  const scheduleBottomSettle = (targetSid) => {
+    cancelSettle()
+    if (disposed || !targetSid || !store.get().enabled) return
+    settleSession = targetSid
+    const runSettle = () => {
+      settleTimer = 0
+      settleRaf = 0
+      if (disposed || userScrolledUp || !store.get().enabled) return
+      if (settleSession !== targetSid || sid() !== targetSid) return
+      const sc = findActiveConversationScroller(document, targetSid)
+      if (!sc || sc.isConnected === false) return
+      lastScroller = sc
+      const maxTop = Math.max(0, (Number(sc.scrollHeight) || 0) - (Number(sc.clientHeight) || 0))
+      if (maxTop <= 0) return
+      if (Math.abs((Number(sc.scrollTop) || 0) - maxTop) > 2) {
+        let moved = false
+        if (typeof sc.scrollTo === 'function') {
+          const before = sc.scrollTop
+          try {
+            sc.scrollTo({ top: maxTop, behavior: 'instant' })
+            moved = sc.scrollTop !== before || Math.abs((Number(sc.scrollTop) || 0) - maxTop) <= 2
+          } catch {
+            moved = false
+          }
+        }
+        if (!moved) sc.scrollTop = maxTop
+      }
+    }
+    settleTimer = setTimeout(() => {
+      settleTimer = 0
+      if (disposed || userScrolledUp || settleSession !== targetSid) return
+      if (typeof requestAnimationFrame === 'function') {
+        settleRaf = requestAnimationFrame(runSettle)
+      } else {
+        runSettle()
+      }
+    }, READING_SETTLE_DELAY_MS)
+  }
+
+  const onWheel = (ev) => {
+    if (!disposed && typeof ev?.deltaY === 'number' && ev.deltaY < 0) markUserScrolledUp()
+  }
+  const onTouchStart = () => {
+    if (!disposed) markUserScrolledUp()
+  }
+  const onPointerDown = (ev) => {
+    if (disposed) return
+    const target = ev?.target
+    const sc = lastScroller || (typeof document !== 'undefined' ? findActiveConversationScroller(document, lastSessionId) : null)
+    if (!target || (sc && (sc === target || sc.contains?.(target))) || target.closest?.('[data-conversation-scroll]')) {
+      markUserScrolledUp()
+    }
+  }
+  const onKeyDown = (ev) => {
+    if (disposed || !ev || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return
+    const isUpKey = READING_SCROLL_UP_KEYS.has(ev.key) || (ev.key === ' ' && Boolean(ev.shiftKey))
+    if (!isUpKey) return
+    const target = ev.composedPath?.()[0] || ev.target
+    if (target?.closest?.(READING_EDITABLE_SEL)) return
+    markUserScrolledUp()
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener?.('wheel', onWheel, { capture: true, passive: true })
+    document.addEventListener?.('touchstart', onTouchStart, { capture: true, passive: true })
+    document.addEventListener?.('pointerdown', onPointerDown, { capture: true, passive: true })
+    document.addEventListener?.('keydown', onKeyDown, true)
+  }
+
   const clear = () => { mark?.box.remove(); mark = null }
   const sync = () => {
-    if (mark && (mark.sid !== sid() || !mark.anchor.isConnected || !store.get().enabled || !store.get().readingReturn)) clear()
+    if (disposed) return
+    const nextSid = sid()
+    const enabled = Boolean(store.get().enabled)
+    if (mark && (mark.sid !== nextSid || !mark.anchor.isConnected || !enabled || !store.get().readingReturn)) clear()
+    if (!enabled) {
+      cancelSettle()
+      return
+    }
+    const scroller = typeof document !== 'undefined' ? findActiveConversationScroller(document, nextSid) : null
+    const sessionChanged = Boolean(nextSid && nextSid !== lastSessionId)
+    const rootChanged = Boolean(nextSid && scroller && lastScroller && scroller !== lastScroller)
+    if (nextSid !== lastSessionId) lastSessionId = nextSid
+    if (scroller) lastScroller = scroller
+    if (sessionChanged || rootChanged) {
+      userScrolledUp = false
+      scheduleBottomSettle(nextSid)
+    }
   }
   const remember = target => {
+    markUserScrolledUp()
     clear()
     const session = sid()
     if (!session || !target?.isConnected || !store.get().readingReturn) return
@@ -146,8 +282,41 @@ export function createReadingNav(store, ctx) {
     document.body.appendChild(box)
     mark = { sid:session, box, anchor }
   }
+  const sessionUnsubs = []
+  try {
+    const sidebar = typeof ctx?.get === 'function' ? ctx.get('sidebarRight') : ctx?.sidebarRight
+    if (typeof sidebar?.mounted?.subscribe === 'function') {
+      sessionUnsubs.push(sidebar.mounted.subscribe(sync))
+    }
+    const sessions = typeof ctx?.get === 'function' ? ctx.get('sessions') : ctx?.sessions
+    if (typeof sessions?.active?.subscribe === 'function') {
+      sessionUnsubs.push(sessions.active.subscribe(sync))
+    }
+  } catch { /* optional desktop services */ }
   const unsub = store.subscribe(sync)
-  return { remember, sync, sid, owns: prismOwnsNode, dispose(){ clear(); unsub() } }
+  return {
+    remember,
+    sync,
+    sid,
+    owns: prismOwnsNode,
+    dispose() {
+      disposed = true
+      cancelSettle()
+      clear()
+      unsub()
+      for (const stop of sessionUnsubs) {
+        try { stop?.() } catch { /* ignore */ }
+      }
+      sessionUnsubs.length = 0
+      if (typeof document !== 'undefined') {
+        document.removeEventListener?.('wheel', onWheel, true)
+        document.removeEventListener?.('touchstart', onTouchStart, true)
+        document.removeEventListener?.('pointerdown', onPointerDown, true)
+        document.removeEventListener?.('keydown', onKeyDown, true)
+      }
+      lastScroller = null
+    },
+  }
 }
 
 // Plain local paths only. DSH's typed session-file address has a separate decoder.

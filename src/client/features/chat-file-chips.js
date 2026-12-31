@@ -31,6 +31,7 @@ const CFC_WRAP_ATTR = 'data-op-chip-wrapper'
 const CFC_TAB_ATTR = 'data-op-chip-tabindex'
 const CFC_BUSY_ATTR = 'data-op-chip-opening'
 const CFC_MISS_ATTR = 'data-op-chip-missing'
+const CFC_BLOCKED_ATTR = 'data-op-chip-blocked'
 const CFC_AUTOTITLE_ATTR = 'data-op-chip-autotitle'
 const CFC_ORIG_PATH_ATTR = 'data-op-chip-orig-path'
 
@@ -45,6 +46,7 @@ const CFC_SEARCH_TIMEOUT_MS = 1200
 const CFC_REMOTE_TIMEOUT_MS = 3500
 const CFC_CACHE_LIMIT = 128
 
+const CFC_NON_FS_SCHEME_RE = /^(?:https?:\/\/|dsh-resource:|blob:|data:|mailto:|javascript:|sidebar:|about:)/i
 const CFC_SENSITIVE_PATH_RE = /(?:^|[\\/])(?:\.env(?:\.[^\\/]*)?|id_(?:rsa|ed25519|dsa|ecdsa)(?:\.pub)?|credentials(?:\.json)?|secrets?(?:\.(?:json|ya?ml|toml|env))?|\.npmrc|\.netrc|\.pypirc|state\.vscdb(?:-wal|-shm)?)(?:$|[\\/])|\.(?:pem|key|p12|pfx|jks|keystore)$|(?:^|[\\/])\.(?:ssh|aws|kube|gnupg)(?:[\\/]|$)|[\\/]conversations[\\/][^\\/]+\.db(?:-wal|-shm)?$/i
 
 const EXT_BADGE_MAP = Object.freeze({
@@ -180,8 +182,9 @@ const KNOWN_BARE_FILENAMES = new Set([
  * (`file:///C:/...` -> `C:/...`), and extracting `#L12`, `#L12-L34`, or `:12:5`.
  */
 export function parseChipFileTarget(raw) {
-  let s = String(raw || '').trim()
-  if (!s) return { path: '', line: undefined }
+  const rawStr = typeof raw === 'string' ? raw : String(raw || '')
+  if (!rawStr.trim()) return { path: '', line: undefined }
+  let s = rawStr.replace(/^[ \t\r\n]+/, '').replace(/[\t\r\n]+$/, '')
 
   if (/^file:\/\//i.test(s)) {
     let rest = s.slice(7)
@@ -218,8 +221,9 @@ export function parseChipFileTarget(raw) {
   if (qIdx !== -1) s = s.slice(0, qIdx)
 
   // Extract trailing `:line` or `:line:col` while preserving Windows `C:\...` drive prefix
+  // and refusing to strip `:digits` off a bare single-letter drive prefix like `C:42`.
   const colonMatch = /^([a-zA-Z]:[\\/][^:]+|[^:]+):(\d+)(?::\d+)?$/.exec(s)
-  if (colonMatch) {
+  if (colonMatch && !/^[a-zA-Z]$/.test(colonMatch[1])) {
     s = colonMatch[1]
     if (line === undefined) {
       const parsed = Number(colonMatch[2])
@@ -227,11 +231,60 @@ export function parseChipFileTarget(raw) {
     }
   }
 
-  return { path: s.trim(), line }
+  return { path: s, line }
 }
 
 function stripFileAnchorAndLine(raw) {
   return parseChipFileTarget(raw).path
+}
+
+function cfcStripFileScheme(raw) {
+  let s = typeof raw === 'string' ? raw : String(raw || '')
+  s = s.replace(/^[ \t\r\n]+/, '')
+  if (!s) return ''
+  if (/^file:\/\//i.test(s)) {
+    s = s.slice(7)
+    if (/^localhost(?=[\\/])/i.test(s)) s = s.slice(9)
+    try { s = decodeURIComponent(s) } catch { /* keep undecoded */ }
+    if (/^\/[A-Za-z]:[\\/]/.test(s)) s = s.slice(1)
+    return s
+  }
+  if (/^file:(?=[A-Za-z]:[\\/]|\/)/i.test(s)) {
+    s = s.slice(5)
+    try { s = decodeURIComponent(s) } catch { /* keep undecoded */ }
+    return s
+  }
+  if (s.includes('%')) {
+    try { s = decodeURIComponent(s) } catch { /* keep undecoded */ }
+  }
+  if (/^\/[A-Za-z]:[\\/]/.test(s)) s = s.slice(1)
+  return s
+}
+
+export function cfcHasNonDriveColonPath(raw) {
+  const trimmed = String(raw || '').trim()
+  if (!trimmed || CFC_NON_FS_SCHEME_RE.test(trimmed)) return false
+  const value = cfcStripFileScheme(raw)
+  if (!value) return false
+  const rawSegs = value.replace(/\\/g, '/').split('/').filter(Boolean)
+  for (let idx = 0; idx < rawSegs.length; idx += 1) {
+    const seg = rawSegs[idx]
+    if (seg.includes(':') && !(idx === 0 && /^[a-zA-Z]:$/.test(seg))) return true
+  }
+  return false
+}
+
+export function cfcHasTrailingDotOrSpaceSegment(raw) {
+  const trimmed = String(raw || '').trim()
+  if (!trimmed || CFC_NON_FS_SCHEME_RE.test(trimmed)) return false
+  const value = cfcStripFileScheme(raw)
+  if (!value) return false
+  const rawSegs = value.replace(/\\/g, '/').split('/').filter(Boolean)
+  for (let idx = 0; idx < rawSegs.length; idx += 1) {
+    const seg = rawSegs[idx]
+    if (seg !== '.' && seg !== '..' && /[. ]$/.test(seg)) return true
+  }
+  return false
 }
 
 export function isAbsoluteWorkspacePath(filePath) {
@@ -240,21 +293,43 @@ export function isAbsoluteWorkspacePath(filePath) {
 }
 
 /**
- * Security gate: rejects traversal (`..`), UNC/network shares, control chars,
- * non-file URL schemes, directories, and sensitive credential/key/database files.
+ * Classifies whether a chip path is rejected by security policy (NTFS ADS colon,
+ * traversal/UNC, control chars, sensitive credential/key/DB file, or trailing dot/space
+ * segment obfuscation) AFTER stripping legitimate numeric `:line(:col)` suffixes.
+ * Returns `''` when not security-blocked.
+ */
+export function cfcClassifyChipPathSecurity(rawPath) {
+  const p = stripFileAnchorAndLine(rawPath)
+  if (!p) return ''
+  if (CFC_NON_FS_SCHEME_RE.test(p.trim())) return ''
+  if (/[\u0000-\u001f\u007f]/.test(p)) return 'control'
+  if (/^(?:\\\\|\/\/)/.test(p)) return 'traversal'
+  const segments = p.split(/[\\/]/)
+  for (let i = 0; i < segments.length; i += 1) {
+    if (segments[i] === '..') return 'traversal'
+  }
+  if (cfcHasNonDriveColonPath(p)) return 'ads'
+  const cleanedForSensitive = p
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((seg) => (seg === '.' || seg === '..' ? seg : seg.replace(/[. ]+$/, '')))
+    .join('/')
+  if (CFC_SENSITIVE_PATH_RE.test(p) || CFC_SENSITIVE_PATH_RE.test(cleanedForSensitive)) return 'sensitive'
+  if (cfcHasTrailingDotOrSpaceSegment(p)) return 'obfuscated'
+  return ''
+}
+
+/**
+ * Security gate: rejects traversal (`..`), UNC/network shares, NTFS ADS non-drive colons,
+ * trailing dot/space obfuscated segments, control chars, non-file URL schemes, directories,
+ * and sensitive credential/key/database files.
  */
 export function isSafeChipPath(rawPath) {
   const p = stripFileAnchorAndLine(rawPath)
   if (!p || p.length > CFC_MAX_PATH_LEN) return false
-  if (/[\u0000-\u001f\u007f]/.test(p)) return false
-  if (/^(?:https?|mailto|javascript|data|blob|dsh-resource|sidebar|about):/i.test(p)) return false
-  if (/^(?:\\\\|\/\/)/.test(p)) return false
-  if (p.endsWith('/') || p.endsWith('\\')) return false
-  const segments = p.split(/[\\/]/)
-  for (let i = 0; i < segments.length; i += 1) {
-    if (segments[i] === '..') return false
-  }
-  if (CFC_SENSITIVE_PATH_RE.test(p)) return false
+  if (CFC_NON_FS_SCHEME_RE.test(p.trim())) return false
+  if (p.endsWith('/') || p.endsWith('\\') || /^[A-Za-z]:$/.test(p)) return false
+  if (cfcClassifyChipPathSecurity(rawPath)) return false
   return true
 }
 
@@ -528,6 +603,7 @@ function cfcHostTitle(el) {
 function cfcClearMissing(el) {
   el.removeAttribute(CFC_ORIG_PATH_ATTR)
   el.removeAttribute(CFC_MISS_ATTR)
+  el.removeAttribute(CFC_BLOCKED_ATTR)
   if (el.hasAttribute(CFC_AUTOTITLE_ATTR)) {
     if (el.getAttribute('title') === el.getAttribute(CFC_AUTOTITLE_ATTR)) el.removeAttribute('title')
     el.removeAttribute(CFC_AUTOTITLE_ATTR)
@@ -707,7 +783,7 @@ export function clearChatMarkdownChips(root) {
   if (!root || typeof root.querySelectorAll !== 'function') return
   try {
     const decorated = root.querySelectorAll(
-      `[${CFC_FILE_ATTR}], [${CFC_GH_ATTR}], [${CFC_WRAP_ATTR}], [${CFC_CLICK_ATTR}], [${CFC_TAB_ATTR}], [${CFC_BUSY_ATTR}], [${CFC_MISS_ATTR}], [${CFC_AUTOTITLE_ATTR}], [${CFC_ORIG_PATH_ATTR}]`
+      `[${CFC_FILE_ATTR}], [${CFC_GH_ATTR}], [${CFC_WRAP_ATTR}], [${CFC_CLICK_ATTR}], [${CFC_TAB_ATTR}], [${CFC_BUSY_ATTR}], [${CFC_MISS_ATTR}], [${CFC_BLOCKED_ATTR}], [${CFC_AUTOTITLE_ATTR}], [${CFC_ORIG_PATH_ATTR}]`
     )
     for (let i = 0; i < decorated.length; i += 1) {
       cfcRemoveChipAttrs(decorated[i])
@@ -888,6 +964,7 @@ function isSafeDirectoryRoot(dirPath) {
   if (!isAbsoluteWorkspacePath(s)) return false
   if (/[\u0000-\u001f\u007f]/.test(s)) return false
   if (/^(?:\\\\|\/\/)/.test(s)) return false
+  if (cfcHasNonDriveColonPath(s) || cfcHasTrailingDotOrSpaceSegment(s)) return false
   const parts = s.split(/[\\/]/)
   for (let i = 0; i < parts.length; i += 1) {
     if (parts[i] === '..') return false
@@ -903,6 +980,7 @@ function isSafeRelativeDir(dirPath) {
   if (/[\u0000-\u001f\u007f]/.test(s)) return false
   if (/^(?:https?|mailto|javascript|data|blob|dsh-resource|sidebar|about):/i.test(s)) return false
   if (s.startsWith('/')) return false
+  if (cfcHasNonDriveColonPath(s) || cfcHasTrailingDotOrSpaceSegment(s)) return false
   const parts = s.split('/')
   if (parts.length > 16) return false
   if (CFC_DOMAIN_TLD_RE.test(parts[0])) return false
@@ -1495,7 +1573,7 @@ export function createChatFileChipsController(store, options = {}) {
     }
   }
 
-  const showChipToast = (chipEl, message) => {
+  const showChipToast = (chipEl, message, reason = 'missing') => {
     if (destroyed || !message || !doc?.body || typeof doc.createElement !== 'function') return
     hideChipToast()
     try {
@@ -1503,6 +1581,7 @@ export function createChatFileChipsController(store, options = {}) {
       el.id = CFC_TOAST_ID
       el.setAttribute('role', 'status')
       el.setAttribute('aria-live', 'polite')
+      el.setAttribute('data-reason', reason)
       el.textContent = message
       doc.body.appendChild(el)
       toastEl = el
@@ -1630,29 +1709,41 @@ export function createChatFileChipsController(store, options = {}) {
   const flashMissingChip = (chipEl, origPath = '', reason = 'missing') => {
     if (destroyed || !chipEl || typeof chipEl.setAttribute !== 'function') return false
     try {
-      const isZh = String(createTranslator(store?.get?.()?.language || 'auto').locale || '').startsWith('zh')
+      const langSetting = store?.get?.()?.language || 'auto'
+      const isZh = langSetting === 'zh' || String(createTranslator(langSetting).locale || '').startsWith('zh')
       const parsedLabel = stripFileAnchorAndLine(origPath || cfcLiveTarget(chipEl))
       const displayLabel = (parsedLabel.replace(/\\/g, '/').split('/').pop() || parsedLabel || '').trim()
-      const tooltipText = reason === 'timeout'
-        ? (isZh ? '查找该文件超时，请稍后重试' : 'Timed out while locating this file')
-        : reason === 'unavailable'
-          ? (isZh ? '当前会话暂不支持打开该文件预览' : 'File preview is unavailable in this session')
-          : (isZh ? '未在当前会话或关联项目目录中找到该文件' : 'File not found in active session or referenced project directories')
-      const toastText = reason === 'timeout'
-        ? (isZh ? `查找超时：${displayLabel}` : `Lookup timed out: ${displayLabel}`)
-        : reason === 'unavailable'
-          ? (isZh ? `无法打开预览：${displayLabel}` : `Preview unavailable: ${displayLabel}`)
-          : (isZh ? `未找到文件：${displayLabel}` : `File not found: ${displayLabel}`)
+      const tooltipText = reason === 'blocked'
+        ? (isZh ? '安全策略已拦截该路径' : 'Blocked by security policy')
+        : reason === 'timeout'
+          ? (isZh ? '查找该文件超时，请稍后重试' : 'Timed out while locating this file')
+          : reason === 'unavailable'
+            ? (isZh ? '当前会话暂不支持打开该文件预览' : 'File preview is unavailable in this session')
+            : (isZh ? '未在当前会话或关联项目目录中找到该文件' : 'File not found in active session or referenced project directories')
+      const toastText = reason === 'blocked'
+        ? (isZh
+          ? (displayLabel ? `安全策略已拦截该路径：${displayLabel}` : '安全策略已拦截该路径')
+          : (displayLabel ? `Blocked by security policy: ${displayLabel}` : 'Blocked by security policy'))
+        : reason === 'timeout'
+          ? (isZh ? `查找超时：${displayLabel}` : `Lookup timed out: ${displayLabel}`)
+          : reason === 'unavailable'
+            ? (isZh ? `无法打开预览：${displayLabel}` : `Preview unavailable: ${displayLabel}`)
+            : (isZh ? `未找到文件：${displayLabel}` : `File not found: ${displayLabel}`)
       chipEl.setAttribute(CFC_ORIG_PATH_ATTR, origPath)
       chipEl.setAttribute(CFC_MISS_ATTR, '1')
+      if (reason === 'blocked') chipEl.setAttribute(CFC_BLOCKED_ATTR, '1')
+      else chipEl.removeAttribute(CFC_BLOCKED_ATTR)
       if (!chipEl.hasAttribute('title')) {
         chipEl.setAttribute('title', tooltipText)
         chipEl.setAttribute(CFC_AUTOTITLE_ATTR, tooltipText)
       }
-      if (displayLabel) showChipToast(chipEl, toastText)
+      if (displayLabel || reason === 'blocked') showChipToast(chipEl, toastText, reason)
       const tid = setTimeout(() => {
         missingTimers.delete(tid)
-        try { chipEl.removeAttribute(CFC_MISS_ATTR) } catch { /* ignore */ }
+        try {
+          chipEl.removeAttribute(CFC_MISS_ATTR)
+          chipEl.removeAttribute(CFC_BLOCKED_ATTR)
+        } catch { /* ignore */ }
       }, 1200)
       missingTimers.add(tid)
     } catch { /* ignore */ }
@@ -1966,6 +2057,9 @@ export function createChatFileChipsController(store, options = {}) {
     const rawTarget = cfcLiveTarget(chipEl)
     if (chipEl.hasAttribute(CFC_ORIG_PATH_ATTR)) cfcClearMissing(chipEl)
     const { path: parsedPath, line } = parseChipFileTarget(rawTarget)
+    if (cfcClassifyChipPathSecurity(rawTarget)) {
+      return isEnabled() ? flashMissingChip(chipEl, rawTarget, 'blocked') : false
+    }
     if (!parsedPath || !isSafeChipPath(parsedPath)) return false
 
     if (!hasPreviewOpener()) {
@@ -1982,6 +2076,9 @@ export function createChatFileChipsController(store, options = {}) {
     const { cwd, hostId } = readSessionWorkspace(getService, sessionId)
     const homeDir = resolveHomeDir(cwd)
     const cleanPath = expandChipHomePath(parsedPath, homeDir)
+    if (cfcClassifyChipPathSecurity(cleanPath)) {
+      return isEnabled() ? flashMissingChip(chipEl, rawTarget, 'blocked') : false
+    }
     if (!cleanPath || !isSafeChipPath(cleanPath)) return false
     const workspaceFiles = getWorkspaceFilesService()
     const fileReferences = getFileReferencesService()
@@ -2105,6 +2202,9 @@ export function createChatFileChipsController(store, options = {}) {
     // Tier 3: Direct workspace `cwd` join fallback (for DSH 0.2.x / hosts without `workspaceFiles.stat`)
     if (!stillCurrent()) return false
     const fallbackPath = resolveChipWorkspacePath(cwd, cleanPath, homeDir)
+    if (cfcClassifyChipPathSecurity(fallbackPath)) {
+      return flashMissingChip(chipEl, rawTarget, 'blocked')
+    }
     if (!fallbackPath || !isSafeChipPath(fallbackPath)) {
       return flashMissingChip(chipEl, rawTarget, 'missing')
     }
@@ -2140,15 +2240,17 @@ export function createChatFileChipsController(store, options = {}) {
     const target = resolveEventElement(ev)
     if (!target) return
     const chipEl = target.closest(
-      `code[${CFC_FILE_ATTR}="code"][${CFC_CLICK_ATTR}="1"], code[${CFC_FILE_ATTR}="code"], a[${CFC_FILE_ATTR}="link"][${CFC_CLICK_ATTR}="1"]`
+      `code[${CFC_FILE_ATTR}="code"][${CFC_CLICK_ATTR}="1"], code[${CFC_FILE_ATTR}="code"], a[${CFC_FILE_ATTR}="link"][${CFC_CLICK_ATTR}="1"], a[${CFC_FILE_ATTR}="link"][href^="file:"]`
     )
     if (!chipEl || !chipEl.closest(CFC_MARKDOWN_SEL) || chipEl.closest(CFC_EXCLUDED_ANCESTOR_SEL)) return
-    if (!hasPreviewOpener() && chipEl.getAttribute(CFC_CLICK_ATTR) !== '1') return
     // The host can change href and dispatch a click before the next observer scan.
     const link = target.closest('a')
     if (link && (link !== chipEl || !/^file:/i.test(link.getAttribute('href') || ''))) return
-    const parsed = parseChipFileTarget(cfcLiveTarget(chipEl))
-    if (!parsed.path || !isSafeChipPath(parsed.path)) return
+    const rawTarget = cfcLiveTarget(chipEl)
+    const blockReason = cfcClassifyChipPathSecurity(rawTarget)
+    const parsed = parseChipFileTarget(rawTarget)
+    if (!blockReason && !hasPreviewOpener() && chipEl.getAttribute(CFC_CLICK_ATTR) !== '1') return
+    if (!blockReason && (!parsed.path || !isSafeChipPath(parsed.path))) return
     if ((ev.button !== undefined && ev.button !== 0) || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return
     if (typeof ev.detail === 'number' && ev.detail > 1) return
     if (typeof ev.detail !== 'number' || ev.detail !== 0) {
@@ -2162,6 +2264,10 @@ export function createChatFileChipsController(store, options = {}) {
     }
     ev.preventDefault?.()
     ev.stopPropagation?.()
+    if (blockReason) {
+      flashMissingChip(chipEl, rawTarget, 'blocked')
+      return
+    }
     void activateChipPreview(chipEl)
   }
 

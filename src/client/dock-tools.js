@@ -3,10 +3,10 @@ import { createTranslator } from '../shared/i18n.js'
 
 // Metadata only: never mount dormant tabs (some of them access the wallpaper library).
 const DOCK_INDEX = {
-  appearance: 'lblPalette lblLightPreset lblAccentTone lblThemeGallery lblBorealisGallery lblNativeSkin lblChromeMatch lblPermissionIconTone lblGlassSurfaces lblBubbleStyle lblCornerStyle lblChatFont lblCodeFont lblCodeLigatures lblCjkReading lblLanguage',
+  appearance: 'lblPalette lblLightPreset lblAccentTone lblThemeGallery lblBorealisGallery lblNativeSkin lblChromeMatch lblPermissionIconTone lblGlassSurfaces lblBubbleStyle lblSpinnerTone lblCornerStyle lblChatFont lblChatFontSize lblChatFontWeight lblCodeFont lblCodeLigatures lblCjkReading lblLanguage',
   wallpaper: 'secWallpaper lblWallpaperEnabled lblWallpaperAdaptiveTint lblWallpaperDirectorMood lblWallpaperBuiltin lblWallpaperFit lblWallpaperHomePlaque lblWallpaperMica lblWallpaperParallax lblWallpaperFilmGrain lblWallpaperOpacity lblWallpaperCohesion lblWallpaperBlur lblWallpaperScrim lblWallpaperConvOverlay',
-  motion: 'lblMotionLevel lblAnimatedIcons lblStreamFade lblConvAura lblRippleMode lblAmbientIntensity lblPrismRim lblSmoothCaret lblSpringMotion lblBatterySaver',
-  workbench: 'lblUnifiedModelPicker lblHomeDashboardMode lblOverviewCardMode lblOverviewLayoutPush lblOverlayScrollbar lblAgHeader lblNavRail lblConvReorder lblContextTools lblInlineDiff lblOmniPreview lblChatFileChips lblSideStage lblCodexFlow lblThinkingFlowStyle lblTodoDisplayMode lblSidePanelVtabs lblPromptEnhancer lblPromptHints turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus lblSingleTildeGuard',
+  motion: 'lblMotionLevel lblAnimatedIcons lblStreamFade lblConvAura lblRippleMode lblAmbientIntensity lblPrismRim lblPrismRimTone lblSmoothCaret lblSpringMotion lblBatterySaver',
+  workbench: 'lblUnifiedModelPicker lblHomeDashboardMode lblOverviewCardMode lblOverviewLayoutPush lblOverlayScrollbar lblAgHeader lblTitlebarIconBlend lblNavRail lblConvReorder lblContextTools lblInlineDiff lblOmniPreview lblChatFileChips lblSideStage lblCodexFlow lblThinkingFlowStyle lblTodoDisplayMode lblSidePanelVtabs lblPromptEnhancer lblPromptHints turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus lblSingleTildeGuard',
   companions: 'lblVialEnabled lblCapsuleSkin lblVialCeiling lblMascot lblMascotWinter lblMascotHabitat lblMascotCodex masTavernTitle',
   system: 'dockPlace lblConflictMode lblCustomCss shortcutPanelLabel shortcutToggleLabel secConfig secAbout lblEnabled btnHotReloadHost',
 }
@@ -21,6 +21,7 @@ const DOCK_TERMS = {
   lblThemeGallery: '画廊 经典 主题 gallery classic obsidian warm crystal alabaster',
   lblBorealisGallery: '极光 陶瓷 陶土 青瓷 丁香 薄荷 深海 borealis ceramic terracotta porcelain lilac mint deep night',
   lblAgHeader: '顶栏 右上角 antigravity topbar header bar',
+  lblTitlebarIconBlend: '顶栏 插件 图标 和谐 原色 关闭 柔和 柔和降噪 降噪 单色 纯色 纯色和谐 titlebar topbar header icon blend plugin original off soft subtle mono monochrome',
   lblHomeDashboardMode: '首页 仪表板 热力图 用量 统计 底置 home dashboard heatmap usage hero antigravity',
   lblOverviewLayoutPush: '让路 列宽 拖拽条 居中 概览 width handle push aside layout center',
   lblOverlayScrollbar: '滚动条 悬浮 右侧 scrollbar overlay hover antigravity',
@@ -30,6 +31,11 @@ const DOCK_TERMS = {
   lblNavRail: '左侧 导航 胶囊 点阵 提问大纲 收起步骤 turn rail minimap outline dots',
   lblConvAura: '氛围 光晕 底部 流光 体积光 aura horizon glow ambient semantic',
   lblAmbientIntensity: '光效 强度 亮度 波纹 光晕 ambient intensity brightness aura ripple',
+  lblPrismRim: '流光 边框 强度 柔和 灵动 近场 prism rim glow intensity subtle vivid',
+  lblPrismRimTone: '光边 色彩 风格 棱镜 虹彩 纯银 银白 玻璃 折射 阵营 模型 prism rim tone palette spectrum silver glass white camp model',
+  lblSpinnerTone: '加载 旋转 指示器 呼吸点 思考色调 棱镜 阵营 模型 单色 spinner loading tone indicator dot shimmer prism camp model mono',
+  lblChatFontSize: '字号 字体大小 14 15 16 18 阅读 font size large reading',
+  lblChatFontWeight: '字重 字体粗细 常规 中等 400 500 font weight normal medium',
   lblChromeMatch: '顶栏 边框 窗口 骨架 协调 chrome titlebar window frame match',
   lblChatFileChips: '文件 徽章 路径 芯片 点击 预览 file chips badge link path open',
   lblSingleTildeGuard: '波浪线 删除线 markdown tilde del strikethrough gfm guard',

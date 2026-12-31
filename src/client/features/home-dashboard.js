@@ -216,7 +216,7 @@ function hdHslToHex(hDeg, sPct, lPct) {
 export function hdResolveModelColours(ids) {
   const usedD = new Set()
   const usedL = new Set()
-  const out = {}
+  const out = Object.create(null)
   let seq = 0
   const uniq = [...new Set((Array.isArray(ids) ? ids : []).filter(Boolean))].sort()
   for (let idx = 0; idx < uniq.length; idx += 1) {
@@ -243,6 +243,388 @@ export function hdResolveModelColours(ids) {
     seq += 1
   }
   return out
+}
+
+const HD_TIER_ALIASES = new Map([
+  ['ultra', 'Ultra'],
+  ['max', 'Max'],
+  ['extra high', 'XHigh'],
+  ['extra-high', 'XHigh'],
+  ['extra_high', 'XHigh'],
+  ['extrahigh', 'XHigh'],
+  ['xhigh', 'XHigh'],
+  ['x-high', 'XHigh'],
+  ['x_high', 'XHigh'],
+  ['extra', 'XHigh'],
+  ['high', 'High'],
+  ['medium', 'Medium'],
+  ['med', 'Medium'],
+  ['low', 'Low'],
+  ['minimal', 'Minimal'],
+  ['min', 'Minimal'],
+  ['auto', 'Auto'],
+  ['none', 'None'],
+  ['无', 'None'],
+  ['無', 'None'],
+])
+
+const HD_PAREN_SUBVARIANTS = new Map([
+  ['neon', 'Neon'],
+  ['carbon', 'Carbon'],
+])
+
+const HD_TIER_RANK = new Map([
+  ['Ultra', 10],
+  ['Max', 9],
+  ['XHigh', 8],
+  ['High', 7],
+  ['Medium', 6],
+  ['Low', 5],
+  ['Minimal', 4],
+  ['Auto', 3],
+  ['None', 2],
+  ['Neon', 1],
+  ['Carbon', 1],
+  ['', 0],
+])
+
+function hdSplitModelTier(rawId) {
+  const s = String(rawId ?? '').trim()
+  if (!s) return { baseId: '', tier: '' }
+
+  const parenMatch = /^(.+?)\s*[（(]\s*([^()（）]+?)\s*[)）]$/.exec(s)
+  if (parenMatch) {
+    const candidateBase = parenMatch[1].trim()
+    const rawTag = parenMatch[2].trim().toLowerCase().replace(/\s+/g, ' ')
+    const mapped = HD_TIER_ALIASES.get(rawTag) || HD_PAREN_SUBVARIANTS.get(rawTag) || ''
+    if (candidateBase && mapped) {
+      return { baseId: candidateBase, tier: mapped }
+    }
+  }
+
+  const suffixMatch = /^(.+?)[._-](extra[._-]?high|x[._-]?high|extra|ultra|max|high|medium|med|low|minimal|min|none|auto|无|無)$/i.exec(s)
+  if (suffixMatch) {
+    const candidateBase = suffixMatch[1].trim()
+    const rawSuffix = suffixMatch[2].toLowerCase()
+    const mapped = HD_TIER_ALIASES.get(rawSuffix) || ''
+    if (candidateBase && mapped) {
+      return { baseId: candidateBase, tier: mapped }
+    }
+  }
+
+  return { baseId: s, tier: '' }
+}
+
+function hdMakeTierKey(baseId, tier) {
+  return JSON.stringify([String(baseId ?? ''), String(tier ?? '')])
+}
+
+function hdReadMetricNum(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0
+}
+
+function hdHexToOklch(hex) {
+  const clean = String(hex || '').replace(/^#/, '')
+  if (clean.length !== 6) return { l: 0.65, c: 0.16, h: 255 }
+  const r = parseInt(clean.slice(0, 2), 16) / 255
+  const g = parseInt(clean.slice(2, 4), 16) / 255
+  const b = parseInt(clean.slice(4, 6), 16) / 255
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
+    return { l: 0.65, c: 0.16, h: 255 }
+  }
+  const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  const lr = lin(r)
+  const lg = lin(g)
+  const lb = lin(b)
+  const l_ = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
+  const m_ = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
+  const s_ = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)
+  const L = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_
+  const a = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_
+  const bLab = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_
+  const C = Math.hypot(a, bLab)
+  const H = C < 1e-6 ? 0 : (((Math.atan2(bLab, a) * 180) / Math.PI) + 360) % 360
+  return { l: L, c: C, h: H }
+}
+
+function hdComputeTierOklch(baseColor, step) {
+  const s = Math.max(0, Math.min(1, Number.isFinite(step) ? step : 1))
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
+  const dBase = hdHexToOklch(baseColor?.dark || '#4F8BFF')
+  const lBase = hdHexToOklch(baseColor?.light || '#2563EB')
+
+  const dL = clamp(dBase.l - 0.11 + s * 0.17, 0.44, 0.83)
+  const dC = clamp(dBase.c * (0.55 + s * 0.50), 0.025, 0.24)
+  const dH = (((dBase.h + (1 - s) * 10 - 3) % 360) + 360) % 360
+
+  const lL = clamp(lBase.l + 0.14 - s * 0.18, 0.38, 0.72)
+  const lC = clamp(lBase.c * (0.55 + s * 0.50), 0.025, 0.24)
+  const lH = (((lBase.h + (1 - s) * 10 - 3) % 360) + 360) % 360
+
+  return {
+    dark: `oklch(${dL.toFixed(3)} ${dC.toFixed(3)} ${dH.toFixed(1)})`,
+    light: `oklch(${lL.toFixed(3)} ${lC.toFixed(3)} ${lH.toFixed(1)})`,
+    fallbackDark: baseColor?.dark || '#4F8BFF',
+    fallbackLight: baseColor?.light || '#2563EB',
+    hue: Number(dH.toFixed(1)),
+    step: s,
+  }
+}
+
+function hdFormatTierBadge(tier, lang) {
+  if (!tier) return lang === 'en' ? 'Default' : '默认'
+  if (tier === 'None') return lang === 'en' ? 'None' : '无'
+  return tier
+}
+
+function hdFormatTierCount(count, lang) {
+  return lang === 'en' ? `${count} tiers` : `${count} 档`
+}
+
+function hdFormatTierToggleAria(baseId, count, expanded, lang) {
+  if (lang === 'en') {
+    return expanded ? `Collapse ${count} tiers for ${baseId}` : `Expand ${count} tiers for ${baseId}`
+  }
+  return expanded ? `收起 ${baseId} 的 ${count} 个档位` : `展开 ${baseId} 的 ${count} 个档位`
+}
+
+/**
+ * Pure helper (Upstream PR #574): groups flat model usage records and daily
+ * columns into base-model families with ranked effort sub-tiers and OKLCH
+ * ladder colors. Never mutates `models` or `modelDays`, and uses `Map` plus
+ * null-prototype objects to prevent prototype pollution.
+ */
+export function groupHomeModels(models, modelDays = []) {
+  const rawModels = Array.isArray(models) ? models : []
+  const rawDays = Array.isArray(modelDays) ? modelDays : []
+  const groupMap = new Map()
+
+  for (let i = 0; i < rawModels.length; i += 1) {
+    const m = rawModels[i]
+    if (!m || typeof m !== 'object') continue
+    const modelId = String(m.model ?? m.id ?? '').trim()
+    if (!modelId) continue
+    const { baseId, tier } = hdSplitModelTier(modelId)
+    if (!baseId) continue
+
+    const tokens = hdReadMetricNum(m.tokens)
+    const inputTotal = hdReadMetricNum(m.inputTotal ?? m.input ?? m.inputDisplay)
+    const input = hdReadMetricNum(m.input ?? m.inputTotal ?? m.inputDisplay)
+    const inputDisplay = hdReadMetricNum(m.inputDisplay ?? m.input ?? m.inputTotal)
+    const output = hdReadMetricNum(m.output ?? m.outputTokens)
+    const cacheWrite = hdReadMetricNum(m.cacheWrite ?? m.cacheWriteTokens)
+    const sessions = hdReadMetricNum(m.sessions)
+    const subagentTokens = hdReadMetricNum(m.subagentTokens)
+
+    const explicitCacheRead = hdFiniteNonNeg(m.cacheRead ?? m.cacheReadTokens)
+    let cacheRead = 0
+    let hasCache = false
+    if (explicitCacheRead !== null) {
+      cacheRead = explicitCacheRead
+      hasCache = inputTotal > 0
+    } else if (typeof m.cacheHitRate === 'number' && Number.isFinite(m.cacheHitRate) && inputTotal > 0) {
+      cacheRead = m.cacheHitRate * inputTotal
+      hasCache = true
+    }
+
+    let group = groupMap.get(baseId)
+    if (!group) {
+      group = {
+        baseId,
+        camp: hdDetectModelCamp(baseId),
+        tokens: 0,
+        input: 0,
+        inputDisplay: 0,
+        inputTotal: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        sessions: 0,
+        subagentTokens: 0,
+        hasCacheSource: false,
+        tierMap: new Map(),
+      }
+      groupMap.set(baseId, group)
+    }
+
+    group.tokens += tokens
+    group.input += input
+    group.inputDisplay += inputDisplay
+    group.inputTotal += inputTotal
+    group.output += output
+    group.cacheRead += cacheRead
+    group.cacheWrite += cacheWrite
+    group.sessions += sessions
+    group.subagentTokens += subagentTokens
+    if (hasCache) group.hasCacheSource = true
+
+    let tb = group.tierMap.get(tier)
+    if (!tb) {
+      tb = {
+        tier,
+        tokens: 0,
+        input: 0,
+        inputDisplay: 0,
+        inputTotal: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        sessions: 0,
+        subagentTokens: 0,
+        hasCacheSource: false,
+        sourceModels: [],
+        rawModels: [],
+      }
+      group.tierMap.set(tier, tb)
+    }
+
+    tb.tokens += tokens
+    tb.input += input
+    tb.inputDisplay += inputDisplay
+    tb.inputTotal += inputTotal
+    tb.output += output
+    tb.cacheRead += cacheRead
+    tb.cacheWrite += cacheWrite
+    tb.sessions += sessions
+    tb.subagentTokens += subagentTokens
+    if (hasCache) tb.hasCacheSource = true
+    if (!tb.sourceModels.includes(modelId)) tb.sourceModels.push(modelId)
+    const rawName = String(m.rawModel || modelId).trim()
+    if (rawName && !tb.rawModels.includes(rawName)) tb.rawModels.push(rawName)
+  }
+
+  const allBaseIds = new Set(groupMap.keys())
+  const cols = []
+  for (let ci = 0; ci < rawDays.length; ci += 1) {
+    const col = rawDays[ci]
+    if (!col || typeof col !== 'object') continue
+    const dayModels = Object.create(null)
+    const dayTiers = Object.create(null)
+    let dayTotal = 0
+    const src = col.models
+    const pairs = src instanceof Map
+      ? [...src.entries()]
+      : (src && typeof src === 'object' ? Object.keys(src).map((k) => [k, src[k]]) : [])
+
+    for (let pi = 0; pi < pairs.length; pi += 1) {
+      const [rawModelId, rawTok] = pairs[pi]
+      const tok = hdReadMetricNum(rawTok)
+      if (tok <= 0) continue
+      const { baseId, tier } = hdSplitModelTier(rawModelId)
+      if (!baseId) continue
+      allBaseIds.add(baseId)
+      const tKey = hdMakeTierKey(baseId, tier)
+      dayModels[baseId] = (dayModels[baseId] || 0) + tok
+      dayTiers[tKey] = (dayTiers[tKey] || 0) + tok
+      dayTotal += tok
+    }
+
+    cols.push({
+      date: String(col.date || ''),
+      total: dayTotal,
+      models: dayModels,
+      tiers: dayTiers,
+    })
+  }
+
+  const colourMap = hdResolveModelColours([...allBaseIds])
+  let totalTokens = 0
+  let totalSessions = 0
+  for (const g of groupMap.values()) {
+    totalTokens += g.tokens
+    totalSessions += g.sessions
+  }
+
+  const sortedGroups = [...groupMap.values()].sort(
+    (a, b) => (b.tokens - a.tokens) || (b.sessions - a.sessions) || a.baseId.localeCompare(b.baseId),
+  )
+
+  const groups = sortedGroups.map((g) => {
+    const baseColor = colourMap[g.baseId] || { idx: 0, dark: '#4F8BFF', light: '#2563EB', camp: g.camp }
+    const sortedTiers = [...g.tierMap.values()].sort((a, b) => {
+      const ra = HD_TIER_RANK.get(a.tier) ?? -1
+      const rb = HD_TIER_RANK.get(b.tier) ?? -1
+      if (rb !== ra) return rb - ra
+      if (b.tokens !== a.tokens) return b.tokens - a.tokens
+      return a.tier.localeCompare(b.tier)
+    })
+
+    const multi = sortedTiers.length > 1
+    const builtTiers = sortedTiers.map((tb, idx) => {
+      const step = multi ? (sortedTiers.length - 1 - idx) / (sortedTiers.length - 1) : 1
+      const color = hdComputeTierOklch(baseColor, step)
+      const groupShare = g.tokens > 0
+        ? tb.tokens / g.tokens
+        : (g.sessions > 0 ? tb.sessions / g.sessions : 0)
+      const shareRatio = totalTokens > 0
+        ? tb.tokens / totalTokens
+        : (totalSessions > 0 ? tb.sessions / totalSessions : 0)
+      const representativeModel = tb.sourceModels.length === 1
+        ? tb.sourceModels[0]
+        : (tb.tier ? `${g.baseId} (${tb.tier})` : g.baseId)
+
+      return {
+        key: hdMakeTierKey(g.baseId, tb.tier),
+        baseId: g.baseId,
+        tier: tb.tier,
+        rank: HD_TIER_RANK.get(tb.tier) ?? 0,
+        step,
+        model: representativeModel,
+        rawModel: tb.rawModels[0] || representativeModel,
+        sourceModels: [...tb.sourceModels],
+        tokens: tb.tokens,
+        input: tb.input,
+        inputDisplay: tb.inputDisplay,
+        inputTotal: tb.inputTotal,
+        output: tb.output,
+        cacheRead: tb.cacheRead,
+        cacheWrite: tb.cacheWrite,
+        sessions: tb.sessions,
+        subagentTokens: tb.subagentTokens,
+        cacheHitRate: (tb.hasCacheSource && tb.inputTotal > 0) ? tb.cacheRead / tb.inputTotal : null,
+        groupShare,
+        groupSharePct: Math.round(groupShare * 100),
+        sharePct: Math.round(shareRatio * 100),
+        shareExact: (Math.round(shareRatio * 1000) / 10).toFixed(1),
+        color,
+      }
+    })
+
+    const groupShareOfTotal = totalTokens > 0
+      ? g.tokens / totalTokens
+      : (totalSessions > 0 ? g.sessions / totalSessions : 0)
+
+    return {
+      id: g.baseId,
+      baseId: g.baseId,
+      label: !multi && builtTiers[0] ? builtTiers[0].model : g.baseId,
+      rawModel: builtTiers[0]?.rawModel || g.baseId,
+      camp: baseColor.camp || g.camp,
+      multi,
+      tokens: g.tokens,
+      input: g.input,
+      inputDisplay: g.inputDisplay,
+      inputTotal: g.inputTotal,
+      output: g.output,
+      cacheRead: g.cacheRead,
+      cacheWrite: g.cacheWrite,
+      sessions: g.sessions,
+      subagentTokens: g.subagentTokens,
+      cacheHitRate: (g.hasCacheSource && g.inputTotal > 0) ? g.cacheRead / g.inputTotal : null,
+      sharePct: Math.round(groupShareOfTotal * 100),
+      shareExact: (Math.round(groupShareOfTotal * 1000) / 10).toFixed(1),
+      color: {
+        idx: baseColor.idx,
+        dark: baseColor.dark,
+        light: baseColor.light,
+        camp: baseColor.camp,
+      },
+      sourceModels: builtTiers.flatMap((tb) => tb.sourceModels),
+      tiers: builtTiers,
+    }
+  })
+
+  return { groups, cols, totalTokens }
 }
 
 export function hdAxisMax(peak) {
@@ -377,14 +759,15 @@ function hdExtractSessionBilledTokens(raw, metrics) {
 }
 
 function hdSumBuckets(buckets) {
-  let inputTotal = 0, outputTokens = 0, cacheRead = 0, billedTokens = 0
+  let inputTotal = 0, outputTokens = 0, cacheRead = 0, cacheWrite = 0, billedTokens = 0
   for (const b of buckets) {
     inputTotal += b.inputTotal
     outputTokens += b.output
     cacheRead += b.cacheRead
+    cacheWrite += b.cacheWrite || 0
     billedTokens += b.billed
   }
-  return { inputTotal, outputTokens, cacheRead, billedTokens }
+  return { inputTotal, outputTokens, cacheRead, cacheWrite, billedTokens }
 }
 
 function hdBuildHeatmap(dailyMap, nowMs, weeks) {
@@ -515,6 +898,7 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
             modelRaw: rq.model || m.model,
             inputTotal: rIn + rCr + rCw,
             cacheRead: rCr,
+            cacheWrite: rCw,
             output: rOut,
             billed: rBil,
           })
@@ -524,6 +908,7 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
       // A truncated timeline cannot partition the host's totals reliably. Use
       // one session bucket for every view in that case, including CSV export.
       const totals = hdSumBuckets(reqBuckets)
+      const sessionCacheWrite = hdFiniteNonNeg(projVals?.tokenUsage?.cacheWriteTokens) || 0
       const consistent = !projVals?.tokenUsage || (
         totals.inputTotal === m.inputTotal && totals.outputTokens === m.outputTokens &&
         totals.cacheRead === m.cacheRead && totals.billedTokens === sessionBilled
@@ -534,6 +919,7 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
           ts, modelRaw: m.model,
           inputTotal: projVals?.tokenUsage ? m.inputTotal : totals.inputTotal,
           cacheRead: projVals?.tokenUsage ? m.cacheRead : totals.cacheRead,
+          cacheWrite: projVals?.tokenUsage ? sessionCacheWrite : totals.cacheWrite,
           output: projVals?.tokenUsage ? m.outputTokens : totals.outputTokens,
           billed: projVals?.tokenUsage ? sessionBilled : totals.billedTokens,
         }]
@@ -641,7 +1027,7 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
     if (modelName && tok > 0 && dk >= chartStartKey) {
       let dm = dayModelMap.get(dk)
       if (!dm) {
-        dm = {}
+        dm = Object.create(null)
         dayModelMap.set(dk, dm)
       }
       dm[modelName] = (dm[modelName] || 0) + tok
@@ -687,6 +1073,7 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
           inputBilled: 0,
           output: 0,
           cacheRead: 0,
+          cacheWrite: 0,
         }
         modelMap.set(model, mb)
       }
@@ -698,6 +1085,7 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
       mb.inputBilled += Math.max(0, rb.inputTotal - rb.cacheRead)
       mb.output += rb.output
       mb.cacheRead += rb.cacheRead
+      mb.cacheWrite += rb.cacheWrite || 0
     }
 
     let pb = projectMap.get(r.projectId)
@@ -731,8 +1119,12 @@ export function aggregateHomeDashboard(byId, workspaces = null, options = {}) {
       rawModel: m.rawModel,
       tokens: m.tokens,
       subagentTokens: m.subagentTokens,
+      input: m.inputTotal,
+      inputTotal: m.inputTotal,
       inputDisplay: metric === 'billed' ? m.inputBilled : m.inputTotal,
       output: m.output,
+      cacheRead: m.cacheRead,
+      cacheWrite: m.cacheWrite,
       sharePct: displayTokens > 0
         ? Math.round((m.tokens / displayTokens) * 100)
         : (sessionCount > 0 ? Math.round((m.sessions / sessionCount) * 100) : 0),
@@ -1030,6 +1422,7 @@ export function createHomeDashboardController(store, ctx) {
   let modelsExpanded = false
   let focusedModelId = ''
   let modelsFocusCtl = null
+  const expandedGroups = new Set()
   let bookPick = 0.07
   let wasHero = false
   let exportFeedback = ''
@@ -1639,7 +2032,7 @@ export function createHomeDashboardController(store, ctx) {
     return side
   }
 
-  // Exact upstream port of src/runtime/home-studio-models-chart.js
+  // Upstream PR #574: base-model grouping + expandable OKLCH tier ladder + stacked chart focus
   const buildModelsView = (data, lang, t) => {
     const models = data.models || []
     if (models.length === 0) {
@@ -1647,24 +2040,96 @@ export function createHomeDashboardController(store, ctx) {
       return hdEl('div', { className: 'op-hd-empty', text: t('hdEmptyData') })
     }
 
-    const columns = data.modelDays || []
-    const ids = models.map((m) => m.model)
-    for (let i = 0; i < columns.length; i += 1) {
-      for (const k in columns[i].models || {}) ids.push(k)
+    const grouped = groupHomeModels(models, data.modelDays || [])
+    const groups = grouped.groups
+    const columns = grouped.cols
+    const totalAll = grouped.totalTokens
+
+    const groupById = new Map()
+    const tierByKey = new Map()
+    const rawModelToFocus = new Map()
+    for (let gi = 0; gi < groups.length; gi += 1) {
+      const g = groups[gi]
+      groupById.set(g.id, g)
+      for (let ti = 0; ti < g.tiers.length; ti += 1) {
+        const tier = g.tiers[ti]
+        tierByKey.set(tier.key, { group: g, tier })
+        for (let si = 0; si < tier.sourceModels.length; si += 1) {
+          const srcId = tier.sourceModels[si]
+          rawModelToFocus.set(
+            srcId,
+            g.multi
+              ? { kind: 'tier', groupId: g.id, tierKey: tier.key, id: tier.key }
+              : { kind: 'group', groupId: g.id, tierKey: '', id: g.id },
+          )
+        }
+      }
     }
-    const uniqueIds = new Set(ids)
-    let activeFocus = focusedModelId && uniqueIds.has(focusedModelId) ? focusedModelId : ''
-    focusedModelId = activeFocus
 
-    const colourSpecs = hdResolveModelColours(ids)
-    const mcOf = (id) => colourSpecs[id] || { idx: 0, dark: '#4F8BFF', light: '#2563EB', camp: 'other' }
+    const extraBaseIds = []
+    for (let ci = 0; ci < columns.length; ci += 1) {
+      const dm = columns[ci].models || {}
+      for (const baseId of Object.keys(dm)) {
+        if (!groupById.has(baseId)) extraBaseIds.push(baseId)
+      }
+    }
+    const extraColours = extraBaseIds.length > 0 ? hdResolveModelColours(extraBaseIds) : Object.create(null)
+    const groupColorOf = (baseId) => {
+      const g = groupById.get(baseId)
+      if (g) return g.color
+      return extraColours[baseId] || { idx: 0, dark: '#4F8BFF', light: '#2563EB', camp: 'other' }
+    }
+
+    const applyTierSwatch = (el, baseColor, tierColor, useTierOklch) => {
+      hdApplySwatch(el, baseColor)
+      if (useTierOklch && tierColor && el?.style && typeof el.style.setProperty === 'function') {
+        el.style.setProperty('--op-hd-tier-d', tierColor.dark)
+        el.style.setProperty('--op-hd-tier-l', tierColor.light)
+        el.setAttribute('data-has-tier-color', '1')
+      } else if (el && typeof el.removeAttribute === 'function') {
+        el.removeAttribute('data-has-tier-color')
+      }
+      return el
+    }
+
+    const resolveFocus = (raw) => {
+      if (!raw) return null
+      if (typeof raw === 'object') {
+        if (raw.kind === 'tier' && raw.tierKey && tierByKey.has(raw.tierKey)) {
+          const hit = tierByKey.get(raw.tierKey)
+          return { kind: 'tier', groupId: hit.group.id, tierKey: hit.tier.key, id: hit.tier.key }
+        }
+        if (raw.kind === 'group' && raw.groupId && (groupById.has(raw.groupId) || extraColours[raw.groupId])) {
+          return { kind: 'group', groupId: raw.groupId, tierKey: '', id: raw.groupId }
+        }
+        return null
+      }
+      const key = String(raw)
+      if (tierByKey.has(key)) {
+        const hit = tierByKey.get(key)
+        return { kind: 'tier', groupId: hit.group.id, tierKey: hit.tier.key, id: hit.tier.key }
+      }
+      if (groupById.has(key) || extraColours[key]) {
+        return { kind: 'group', groupId: key, tierKey: '', id: key }
+      }
+      if (rawModelToFocus.has(key)) {
+        return rawModelToFocus.get(key)
+      }
+      return null
+    }
+
+    let activeFocus = resolveFocus(focusedModelId)
+    focusedModelId = activeFocus ? activeFocus.id : ''
+    if (activeFocus && activeFocus.kind === 'tier') {
+      expandedGroups.add(activeFocus.groupId)
+    }
+
     const lightNow = hdIsLightTheme()
-    const totalAll = models.reduce((s, m) => s + m.tokens, 0)
-
     const wrap = hdEl('div', {
       className: 'op-hd-models-wrap',
       'data-has-focus': activeFocus ? '1' : '0',
-      'data-focused-model': activeFocus,
+      'data-focused-model': activeFocus ? activeFocus.id : '',
+      'data-focus-kind': activeFocus ? activeFocus.kind : '',
     })
 
     const interactiveTargets = []
@@ -1682,7 +2147,7 @@ export function createHomeDashboardController(store, ctx) {
       text: t('hdFocusReset'),
       onClick: (ev) => {
         if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
-        setFocus('')
+        setFocus(null)
       },
     })
     const focusBar = hdEl('div', { className: 'op-hd-focus-bar' }, [
@@ -1691,28 +2156,57 @@ export function createHomeDashboardController(store, ctx) {
     ])
     focusBar.hidden = !activeFocus
 
-    const updateFocusUi = (nextId) => {
-      activeFocus = nextId && uniqueIds.has(nextId) ? nextId : ''
-      focusedModelId = activeFocus
+    const updateFocusUi = (nextRaw) => {
+      activeFocus = resolveFocus(nextRaw)
+      focusedModelId = activeFocus ? activeFocus.id : ''
       wrap.setAttribute('data-has-focus', activeFocus ? '1' : '0')
-      wrap.setAttribute('data-focused-model', activeFocus)
+      wrap.setAttribute('data-focused-model', activeFocus ? activeFocus.id : '')
+      wrap.setAttribute('data-focus-kind', activeFocus ? activeFocus.kind : '')
+
       for (let i = 0; i < interactiveTargets.length; i += 1) {
         const item = interactiveTargets[i]
-        const mId = item.getAttribute('data-model-id') || ''
-        item.setAttribute('data-focus', !activeFocus ? 'none' : mId === activeFocus ? 'active' : 'dim')
+        const targetKind = item.getAttribute('data-target-kind') || ''
+        const gId = item.getAttribute('data-group-id') || ''
+        const tKey = item.getAttribute('data-tier-key') || ''
+        if (!activeFocus) {
+          item.setAttribute('data-focus', 'none')
+        } else if (activeFocus.kind === 'group') {
+          item.setAttribute('data-focus', gId === activeFocus.groupId ? 'active' : 'dim')
+        } else if (targetKind === 'group-row') {
+          item.setAttribute('data-focus', gId === activeFocus.groupId ? 'parent' : 'dim')
+        } else if (targetKind === 'dot') {
+          const ci = Number(item.getAttribute('data-col-idx'))
+          const colHit = Number.isInteger(ci) && columns[ci] && (columns[ci].tiers[activeFocus.tierKey] || 0) > 0
+          item.setAttribute('data-focus', colHit ? 'active' : 'dim')
+        } else {
+          item.setAttribute('data-focus', tKey === activeFocus.tierKey ? 'active' : 'dim')
+        }
       }
+
       if (activeFocus) {
-        const rec = models.find((m) => m.model === activeFocus)
-        const pct = rec && totalAll > 0 ? `${(Math.round((rec.tokens / totalAll) * 1000) / 10).toFixed(1)}%` : ''
-        hdApplySwatch(focusSwatch, mcOf(activeFocus))
-        focusText.textContent = `${t('hdFocusLabel')}: ${activeFocus}${rec ? ` (${hdFormatTokens(rec.tokens)}${pct ? ` · ${pct}` : ''})` : ''}`
+        if (activeFocus.kind === 'tier') {
+          const hit = tierByKey.get(activeFocus.tierKey)
+          const g = hit?.group
+          const tier = hit?.tier
+          applyTierSwatch(focusSwatch, g?.color || groupColorOf(activeFocus.groupId), tier?.color, true)
+          const badge = hdFormatTierBadge(tier?.tier || '', lang)
+          const detail = tier ? ` (${hdFormatTokens(tier.tokens)}${totalAll > 0 ? ` · ${tier.shareExact}%` : ''})` : ''
+          focusText.textContent = `${t('hdFocusLabel')}: ${g ? g.baseId : activeFocus.groupId} · ${badge}${detail}`
+        } else {
+          const g = groupById.get(activeFocus.groupId)
+          applyTierSwatch(focusSwatch, groupColorOf(activeFocus.groupId), null, false)
+          const detail = g ? ` (${hdFormatTokens(g.tokens)}${totalAll > 0 ? ` · ${g.shareExact}%` : ''})` : ''
+          focusText.textContent = `${t('hdFocusLabel')}: ${g ? g.label : activeFocus.groupId}${detail}`
+        }
       }
       focusBar.hidden = !activeFocus
 
       if (trendLineEl && trendAreaEl && columns.length > 0 && chartTop > 0) {
-        const series = activeFocus
-          ? columns.map((col) => (col.models && col.models[activeFocus]) || 0)
-          : dayTotals
+        const series = !activeFocus
+          ? dayTotals
+          : activeFocus.kind === 'tier'
+            ? columns.map((col) => (col.tiers && col.tiers[activeFocus.tierKey]) || 0)
+            : columns.map((col) => (col.models && col.models[activeFocus.groupId]) || 0)
         const { lineD, areaD } = hdBuildSplinePaths(series, chartTop, columns.length)
         trendAreaEl.setAttribute('d', areaD)
         trendLineEl.setAttribute('d', lineD)
@@ -1728,17 +2222,17 @@ export function createHomeDashboardController(store, ctx) {
       }
     }
 
-    const setFocus = (nextId) => {
-      const target = nextId === activeFocus ? '' : (nextId || '')
-      updateFocusUi(target)
+    const setFocus = (nextRaw) => {
+      const resolved = resolveFocus(nextRaw)
+      const isSame = Boolean(resolved && activeFocus && resolved.kind === activeFocus.kind && resolved.id === activeFocus.id)
+      updateFocusUi(isSame ? null : resolved)
     }
 
     if (columns.length > 0) {
       let peak = 0
       let peakIdx = -1
       dayTotals = columns.map((col, ci) => {
-        let sum = 0
-        for (const k in col.models || {}) sum += col.models[k]
+        const sum = col.total || 0
         if (sum > peak) { peak = sum; peakIdx = ci }
         return sum
       })
@@ -1755,7 +2249,7 @@ export function createHomeDashboardController(store, ctx) {
         plot.appendChild(tick)
       }
 
-      const dayTopModels = []
+      const dayTopGroups = []
       for (let ci = 0; ci < columns.length; ci += 1) {
         const col = columns[ci]
         const dayTotal = dayTotals[ci]
@@ -1764,18 +2258,66 @@ export function createHomeDashboardController(store, ctx) {
           title: `${hdShortDate(col.date, lang)} · ${hdFormatTokens(dayTotal)}`,
         })
         colEl.style.height = `${chartTop > 0 ? (dayTotal / chartTop) * 100 : 0}%`
-        const sortedSegs = Object.entries(col.models || {}).sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
-        if (sortedSegs[0]) dayTopModels[ci] = sortedSegs[0][0]
-        for (let si = 0; si < sortedSegs.length; si += 1) {
-          const [mId, tok] = sortedSegs[si]
-          const seg = hdApplySwatch(hdEl('span', { className: 'op-hd-chart-seg', 'data-model-id': mId }), mcOf(mId))
-          seg.style.height = `${dayTotal > 0 ? (tok / dayTotal) * 100 : 0}%`
-          seg.addEventListener('click', (ev) => {
-            if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
-            setFocus(mId)
-          })
-          interactiveTargets.push(seg)
-          colEl.appendChild(seg)
+
+        const sortedGroupsForDay = Object.keys(col.models || {})
+          .map((gId) => [gId, col.models[gId]])
+          .sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
+        if (sortedGroupsForDay[0]) dayTopGroups[ci] = sortedGroupsForDay[0][0]
+
+        for (let gi = 0; gi < sortedGroupsForDay.length; gi += 1) {
+          const [gId, gDayTok] = sortedGroupsForDay[gi]
+          const gObj = groupById.get(gId)
+          const baseColor = groupColorOf(gId)
+
+          if (gObj && gObj.multi) {
+            for (let ti = 0; ti < gObj.tiers.length; ti += 1) {
+              const tier = gObj.tiers[ti]
+              const tierTok = (col.tiers && col.tiers[tier.key]) || 0
+              if (tierTok <= 0) continue
+              const seg = applyTierSwatch(
+                hdEl('span', {
+                  className: 'op-hd-chart-seg',
+                  'data-target-kind': 'seg',
+                  'data-group-id': gId,
+                  'data-tier-key': tier.key,
+                  'data-model-id': tier.model,
+                  title: `${gObj.baseId} · ${hdFormatTierBadge(tier.tier, lang)} — ${hdFormatTokens(tierTok)}`,
+                }),
+                baseColor,
+                tier.color,
+                true,
+              )
+              seg.style.height = `${dayTotal > 0 ? (tierTok / dayTotal) * 100 : 0}%`
+              seg.addEventListener('click', (ev) => {
+                if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
+                setFocus({ kind: 'tier', groupId: gId, tierKey: tier.key })
+              })
+              interactiveTargets.push(seg)
+              colEl.appendChild(seg)
+            }
+          } else {
+            const singleTierKey = gObj && gObj.tiers[0] ? gObj.tiers[0].key : hdMakeTierKey(gId, '')
+            const seg = applyTierSwatch(
+              hdEl('span', {
+                className: 'op-hd-chart-seg',
+                'data-target-kind': 'seg',
+                'data-group-id': gId,
+                'data-tier-key': singleTierKey,
+                'data-model-id': gObj ? gObj.label : gId,
+                title: `${gObj ? gObj.label : gId} — ${hdFormatTokens(gDayTok)}`,
+              }),
+              baseColor,
+              null,
+              false,
+            )
+            seg.style.height = `${dayTotal > 0 ? (gDayTok / dayTotal) * 100 : 0}%`
+            seg.addEventListener('click', (ev) => {
+              if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
+              setFocus({ kind: 'group', groupId: gId })
+            })
+            interactiveTargets.push(seg)
+            colEl.appendChild(seg)
+          }
         }
         bars.appendChild(colEl)
       }
@@ -1807,20 +2349,23 @@ export function createHomeDashboardController(store, ctx) {
         svgChildren.push(trendAreaEl, trendLineEl)
 
         for (let ci = 0; ci < pts.length; ci += 1) {
-          const domModel = dayTopModels[ci]
-          if (!domModel) continue
-          const spec = mcOf(domModel)
+          const domGroup = dayTopGroups[ci]
+          if (!domGroup) continue
+          const spec = groupColorOf(domGroup)
           const dotNode = hdSvg('circle', {
             class: 'op-hd-chart-dot',
             cx: pts[ci][0].toFixed(1),
             cy: pts[ci][1].toFixed(1),
             r: '3',
             fill: lightNow ? spec.light : spec.dark,
-            'data-model-id': domModel,
+            'data-target-kind': 'dot',
+            'data-col-idx': String(ci),
+            'data-group-id': domGroup,
+            'data-model-id': domGroup,
           })
           dotNode.addEventListener('click', (ev) => {
             if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
-            setFocus(domModel)
+            setFocus({ kind: 'group', groupId: domGroup })
           })
           interactiveTargets.push(dotNode)
           svgChildren.push(dotNode)
@@ -1861,32 +2406,142 @@ export function createHomeDashboardController(store, ctx) {
 
     wrap.appendChild(focusBar)
 
-    const shown = modelsExpanded ? models : models.slice(0, HD_MODEL_ROWS)
+    const shown = modelsExpanded ? groups : groups.slice(0, HD_MODEL_ROWS)
     const listEl = hdEl('div', { className: 'op-hd-models' })
+
     for (let i = 0; i < shown.length; i += 1) {
-      const m = shown[i]
-      const cachePart = m.cacheHitRate !== null ? ` · ${Math.round(m.cacheHitRate * 100)}% ${t('hdCacheShort')}` : ''
-      const splitText = `${hdFormatTokens(m.inputDisplay)} ${t('hdInShort')} · ${hdFormatTokens(m.output)} ${t('hdOutShort')}${cachePart}`
+      const g = shown[i]
+      const isGroupExpanded = g.multi && expandedGroups.has(g.id)
+      const cachePart = g.cacheHitRate !== null ? ` · ${Math.round(g.cacheHitRate * 100)}% ${t('hdCacheShort')}` : ''
+      const splitText = `${hdFormatTokens(g.inputDisplay)} ${t('hdInShort')} · ${hdFormatTokens(g.output)} ${t('hdOutShort')}${cachePart}`
+
+      const groupWrap = hdEl('div', {
+        className: 'op-hd-model-group',
+        'data-group-id': g.id,
+        'data-multi': g.multi ? '1' : '0',
+        'data-expanded': g.multi ? (isGroupExpanded ? '1' : '0') : null,
+      })
+
+      const rowChildren = [
+        hdApplySwatch(hdEl('span', { className: 'op-hd-model-swatch' }), g.color),
+        hdEl('span', { className: 'op-hd-model-name', text: g.label }),
+      ]
+
+      let toggleBtn = null
+      let tierListEl = null
+
+      if (g.multi) {
+        const toggleAria = hdFormatTierToggleAria(g.baseId, g.tiers.length, isGroupExpanded, lang)
+        const chevSvg = hdSvg('svg', {
+          class: 'op-hd-tier-chev',
+          viewBox: '0 0 12 12',
+          width: '12',
+          height: '12',
+          'aria-hidden': 'true',
+          focusable: 'false',
+        }, [hdSvg('path', { d: 'M4.25 2.75L7.75 6l-3.5 3.25' })])
+        toggleBtn = hdEl('button', {
+          type: 'button',
+          className: 'op-hd-tier-toggle',
+          'aria-expanded': isGroupExpanded ? 'true' : 'false',
+          'aria-label': toggleAria,
+          title: toggleAria,
+        }, [
+          hdEl('span', { className: 'op-hd-tier-count', text: hdFormatTierCount(g.tiers.length, lang) }),
+          chevSvg,
+        ])
+        rowChildren.push(toggleBtn)
+      }
+
+      rowChildren.push(
+        hdEl('span', { className: 'op-hd-model-split', text: splitText }),
+        hdEl('span', { className: 'op-hd-model-share', text: `${g.shareExact}%` }),
+      )
+
       const row = hdEl('div', {
         className: 'op-hd-model',
-        'data-model-id': m.model,
-        title: `${m.rawModel || m.model} · ${m.sessions} ${t('hdUnitSessions')}`,
-      }, [
-        hdApplySwatch(hdEl('span', { className: 'op-hd-model-swatch' }), mcOf(m.model)),
-        hdEl('span', { className: 'op-hd-model-name', text: m.model }),
-        hdEl('span', { className: 'op-hd-model-split', text: splitText }),
-        hdEl('span', { className: 'op-hd-model-share', text: `${m.shareExact}%` }),
-      ])
+        'data-target-kind': 'group-row',
+        'data-group-id': g.id,
+        'data-model-id': g.label,
+        'data-multi': g.multi ? '1' : '0',
+        title: `${g.rawModel || g.label} · ${g.sessions} ${t('hdUnitSessions')}`,
+      }, rowChildren)
       row.addEventListener('click', (ev) => {
         if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
-        setFocus(m.model)
+        setFocus({ kind: 'group', groupId: g.id })
       })
       interactiveTargets.push(row)
-      listEl.appendChild(row)
+      groupWrap.appendChild(row)
+
+      if (g.multi) {
+        tierListEl = hdEl('div', {
+          className: 'op-hd-tier-list',
+          'data-group-id': g.id,
+        })
+        tierListEl.hidden = !isGroupExpanded
+
+        for (let ti = 0; ti < g.tiers.length; ti += 1) {
+          const tier = g.tiers[ti]
+          const badgeText = hdFormatTierBadge(tier.tier, lang)
+          const fillWidth = tier.groupShare > 0
+            ? `${Math.max(3, Math.min(100, tier.groupShare * 100)).toFixed(1)}%`
+            : '0%'
+          const fillEl = hdEl('i', { className: 'op-hd-tier-fill' })
+          fillEl.style.width = fillWidth
+
+          const tierCachePart = tier.cacheHitRate !== null ? ` · ${Math.round(tier.cacheHitRate * 100)}% ${t('hdCacheShort')}` : ''
+          const tierTip = `${g.baseId} · ${badgeText} — ${hdFormatTokens(tier.tokens)} (${tier.groupSharePct}% / ${tier.shareExact}%)${tierCachePart}`
+
+          const tierRow = applyTierSwatch(
+            hdEl('div', {
+              className: 'op-hd-tier-row',
+              'data-target-kind': 'tier-row',
+              'data-group-id': g.id,
+              'data-tier-key': tier.key,
+              'data-model-id': tier.model,
+              'data-tier': tier.tier,
+              'data-step': String(Number(tier.step.toFixed(4))),
+              title: tierTip,
+            }, [
+              hdEl('span', { className: 'op-hd-tier-swatch', 'aria-hidden': 'true' }),
+              hdEl('span', { className: 'op-hd-tier-badge', text: badgeText }),
+              hdEl('span', { className: 'op-hd-tier-bar', 'aria-hidden': 'true' }, [fillEl]),
+              hdEl('span', { className: 'op-hd-tier-tokens', text: hdFormatTokens(tier.tokens) }),
+              hdEl('span', { className: 'op-hd-tier-share', text: `${tier.shareExact}%` }),
+            ]),
+            g.color,
+            tier.color,
+            true,
+          )
+          tierRow.addEventListener('click', (ev) => {
+            if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
+            setFocus({ kind: 'tier', groupId: g.id, tierKey: tier.key })
+          })
+          interactiveTargets.push(tierRow)
+          tierListEl.appendChild(tierRow)
+        }
+
+        toggleBtn.addEventListener('click', (ev) => {
+          if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation()
+          const nextOpen = !expandedGroups.has(g.id)
+          if (nextOpen) expandedGroups.add(g.id)
+          else expandedGroups.delete(g.id)
+          groupWrap.setAttribute('data-expanded', nextOpen ? '1' : '0')
+          toggleBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false')
+          const nextAria = hdFormatTierToggleAria(g.baseId, g.tiers.length, nextOpen, lang)
+          toggleBtn.setAttribute('aria-label', nextAria)
+          toggleBtn.setAttribute('title', nextAria)
+          tierListEl.hidden = !nextOpen
+        })
+
+        groupWrap.appendChild(tierListEl)
+      }
+
+      listEl.appendChild(groupWrap)
     }
 
-    if (models.length > HD_MODEL_ROWS) {
-      const rem = models.length - HD_MODEL_ROWS
+    if (groups.length > HD_MODEL_ROWS) {
+      const rem = groups.length - HD_MODEL_ROWS
       listEl.appendChild(hdEl('button', {
         type: 'button',
         className: 'op-hd-models-more',
@@ -1900,11 +2555,11 @@ export function createHomeDashboardController(store, ctx) {
     }
 
     wrap.addEventListener('click', () => {
-      if (activeFocus) setFocus('')
+      if (activeFocus) setFocus(null)
     })
 
     updateFocusUi(activeFocus)
-    modelsFocusCtl = { setFocus, getFocus: () => activeFocus }
+    modelsFocusCtl = { setFocus, getFocus: () => (activeFocus ? activeFocus.id : '') }
     wrap.appendChild(listEl)
     return wrap
   }
@@ -2354,6 +3009,8 @@ export function createHomeDashboardController(store, ctx) {
     active = false
     wasHero = false
     lastHeroRef = null
+    focusedModelId = ''
+    expandedGroups.clear()
     if (rafId) {
       if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)
       rafId = 0

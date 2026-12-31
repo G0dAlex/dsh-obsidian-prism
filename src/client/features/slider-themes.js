@@ -51,6 +51,150 @@ const SLIDER_THEMES_IMPL = (() => {
 
   const sweepDurationFor = (theme) => (theme === 'claude' ? CLAUDE_SWEEP_MS : SWEEP_MS)
 
+  // --- Canonical Effort Level Taxonomy (`PR #555` ultra tier + `#563`/`#572` bare CJK 无|無) ---
+  const EFFORT_STOPS = Object.freeze([
+    Object.freeze({ id: 'none', rank: 0, tier: 'off', labelEn: 'Off', labelZh: '无' }),
+    Object.freeze({ id: 'auto', rank: 1, tier: 'auto', labelEn: 'Auto', labelZh: '自动' }),
+    Object.freeze({ id: 'minimal', rank: 2, tier: 'low', labelEn: 'Minimal', labelZh: '极低' }),
+    Object.freeze({ id: 'low', rank: 3, tier: 'low', labelEn: 'Low', labelZh: '低' }),
+    Object.freeze({ id: 'medium', rank: 4, tier: 'medium', labelEn: 'Medium', labelZh: '中' }),
+    Object.freeze({ id: 'high', rank: 5, tier: 'high', labelEn: 'High', labelZh: '高' }),
+    Object.freeze({ id: 'xhigh', rank: 6, tier: 'max', labelEn: 'XHigh', labelZh: '超高' }),
+    Object.freeze({ id: 'max', rank: 7, tier: 'max', labelEn: 'Max', labelZh: '最高' }),
+    Object.freeze({ id: 'ultra', rank: 8, tier: 'ultra', labelEn: 'Ultra', labelZh: '极致' }),
+  ])
+
+  const EFFORT_STOP_BY_ID = Object.freeze(
+    Object.fromEntries(EFFORT_STOPS.map((stop) => [stop.id, stop]))
+  )
+
+  const EFFORT_EXACT_PATTERNS = [
+    ['ultra', /^(?:ultra(?:[\s_-]?think|[\s_-]?high)?|极致|極致|终极|終極|超极致|超極致)$/i],
+    ['max', /^(?:max(?:imum)?|deepest|最高|最大|极限|極限|超深)$/i],
+    ['xhigh', /^(?:x[\s_-]?high|extra[\s_-]?high|very[\s_-]?high|extra|超高|极高|極高)$/i],
+    ['high', /^(?:high|deep|高|深|深度)$/i],
+    ['medium', /^(?:medium|med|mid|balanced|normal|standard|中|中等|均衡|标准|標準)$/i],
+    ['minimal', /^(?:minimal|min|lite|fast|极低|極低|最低|最简|最簡)$/i],
+    ['low', /^(?:low|低|浅|淺|轻|輕)$/i],
+    ['auto', /^(?:auto(?:matic)?|default|自动|自動|默认|默認)$/i],
+    ['none', /^(?:off|none|disabled?|关闭|關閉|不思考|无思考|無思考|无推理|無推理|关闭思考|關閉思考|关闭推理|關閉推理|[无無])$/i],
+  ]
+
+  const matchExactEffortToken = (token) => {
+    const t = String(token || '').trim()
+    if (!t) return ''
+    for (let i = 0; i < EFFORT_EXACT_PATTERNS.length; i += 1) {
+      if (EFFORT_EXACT_PATTERNS[i][1].test(t)) return EFFORT_EXACT_PATTERNS[i][0]
+    }
+    return ''
+  }
+
+  // Matches trailing parenthesized / bracketed effort suffix: `Model (无)`, `Model（無）`, `Claude (Ultra)`
+  const EFFORT_BRACKET_SUFFIX_RE = /[(（\[【]\s*([^()（）\[\]【】]{1,24}?)\s*[)）\]】]\s*$/
+
+  // Matches unseparated effort-keyword prefix + trailing CJK effort token: `推理无`, `思考無`, `推理极致`
+  const EFFORT_CJK_PREFIX_SUFFIX_RE = /(?:推理|思考|思维|思維|深度|强度|強度|等级|等級|模式|预算|預算|effort|thinking|reasoning)\s*(极致|極致|终极|終極|超极致|超極致|最高|最大|超高|极高|極高|中等|极低|極低|自动|自動|关闭|關閉|[高中低无無])\s*$/i
+
+  // Matches separator-delimited trailing effort token: `模型名 无`, `思考 无`, `DeepSeek-V4 Ultra`, `推理:無`
+  const EFFORT_SEP_SUFFIX_RE = /(?:^|[\s·•\-/|,:：，_—–])(ultra(?:[\s_-]?think|[\s_-]?high)?|x[\s_-]?high|extra[\s_-]?high|very[\s_-]?high|max(?:imum)?|deepest|high|deep|medium|med|mid|balanced|normal|standard|minimal|min|lite|fast|low|auto(?:matic)?|default|off|none|disabled?|极致|極致|终极|終極|超极致|超極致|最高|最大|极限|極限|超深|超高|极高|極高|中等|均衡|标准|標準|极低|極低|最低|最简|最簡|自动|自動|默认|默認|关闭思考|關閉思考|关闭推理|關閉推理|关闭|關閉|不思考|无思考|無思考|无推理|無推理|[高中低深浅淺轻輕无無])\s*$/i
+
+  // Bounded fallback scan (deliberately excludes bare `无`/`無` so `无线`/`无限` never false-match)
+  const EFFORT_FALLBACK_PATTERNS = [
+    ['ultra', /\b(?:ultra(?:think)?|ultra[\s_-]?high)\b|极致|極致|终极|終極/i],
+    ['xhigh', /\b(?:x[\s_-]?high|extra[\s_-]?high|very[\s_-]?high|extra)\b|超高|极高|極高/i],
+    ['max', /\b(?:max(?:imum)?|deepest)\b|最高|最大|超深|极限|極限/i],
+    ['high', /\b(?:high|deep)\b|(?:^|[\s·•\-/|,:：，_—–(（\[【])高(?:$|[\s)）\]】])/i],
+    ['medium', /\b(?:medium|med|mid|balanced|normal|standard)\b|中等|均衡|标准|標準|(?:^|[\s·•\-/|,:：，_—–(（\[【])中(?:$|[\s)）\]】])/i],
+    ['minimal', /\b(?:minimal|lite|fast)\b|极低|極低|最低|最简|最簡/i],
+    ['low', /\blow\b|(?:^|[\s·•\-/|,:：，_—–(（\[【])低(?:$|[\s)）\]】])/i],
+    ['auto', /\b(?:auto(?:matic)?|default)\b|自动|自動|默认|默認/i],
+    ['none', /\b(?:off|none|disabled?)\b|关闭思考|關閉思考|关闭推理|關閉推理|关闭|關閉|不思考|无思考|無思考|无推理|無推理/i],
+  ]
+
+  const normalizeEffortText = (raw) => {
+    const s = String(raw ?? '').trim()
+    if (!s) return ''
+
+    const exact = matchExactEffortToken(s)
+    if (exact) return exact
+
+    const bracketMatch = EFFORT_BRACKET_SUFFIX_RE.exec(s)
+    if (bracketMatch) {
+      const innerRaw = String(bracketMatch[1] || '').trim()
+      if (innerRaw && innerRaw.length < s.length) {
+        const inner = normalizeEffortText(innerRaw)
+        if (inner) return inner
+      }
+    }
+
+    const cjkPrefixMatch = EFFORT_CJK_PREFIX_SUFFIX_RE.exec(s)
+    if (cjkPrefixMatch) {
+      const suff = matchExactEffortToken(cjkPrefixMatch[1])
+      if (suff) return suff
+    }
+
+    const sepMatch = EFFORT_SEP_SUFFIX_RE.exec(s)
+    if (sepMatch) {
+      const suff = matchExactEffortToken(sepMatch[1])
+      if (suff) return suff
+    }
+
+    for (let i = 0; i < EFFORT_FALLBACK_PATTERNS.length; i += 1) {
+      if (EFFORT_FALLBACK_PATTERNS[i][1].test(s)) return EFFORT_FALLBACK_PATTERNS[i][0]
+    }
+    return ''
+  }
+
+  const normalizeEffortLevel = (input) => {
+    if (input === null || input === undefined) return ''
+    if (typeof input === 'object') {
+      const fromId = normalizeEffortText(input.id)
+      if (fromId) return fromId
+      const fromName = normalizeEffortText(input.name ?? input.label ?? input.title)
+      if (fromName) return fromName
+      return ''
+    }
+    return normalizeEffortText(input)
+  }
+
+  const isOffEffort = (input) => normalizeEffortLevel(input) === 'none'
+
+  const resolveEffortRank = (input) => {
+    const key = normalizeEffortLevel(input)
+    return key && EFFORT_STOP_BY_ID[key] ? EFFORT_STOP_BY_ID[key].rank : -1
+  }
+
+  const formatEffortLabel = (input, locale = 'en') => {
+    const key = normalizeEffortLevel(input)
+    const isZh = String(locale || '').toLowerCase().startsWith('zh')
+    if (key && EFFORT_STOP_BY_ID[key]) {
+      return isZh ? EFFORT_STOP_BY_ID[key].labelZh : EFFORT_STOP_BY_ID[key].labelEn
+    }
+    if (input && typeof input === 'object') {
+      return String(input.name ?? input.label ?? input.id ?? '').trim()
+    }
+    return String(input ?? '').trim()
+  }
+
+  // PR #573: Even when ambientIntensity === 0, keep functional track fills and crystal bars
+  // clearly visible while dimming only purely decorative outer ambient bloom.
+  const resolveAmbientOptics = (ambientIntensity) => {
+    let pct = 100
+    if (ambientIntensity !== undefined && ambientIntensity !== null && ambientIntensity !== '') {
+      const n = Number(ambientIntensity)
+      if (Number.isFinite(n)) pct = n < 0 ? 0 : n > 100 ? 100 : n
+    }
+    const ambientRatio = pct / 100
+    const isZero = pct <= 0
+    return {
+      ambientRatio,
+      isZero,
+      glowScale: ambientRatio,
+      trackFillOpacity: Math.round((0.82 + 0.18 * ambientRatio) * 1000) / 1000,
+      canvasFloor: isZero ? 0.45 : (ambientRatio < 0.25 ? 0.38 : 0.26),
+    }
+  }
+
   // --- Claude Ultracode 6-row Pixel-Matrix precomputed tables ---
   const claudeRowWaves = []
   for (let r = 0; r < 6; r += 1) {
@@ -145,7 +289,7 @@ const SLIDER_THEMES_IMPL = (() => {
         ? [[0, 'rgba(112,78,162,0)'], [s1, 'rgba(112,78,162,0)'], [s2, 'rgba(118,84,169,0.3)'], [1, 'rgba(116,84,170,0.75)']]
         : [[0, 'rgba(142,118,192,0)'], [s1, 'rgba(142,118,192,0)'], [s2, 'rgba(142,118,192,0.45)'], [1, 'rgba(142,118,192,1)']]
     )
-    ctx.globalAlpha = strength
+    ctx.globalAlpha = Math.max(0.55, strength)
     ctx.fillStyle = wash
     ctx.fillRect(0, 0, w, h)
 
@@ -609,19 +753,26 @@ const SLIDER_THEMES_IMPL = (() => {
     ctx.globalAlpha = 1
   }
 
-  const paintThemedSliderCanvas = (theme, ctx, w, h, dark, progress, timeSec, intensity) => {
+  const paintThemedSliderCanvas = (theme, ctx, w, h, dark, progress, timeSec, intensity, opts = null) => {
     if (!ctx) return
     ctx.clearRect(0, 0, w, h)
-    if (intensity <= 0 || w <= 0 || h <= 0) return
+    if (w <= 0 || h <= 0) return
+    const ambientOptics = opts && opts.ambientIntensity !== undefined
+      ? resolveAmbientOptics(opts.ambientIntensity)
+      : null
+    const effectiveIntensity = (!opts?.isOff && ambientOptics && ambientOptics.isZero)
+      ? Math.max(Number(intensity) || 0, ambientOptics.canvasFloor)
+      : (Number(intensity) || 0)
+    if (effectiveIntensity <= 0) return
     switch (theme) {
-      case 'claude': paintClaude(ctx, w, h, dark, progress, timeSec, intensity); break
-      case 'gemini': paintGemini(ctx, w, h, dark, progress, timeSec, intensity); break
-      case 'deepseek': paintDeepSeek(ctx, w, h, dark, progress, timeSec, intensity); break
-      case 'xiaomi': paintXiaomi(ctx, w, h, dark, progress, timeSec, intensity); break
-      case 'qwen': paintQwen(ctx, w, h, dark, progress, timeSec, intensity); break
-      case 'openai': paintOpenAI(ctx, w, h, dark, progress, timeSec, intensity); break
-      case 'kimi': paintKimi(ctx, w, h, dark, progress, timeSec, intensity); break
-      case 'zcode': paintZcode(ctx, w, h, dark, progress, timeSec, intensity); break
+      case 'claude': paintClaude(ctx, w, h, dark, progress, timeSec, effectiveIntensity); break
+      case 'gemini': paintGemini(ctx, w, h, dark, progress, timeSec, effectiveIntensity); break
+      case 'deepseek': paintDeepSeek(ctx, w, h, dark, progress, timeSec, effectiveIntensity); break
+      case 'xiaomi': paintXiaomi(ctx, w, h, dark, progress, timeSec, effectiveIntensity); break
+      case 'qwen': paintQwen(ctx, w, h, dark, progress, timeSec, effectiveIntensity); break
+      case 'openai': paintOpenAI(ctx, w, h, dark, progress, timeSec, effectiveIntensity); break
+      case 'kimi': paintKimi(ctx, w, h, dark, progress, timeSec, effectiveIntensity); break
+      case 'zcode': paintZcode(ctx, w, h, dark, progress, timeSec, effectiveIntensity); break
       default: break
     }
   }
@@ -633,8 +784,11 @@ const SLIDER_THEMES_IMPL = (() => {
       : (opts && opts.isClaude ? 'claude' : 'codex')
     const count = opts && Number.isFinite(opts.count) ? opts.count : 0
     const hasOffFirst = Boolean(opts && opts.hasOffFirst)
+    const ambientOptics = resolveAmbientOptics(opts?.ambientIntensity)
+    const effortId = normalizeEffortLevel(level)
+    const offByFn = typeof isOffFn === 'function' ? Boolean(isOffFn(level)) : false
 
-    if (isOffFn(level)) {
+    if (offByFn || effortId === 'none') {
       return {
         pct: clamped,
         energy: 0,
@@ -650,6 +804,10 @@ const SLIDER_THEMES_IMPL = (() => {
           : 'linear-gradient(90deg, rgb(77,147,248), rgb(77,147,248))',
         textColor: '',
         tier: 'off',
+        effortId: 'none',
+        isUltra: false,
+        trackFillOpacity: 0,
+        glowOpacity: 0,
         theme,
       }
     }
@@ -660,33 +818,50 @@ const SLIDER_THEMES_IMPL = (() => {
       : 1 / 3
     const energyEnd = isCanvas ? (energyStart + 1) / 2 : 2 / 3
 
-    const energy = clamped <= energyStart
+    const isUltra = effortId === 'ultra'
+    const baseEnergy = clamped <= energyStart
       ? 0
       : clamped >= 1
         ? 1
         : clamp01((clamped - energyStart) / Math.max(1e-6, 1 - energyStart))
+    const energy = isUltra ? Math.max(0.95, baseEnergy) : baseEnergy
 
-    const tier = clamped >= 0.85 ? 'max' : clamped >= 0.55 ? 'high' : clamped >= 0.25 ? 'medium' : 'low'
+    const tier = effortId && EFFORT_STOP_BY_ID[effortId]
+      ? EFFORT_STOP_BY_ID[effortId].tier
+      : (clamped >= 0.85 ? 'max' : clamped >= 0.55 ? 'high' : clamped >= 0.25 ? 'medium' : 'low')
+
+    const glowOpacity = Math.round(energy * (isUltra ? 1 : 0.92) * ambientOptics.glowScale * 1000) / 1000
+    const trackFillOpacity = ambientOptics.trackFillOpacity
 
     if (theme === 'claude') {
       const SLATE = [113, 113, 122]
       const LAV = [167, 139, 250]
       const DEEP = [112, 78, 162]
-      const endColor = clamped <= energyStart + 1e-6
-        ? 'rgb(113,113,122)'
-        : clamped <= energyEnd + 1e-6
-          ? mixRgbArr(SLATE, LAV, (clamped - energyStart) / Math.max(1e-6, energyEnd - energyStart))
-          : mixRgbArr(LAV, DEEP, (clamped - energyEnd) / Math.max(1e-6, 1 - energyEnd))
-      const fillGradient = clamped <= 0.05
-        ? 'linear-gradient(90deg, rgba(142,118,192,0.16), rgba(142,118,192,0.16))'
-        : `linear-gradient(90deg, rgba(142,118,192,0.25), ${endColor})`
-      const textColor = clamped >= 0.85
-        ? '#C4B5FD'
-        : clamped >= 0.35
-          ? '#A78BFA'
-          : mixRgbArr([148, 163, 184], [196, 181, 253], energy)
-      const fxIntensity = energy <= 0 ? 0 : Math.round(Math.pow(energy, 1.5) * 1000) / 1000
-      const fxSpeed = Math.min(1, Math.max(0.18, energy))
+      const ULTRA = [192, 132, 252]
+      const endColor = isUltra
+        ? mixRgbArr(DEEP, ULTRA, 0.72)
+        : clamped <= energyStart + 1e-6
+          ? 'rgb(113,113,122)'
+          : clamped <= energyEnd + 1e-6
+            ? mixRgbArr(SLATE, LAV, (clamped - energyStart) / Math.max(1e-6, energyEnd - energyStart))
+            : mixRgbArr(LAV, DEEP, (clamped - energyEnd) / Math.max(1e-6, 1 - energyEnd))
+      const fillGradient = isUltra
+        ? `linear-gradient(90deg, rgba(142,118,192,0.52), ${endColor})`
+        : clamped <= 0.05
+          ? 'linear-gradient(90deg, rgba(142,118,192,0.44), rgba(167,139,250,0.56))'
+          : `linear-gradient(90deg, rgba(142,118,192,0.34), ${endColor})`
+      const textColor = isUltra
+        ? '#E9D5FF'
+        : clamped >= 0.85
+          ? '#C4B5FD'
+          : clamped >= 0.35
+            ? '#A78BFA'
+            : mixRgbArr([148, 163, 184], [196, 181, 253], energy)
+      const rawFx = energy <= 0 ? 0 : Math.round(Math.pow(energy, 1.5) * 1000) / 1000
+      const fxIntensity = isUltra
+        ? Math.max(0.95, rawFx)
+        : (ambientOptics.isZero ? Math.max(ambientOptics.canvasFloor, rawFx) : rawFx)
+      const fxSpeed = Math.min(1.15, Math.max(0.18, isUltra ? 1.1 : energy))
       return {
         pct: clamped,
         energy,
@@ -696,26 +871,36 @@ const SLIDER_THEMES_IMPL = (() => {
         claudeSpeed: fxSpeed,
         starOpacity: 0,
         starCount: 0,
-        speedRate: Math.min(2, Math.max(0.35, 2 * energy)),
+        speedRate: Math.min(2.2, Math.max(0.35, 2 * energy)),
         fillGradient,
         textColor,
         tier,
+        effortId,
+        isUltra,
+        trackFillOpacity,
+        glowOpacity,
         theme,
       }
     }
 
     if (theme === 'gemini') {
-      // Iconic Google 4-color chromatic prism spectrum
-      const fillGradient = 'linear-gradient(90deg, #4285F4 0%, #9B72CB 34%, #EA4335 66%, #FBBC04 88%, #34A853 100%)'
-      const textColor = clamped >= 0.85
-        ? '#FBBF24'
-        : clamped >= 0.55
-          ? '#F472B6'
-          : clamped >= 0.25
-            ? '#A78BFA'
-            : '#60A5FA'
-      const fxIntensity = Math.max(0.28, Math.pow(Math.max(0.15, energy), 0.85))
-      const fxSpeed = 0.45 + 0.95 * energy
+      // Iconic Google 4-color chromatic prism spectrum (and Orchestrator crystal bar)
+      const fillGradient = isUltra
+        ? 'linear-gradient(90deg, #4285F4 0%, #A855F7 28%, #EC4899 54%, #FBBC04 80%, #34A853 100%)'
+        : 'linear-gradient(90deg, #4285F4 0%, #9B72CB 34%, #EA4335 66%, #FBBC04 88%, #34A853 100%)'
+      const textColor = isUltra
+        ? '#FDE047'
+        : clamped >= 0.85
+          ? '#FBBF24'
+          : clamped >= 0.55
+            ? '#F472B6'
+            : clamped >= 0.25
+              ? '#A78BFA'
+              : '#60A5FA'
+      const fxIntensity = isUltra
+        ? 1
+        : Math.max(ambientOptics.canvasFloor, 0.28, Math.pow(Math.max(0.15, energy), 0.85))
+      const fxSpeed = (isUltra ? 1.48 : 0.45 + 0.95 * energy)
       return {
         pct: clamped,
         energy: Math.max(0.25, energy),
@@ -725,20 +910,24 @@ const SLIDER_THEMES_IMPL = (() => {
         claudeSpeed: fxSpeed,
         starOpacity: 0,
         starCount: 0,
-        speedRate: 0.7 + 1.3 * energy,
+        speedRate: (isUltra ? 2.15 : 0.7 + 1.3 * energy),
         fillGradient,
         textColor,
         tier,
+        effortId,
+        isUltra,
+        trackFillOpacity,
+        glowOpacity,
         theme,
       }
     }
 
     if (theme === 'deepseek') {
-      const endCol = mixRgbArr([29, 78, 216], [56, 189, 248], clamped)
+      const endCol = isUltra ? 'rgb(125,211,252)' : mixRgbArr([29, 78, 216], [56, 189, 248], clamped)
       const fillGradient = `linear-gradient(90deg, #1E3A8A, ${endCol})`
-      const textColor = mixRgbArr([96, 165, 250], [56, 189, 248], clamped)
-      const fxIntensity = Math.max(0.25, Math.pow(Math.max(0.15, energy), 0.9))
-      const fxSpeed = 0.45 + 0.95 * energy
+      const textColor = isUltra ? '#7DD3FC' : mixRgbArr([96, 165, 250], [56, 189, 248], clamped)
+      const fxIntensity = isUltra ? 1 : Math.max(ambientOptics.canvasFloor, 0.25, Math.pow(Math.max(0.15, energy), 0.9))
+      const fxSpeed = isUltra ? 1.45 : 0.45 + 0.95 * energy
       return {
         pct: clamped,
         energy: Math.max(0.20, energy),
@@ -748,20 +937,24 @@ const SLIDER_THEMES_IMPL = (() => {
         claudeSpeed: fxSpeed,
         starOpacity: 0,
         starCount: 0,
-        speedRate: 0.65 + 1.2 * energy,
+        speedRate: isUltra ? 2.0 : 0.65 + 1.2 * energy,
         fillGradient,
         textColor,
         tier,
+        effortId,
+        isUltra,
+        trackFillOpacity,
+        glowOpacity,
         theme,
       }
     }
 
     if (theme === 'xiaomi') {
-      const endCol = mixRgbArr([234, 88, 12], [251, 191, 36], clamped)
+      const endCol = isUltra ? 'rgb(253,224,71)' : mixRgbArr([234, 88, 12], [251, 191, 36], clamped)
       const fillGradient = `linear-gradient(90deg, #7C2D12, ${endCol})`
-      const textColor = mixRgbArr([251, 146, 60], [251, 191, 36], clamped)
-      const fxIntensity = Math.max(0.26, Math.pow(Math.max(0.15, energy), 0.9))
-      const fxSpeed = 0.55 + 1.25 * energy
+      const textColor = isUltra ? '#FDE047' : mixRgbArr([251, 146, 60], [251, 191, 36], clamped)
+      const fxIntensity = isUltra ? 1 : Math.max(ambientOptics.canvasFloor, 0.26, Math.pow(Math.max(0.15, energy), 0.9))
+      const fxSpeed = isUltra ? 1.85 : 0.55 + 1.25 * energy
       return {
         pct: clamped,
         energy: Math.max(0.22, energy),
@@ -771,20 +964,24 @@ const SLIDER_THEMES_IMPL = (() => {
         claudeSpeed: fxSpeed,
         starOpacity: 0,
         starCount: 0,
-        speedRate: 0.8 + 1.2 * energy,
+        speedRate: isUltra ? 2.15 : 0.8 + 1.2 * energy,
         fillGradient,
         textColor,
         tier,
+        effortId,
+        isUltra,
+        trackFillOpacity,
+        glowOpacity,
         theme,
       }
     }
 
     if (theme === 'qwen') {
-      const endCol = mixRgbArr([124, 58, 237], [34, 211, 238], clamped)
+      const endCol = isUltra ? 'rgb(103,232,249)' : mixRgbArr([124, 58, 237], [34, 211, 238], clamped)
       const fillGradient = `linear-gradient(90deg, #312E81, ${endCol})`
-      const textColor = mixRgbArr([167, 139, 250], [34, 211, 238], clamped)
-      const fxIntensity = Math.max(0.26, Math.pow(Math.max(0.15, energy), 0.9))
-      const fxSpeed = 0.48 + 0.95 * energy
+      const textColor = isUltra ? '#67E8F9' : mixRgbArr([167, 139, 250], [34, 211, 238], clamped)
+      const fxIntensity = isUltra ? 1 : Math.max(ambientOptics.canvasFloor, 0.26, Math.pow(Math.max(0.15, energy), 0.9))
+      const fxSpeed = isUltra ? 1.48 : 0.48 + 0.95 * energy
       return {
         pct: clamped,
         energy: Math.max(0.22, energy),
@@ -794,20 +991,24 @@ const SLIDER_THEMES_IMPL = (() => {
         claudeSpeed: fxSpeed,
         starOpacity: 0,
         starCount: 0,
-        speedRate: 0.7 + 1.2 * energy,
+        speedRate: isUltra ? 2.05 : 0.7 + 1.2 * energy,
         fillGradient,
         textColor,
         tier,
+        effortId,
+        isUltra,
+        trackFillOpacity,
+        glowOpacity,
         theme,
       }
     }
 
     if (theme === 'openai') {
-      const endCol = mixRgbArr([16, 185, 129], [110, 231, 183], clamped)
+      const endCol = isUltra ? 'rgb(167,243,208)' : mixRgbArr([16, 185, 129], [110, 231, 183], clamped)
       const fillGradient = `linear-gradient(90deg, #064E3B, ${endCol})`
-      const textColor = mixRgbArr([52, 211, 153], [110, 231, 183], clamped)
-      const fxIntensity = Math.max(0.26, Math.pow(Math.max(0.15, energy), 0.9))
-      const fxSpeed = 0.50 + 1.0 * energy
+      const textColor = isUltra ? '#A7F3D0' : mixRgbArr([52, 211, 153], [110, 231, 183], clamped)
+      const fxIntensity = isUltra ? 1 : Math.max(ambientOptics.canvasFloor, 0.26, Math.pow(Math.max(0.15, energy), 0.9))
+      const fxSpeed = isUltra ? 1.55 : 0.50 + 1.0 * energy
       return {
         pct: clamped,
         energy: Math.max(0.22, energy),
@@ -817,20 +1018,24 @@ const SLIDER_THEMES_IMPL = (() => {
         claudeSpeed: fxSpeed,
         starOpacity: 0,
         starCount: 0,
-        speedRate: 0.7 + 1.2 * energy,
+        speedRate: isUltra ? 2.05 : 0.7 + 1.2 * energy,
         fillGradient,
         textColor,
         tier,
+        effortId,
+        isUltra,
+        trackFillOpacity,
+        glowOpacity,
         theme,
       }
     }
 
     if (theme === 'kimi') {
-      const endCol = mixRgbArr([100, 116, 139], [226, 232, 240], clamped)
+      const endCol = isUltra ? 'rgb(248,250,252)' : mixRgbArr([100, 116, 139], [226, 232, 240], clamped)
       const fillGradient = `linear-gradient(90deg, #1E293B, ${endCol})`
-      const textColor = mixRgbArr([148, 163, 184], [226, 232, 240], clamped)
-      const fxIntensity = Math.max(0.26, Math.pow(Math.max(0.15, energy), 0.9))
-      const fxSpeed = 0.40 + 0.75 * energy
+      const textColor = isUltra ? '#F8FAFC' : mixRgbArr([148, 163, 184], [226, 232, 240], clamped)
+      const fxIntensity = isUltra ? 1 : Math.max(ambientOptics.canvasFloor, 0.26, Math.pow(Math.max(0.15, energy), 0.9))
+      const fxSpeed = isUltra ? 1.2 : 0.40 + 0.75 * energy
       return {
         pct: clamped,
         energy: Math.max(0.20, energy),
@@ -840,20 +1045,24 @@ const SLIDER_THEMES_IMPL = (() => {
         claudeSpeed: fxSpeed,
         starOpacity: 0,
         starCount: 0,
-        speedRate: 0.6 + 1.0 * energy,
+        speedRate: isUltra ? 1.75 : 0.6 + 1.0 * energy,
         fillGradient,
         textColor,
         tier,
+        effortId,
+        isUltra,
+        trackFillOpacity,
+        glowOpacity,
         theme,
       }
     }
 
     if (theme === 'zcode') {
-      const endCol = mixRgbArr([37, 99, 235], [147, 197, 253], clamped)
+      const endCol = isUltra ? 'rgb(191,219,254)' : mixRgbArr([37, 99, 235], [147, 197, 253], clamped)
       const fillGradient = `linear-gradient(90deg, #172554, ${endCol})`
-      const textColor = mixRgbArr([96, 165, 250], [147, 197, 253], clamped)
-      const fxIntensity = Math.max(0.26, Math.pow(Math.max(0.15, energy), 0.9))
-      const fxSpeed = 0.45 + 0.95 * energy
+      const textColor = isUltra ? '#BFDBFE' : mixRgbArr([96, 165, 250], [147, 197, 253], clamped)
+      const fxIntensity = isUltra ? 1 : Math.max(ambientOptics.canvasFloor, 0.26, Math.pow(Math.max(0.15, energy), 0.9))
+      const fxSpeed = isUltra ? 1.48 : 0.45 + 0.95 * energy
       return {
         pct: clamped,
         energy: Math.max(0.20, energy),
@@ -863,34 +1072,45 @@ const SLIDER_THEMES_IMPL = (() => {
         claudeSpeed: fxSpeed,
         starOpacity: 0,
         starCount: 0,
-        speedRate: 0.65 + 1.15 * energy,
+        speedRate: isUltra ? 1.95 : 0.65 + 1.15 * energy,
         fillGradient,
         textColor,
         tier,
+        effortId,
+        isUltra,
+        trackFillOpacity,
+        glowOpacity,
         theme,
       }
     }
 
-    // Default / Other models (`codex`): Classic Blue -> Violet Cosmic Nebula + 22 Flowing Stars
+    // Default / Other models (`codex`): Classic Blue -> Violet Cosmic Nebula (+ radiant magenta/amethyst apex for `ultra`)
     const BLUE = [77, 147, 248]
     const VIOLET = [147, 51, 234]
     const DEEP = [76, 29, 149]
+    const ULTRA_APEX = [192, 38, 211]
     const TEXT_VIOLET = [139, 92, 246]
     let endColor
-    if (clamped <= energyStart) {
+    if (isUltra) {
+      endColor = mixRgbArr(VIOLET, ULTRA_APEX, 0.85)
+    } else if (clamped <= energyStart) {
       endColor = 'rgb(77,147,248)'
     } else if (clamped <= energyEnd) {
       endColor = mixRgbArr(BLUE, VIOLET, (clamped - energyStart) / (1 / 3))
     } else {
       endColor = mixRgbArr(VIOLET, DEEP, (clamped - energyEnd) / (1 / 3))
     }
-    const fillGradient = `linear-gradient(90deg, rgb(77,147,248), ${endColor})`
-    const textColor = clamped <= energyStart
-      ? '#4D93F8'
-      : mixRgbArr(BLUE, TEXT_VIOLET, energy)
+    const fillGradient = isUltra
+      ? `linear-gradient(90deg, rgb(77,147,248), rgb(147,51,234) 58%, ${endColor})`
+      : `linear-gradient(90deg, rgb(77,147,248), ${endColor})`
+    const textColor = isUltra
+      ? '#E879F9'
+      : clamped <= energyStart
+        ? '#4D93F8'
+        : mixRgbArr(BLUE, TEXT_VIOLET, energy)
     const starOpacity = energy <= 0 ? 0 : Math.min(1, 0.60 + energy * 0.40)
-    const starCount = energy <= 0 ? 0 : Math.max(1, Math.round(energy * starTotal))
-    const speedRate = Math.min(2, Math.max(0.55, 3 * clamped - 1))
+    const starCount = energy <= 0 ? 0 : (isUltra ? starTotal : Math.max(1, Math.round(energy * starTotal)))
+    const speedRate = isUltra ? 2.2 : Math.min(2, Math.max(0.55, 3 * clamped - 1))
     return {
       pct: clamped,
       energy,
@@ -904,11 +1124,21 @@ const SLIDER_THEMES_IMPL = (() => {
       fillGradient,
       textColor,
       tier,
+      effortId,
+      isUltra,
+      trackFillOpacity,
+      glowOpacity,
       theme: 'codex',
     }
   }
 
   return {
+    EFFORT_STOPS,
+    normalizeEffortLevel,
+    isOffEffort,
+    resolveEffortRank,
+    formatEffortLabel,
+    resolveAmbientOptics,
     resolveSliderTheme,
     usesCanvasFx,
     sweepDurationFor,
@@ -916,6 +1146,28 @@ const SLIDER_THEMES_IMPL = (() => {
     computeThemedVisuals,
   }
 })()
+
+export const SLIDER_EFFORT_STOPS = SLIDER_THEMES_IMPL.EFFORT_STOPS
+
+export function normalizeSliderEffortLevel(input) {
+  return SLIDER_THEMES_IMPL.normalizeEffortLevel(input)
+}
+
+export function isSliderOffEffortLevel(input) {
+  return SLIDER_THEMES_IMPL.isOffEffort(input)
+}
+
+export function resolveSliderEffortRank(input) {
+  return SLIDER_THEMES_IMPL.resolveEffortRank(input)
+}
+
+export function formatSliderEffortLabel(input, locale = 'en') {
+  return SLIDER_THEMES_IMPL.formatEffortLabel(input, locale)
+}
+
+export function resolveSliderAmbientOptics(ambientIntensity) {
+  return SLIDER_THEMES_IMPL.resolveAmbientOptics(ambientIntensity)
+}
 
 export function resolveSliderTheme(brand) {
   return SLIDER_THEMES_IMPL.resolveSliderTheme(brand)
@@ -929,8 +1181,8 @@ export function sweepDurationForTheme(theme) {
   return SLIDER_THEMES_IMPL.sweepDurationFor(theme)
 }
 
-export function paintThemedSliderCanvas(theme, ctx, w, h, dark, progress, timeSec, intensity) {
-  return SLIDER_THEMES_IMPL.paintThemedSliderCanvas(theme, ctx, w, h, dark, progress, timeSec, intensity)
+export function paintThemedSliderCanvas(theme, ctx, w, h, dark, progress, timeSec, intensity, opts = null) {
+  return SLIDER_THEMES_IMPL.paintThemedSliderCanvas(theme, ctx, w, h, dark, progress, timeSec, intensity, opts)
 }
 
 export function computeThemedSliderVisuals(pct, level, isOffFn, starTotal, opts = null) {

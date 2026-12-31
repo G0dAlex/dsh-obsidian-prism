@@ -2299,6 +2299,12 @@ export function createStudioPanel(store, services = {}) {
           ['prism', t('optBubblePrism')],
           ['aura', t('optBubbleAura')],
         ], (v) => store.update({ bubbleStyle: v })),
+        renderSegmented(t('lblSpinnerTone'), t('descSpinnerTone'), cfg.spinnerTone || 'accent', [
+          ['accent', t('optSpinnerAccent')],
+          ['prism', t('optSpinnerPrism')],
+          ['camp', t('optSpinnerCamp')],
+          ['mono', t('optSpinnerMono')],
+        ], (v) => store.update({ spinnerTone: v })),
         renderSegmented(t('lblCornerStyle'), t('descCornerStyle'), cfg.cornerStyle, [
           ['sharp', t('optCornerSharp')],
           ['balanced', t('optCornerBalanced')],
@@ -2315,6 +2321,18 @@ export function createStudioPanel(store, services = {}) {
           ['inter', t('optFontInter')],
           ['harmony', t('optFontHarmony')],
         ], (v) => store.update({ chatFont: v })),
+        renderSegmented(t('lblChatFontSize'), t('descChatFontSize'), cfg.chatFontSize || 'default', [
+          ['default', t('optFontDefault')],
+          ['14', '14px'],
+          ['15', '15px'],
+          ['16', '16px'],
+          ['18', '18px'],
+        ], (v) => store.update({ chatFontSize: v })),
+        renderSegmented(t('lblChatFontWeight'), t('descChatFontWeight'), cfg.chatFontWeight || 'default', [
+          ['default', t('optFontDefault')],
+          ['normal', t('optWeightNormal')],
+          ['medium', t('optWeightMedium')],
+        ], (v) => store.update({ chatFontWeight: v })),
         renderSegmented(t('lblCodeFont'), t('descCodeFont'), cfg.codeFont, [
           ['default', t('optFontDefault')],
           ['jetbrains', t('optCodeJetbrains')],
@@ -2624,7 +2642,28 @@ export function createStudioPanel(store, services = {}) {
           ['full', t('optRippleFull')],
         ], (v) => store.update({ rippleMode: v })),
         renderSlider(t('lblAmbientIntensity'), cfg.ambientIntensity ?? 100, 0, 100, '%', (v) => store.update({ ambientIntensity: v })),
-        renderToggle(t('lblPrismRim'), t('descPrismRim'), cfg.prismRim, (v) => store.update({ prismRim: v })),
+        renderSegmented(
+          t('lblPrismRim'),
+          t('descPrismRim'),
+          cfg.prismRim ? (cfg.prismRimIntensity || 'subtle') : 'off',
+          [
+            ['off', t('optRimOff')],
+            ['subtle', t('optRimSubtle')],
+            ['vivid', t('optRimVivid')],
+          ],
+          (v) => store.update(v === 'off' ? { prismRim: false } : { prismRim: true, prismRimIntensity: v }),
+        ),
+        renderSegmented(
+          t('lblPrismRimTone'),
+          t('descPrismRimTone'),
+          cfg.prismRimTone || 'prism',
+          [
+            ['prism', t('optRimTonePrism')],
+            ['silver', t('optRimToneSilver')],
+            ['camp', t('optRimToneCamp')],
+          ],
+          (v) => store.update({ prismRimTone: v }),
+        ),
         renderToggle(t('lblSmoothCaret'), t('descSmoothCaret'), cfg.smoothCaret, (v) => store.update({ smoothCaret: v })),
         renderToggle(t('lblSpringMotion'), t('descSpringMotion'), cfg.springMotion, (v) => store.update({ springMotion: v })),
         renderToggle(t('lblBatterySaver'), t('descBatterySaver'), cfg.batterySaver, (v) => store.update({ batterySaver: v })),
@@ -2647,6 +2686,11 @@ export function createStudioPanel(store, services = {}) {
           renderToggle(t('lblOverviewLayoutPush'), t('descOverviewLayoutPush'), cfg.overviewLayoutPush !== false, (v) => store.update({ overviewLayoutPush: v })),
           renderToggle(t('lblOverlayScrollbar'), t('descOverlayScrollbar'), cfg.overlayScrollbar !== false, (v) => store.update({ overlayScrollbar: v })),
           renderToggle(t('lblAgHeader'), t('descAgHeader'), cfg.antigravityHeader !== false, (v) => store.update({ antigravityHeader: v })),
+          renderSegmented(t('lblTitlebarIconBlend'), t('descTitlebarIconBlend'), cfg.titlebarIconBlend || 'off', [
+            ['off', t('optTitlebarBlendOff')],
+            ['subtle', t('optTitlebarBlendSubtle')],
+            ['mono', t('optTitlebarBlendMono')],
+          ], (v) => store.update({ titlebarIconBlend: v })),
           renderToggle(t('lblNavRail'), t('descNavRail'), cfg.navRail !== false, (v) => store.update({ navRail: v })),
           renderToggle(t('lblConvReorder'), t('descConvReorder'), cfg.convReorder !== false, (v) => store.update({ convReorder: v })),
         ]),

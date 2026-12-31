@@ -20,6 +20,7 @@ import { createWallpaperController } from './features/wallpaper.js'
 import { createHomePlaqueController } from './features/home-plaque.js'
 import { createVisualAccentsController } from './features/visual-accents.js'
 import { createConvReorderController } from './features/conv-reorder.js'
+import { createSidebarLocateController } from './features/sidebar-locate.js'
 import { createPixelMascotsController } from './features/pixel-mascots.js'
 import { createWorkbenchEnhancer } from './features/workbench-enhancer.js'
 import { attachModelPickerController } from './features/model-picker.js'
@@ -133,6 +134,7 @@ export function createClientPlugin(React, bundledCss, version, buildHash = (type
           const homePlaque = createHomePlaqueController(store, wallpaper)
           const visualAccents = createVisualAccentsController(store)
           const convReorder = createConvReorderController(store)
+          const sidebarLocate = createSidebarLocateController(store, ctx)
           const convAura = createConvAuraController(store, ctx)
           const markdownStGuard = createMarkdownSingleTildeController(store)
           const chatFileChips = createChatFileChipsController(store, { ctx })
@@ -254,6 +256,7 @@ export function createClientPlugin(React, bundledCss, version, buildHash = (type
             try { chatFileChips.dispose() } catch { /* ignore */ }
             try { markdownStGuard.dispose() } catch { /* ignore */ }
             try { convAura.dispose() } catch { /* ignore */ }
+            try { sidebarLocate.dispose() } catch { /* ignore */ }
             try { convReorder.dispose() } catch { /* ignore */ }
             try { visualAccents.dispose() } catch { /* ignore */ }
             try { homePlaque.dispose() } catch { /* ignore */ }

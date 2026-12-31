@@ -38,7 +38,7 @@ body:
     attributes:
       label: 插件版本 / dsh-obsidian-prism Version
       description: Prism 控制中心顶部或 `package.json` 中的版本号 / Shown in Prism Dock header or `package.json`
-      placeholder: "v1.2.16"
+      placeholder: "v1.2.17"
     validations:
       required: true
 

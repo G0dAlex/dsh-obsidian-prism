@@ -16,6 +16,14 @@ import { createTranslator } from '../../shared/i18n.js'
 const AG_HEADER_SLOT = 'conversation.session.header.utilities'
 const AG_SLOT_THEME = 'dsh-obsidian-prism:ag-theme'
 const AG_SLOT_PRISM = 'dsh-obsidian-prism:ag-prism'
+const AG_HDR_EXT_ATTR = 'data-op-hdr-ext'
+const AG_BLEND_HTML_ATTR = 'data-dsh-prism-titlebar-blend'
+
+const AG_NATIVE_SLOT_ITEM_RE = /^(?:@?deepseek-ai\/|dsh-(?:core(?:[:/-]|$)|client-|builtin(?:[:/-]|$)|native(?:[:/-]|$)|header-|session-|conversation-|copy(?:[:/-]|$)|share(?:[:/-]|$)|more(?:[:/-]|$)|export(?:[:/-]|$)|sidebar)|(?:session-(?:panel|info|more|share|copy)|copy|share|more|export|context-?menu(?:\.button)?|header-?corner|right-sidebar|sidebar-right|pin|search|settings)$)/i
+const AG_SVG_NEUTRAL_PAINT_RE = /^(?:none|currentcolor|transparent|inherit|initial|unset|revert|revert-layer|context-fill|context-stroke)$/i
+const AG_SVG_EXPLICIT_COLOR_RE = /^(?:#[0-9a-f]{3,8}|(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(|url\s*\(\s*['"]?#)/i
+const AG_SVG_NAMED_COLOR_RE = /^[a-z]{3,20}$/i
+const AG_SVG_INLINE_PAINT_RE = /(?:^|[;{\s])(?:fill|stroke|stop-color)\s*:\s*([^;}\n]+)/gi
 
 const AG_ICONS = Object.freeze({
   moon: 'M20.2 12A6.2 6.2 0 0 1 12.4 4.2a7.8 7.8 0 1 0 7.8 7.8z',
@@ -107,7 +115,228 @@ export function tagAntigravityHeaderUtilities(doc, enabled) {
   return hostCount
 }
 
-export function clearAntigravityHeaderTags(doc) {
+function agHasAttr(node, name) {
+  if (!node) return false
+  return typeof node.hasAttribute === 'function' ? node.hasAttribute(name) : node.getAttribute?.(name) != null
+}
+
+function agIsExplicitSvgPaint(raw) {
+  if (typeof raw !== 'string') return false
+  const val = raw.trim().replace(/\s*!important\s*$/i, '')
+  if (!val || AG_SVG_NEUTRAL_PAINT_RE.test(val)) return false
+  if (AG_SVG_EXPLICIT_COLOR_RE.test(val)) return true
+  if (AG_SVG_NAMED_COLOR_RE.test(val)) return true
+  return false
+}
+
+function agElementHasExplicitSvgPaint(el) {
+  if (!el || typeof el.getAttribute !== 'function') return false
+  if (agIsExplicitSvgPaint(el.getAttribute('fill'))) return true
+  if (agIsExplicitSvgPaint(el.getAttribute('stroke'))) return true
+  if (agIsExplicitSvgPaint(el.getAttribute('stop-color'))) return true
+  const inlineStyle = el.getAttribute('style')
+  if (typeof inlineStyle === 'string' && inlineStyle) {
+    AG_SVG_INLINE_PAINT_RE.lastIndex = 0
+    let match
+    while ((match = AG_SVG_INLINE_PAINT_RE.exec(inlineStyle)) !== null) {
+      if (agIsExplicitSvgPaint(match[1])) return true
+    }
+  }
+  if (el.style && typeof el.style === 'object') {
+    if (agIsExplicitSvgPaint(el.style.fill)) return true
+    if (agIsExplicitSvgPaint(el.style.stroke)) return true
+    if (agIsExplicitSvgPaint(el.style.stopColor)) return true
+  }
+  return false
+}
+
+function agIsInsideSvgMaskOrClip(el, svgRoot) {
+  let cur = el
+  while (cur && cur !== svgRoot) {
+    const tag = String(cur.localName || cur.tagName || '').toLowerCase()
+    if (tag === 'mask' || tag === 'clippath') return true
+    cur = cur.parentElement || cur.parentNode || null
+  }
+  return false
+}
+
+function agHasImgIcon(node) {
+  if (!node) return false
+  const tag = String(node.localName || node.tagName || '').toLowerCase()
+  if (tag === 'img') return true
+  if (typeof node.querySelector === 'function' && node.querySelector('img')) return true
+  return false
+}
+
+function agHasColoredSvg(node) {
+  if (!node) return false
+  const svgs = []
+  const nodeTag = String(node.localName || node.tagName || '').toLowerCase()
+  if (nodeTag === 'svg') svgs.push(node)
+  if (typeof node.querySelectorAll === 'function') {
+    for (const s of node.querySelectorAll('svg')) svgs.push(s)
+  }
+  for (const svg of svgs) {
+    if (agElementHasExplicitSvgPaint(svg)) return true
+    if (typeof svg.querySelectorAll === 'function') {
+      const styleTags = svg.querySelectorAll('style')
+      for (const st of styleTags) {
+        const css = String(st.textContent || '')
+        if (!css) continue
+        AG_SVG_INLINE_PAINT_RE.lastIndex = 0
+        let match
+        while ((match = AG_SVG_INLINE_PAINT_RE.exec(css)) !== null) {
+          if (agIsExplicitSvgPaint(match[1])) return true
+        }
+      }
+      const shapes = svg.querySelectorAll('path, circle, ellipse, rect, polygon, polyline, line, g, use, text, stop')
+      for (const shape of shapes) {
+        if (agIsInsideSvgMaskOrClip(shape, svg)) continue
+        if (agElementHasExplicitSvgPaint(shape)) return true
+      }
+    }
+  }
+  return false
+}
+
+/**
+ * Pure classifier for top-right header utility items (Upstream #552).
+ * Returns `true` for third-party plugin utility buttons/wrappers and `false`
+ * for Prism's own buttons and DSH built-in monochrome controls.
+ */
+export function agIsThirdPartyHeaderUtility(node) {
+  if (!node || typeof node.getAttribute !== 'function') return false
+  if (node.getAttribute('data-slot') === AG_HEADER_SLOT) return false
+
+  // 1. Never tag Prism's own controls (`[≡]` overview, `☾/☀` theme, `△` prism dock)
+  if (agHeaderPrismRole(node) !== null) return false
+  if (typeof node.closest === 'function' && node.closest('[data-op-ag-role], [data-op-ag-btn="1"], [data-op-ov-header-toggle="1"], [data-slot-item^="dsh-obsidian-prism:"]')) {
+    return false
+  }
+
+  // 2. Never tag DSH built-in right-sidebar toggle (`headerCorner`)
+  if (agHasAttr(node, 'data-conversation-header-corner') || Boolean(node.closest?.('[data-conversation-header-corner]'))) {
+    return false
+  }
+
+  // 3. Explicit extension shortcut testid
+  if (
+    node.getAttribute('data-testid') === 'titlebar-extension-shortcut'
+    || Boolean(node.querySelector?.('[data-testid="titlebar-extension-shortcut"]'))
+    || Boolean(node.closest?.('[data-testid="titlebar-extension-shortcut"]'))
+  ) {
+    return true
+  }
+
+  // 4. Non-Prism utility rendering an `<img>` raster/data-URI icon
+  if (agHasImgIcon(node)) return true
+
+  // 5. Slot item identity (third-party vs DSH built-in/core `@deepseek-ai/` / `dsh-` core)
+  const ownSlotItem = String(node.getAttribute('data-slot-item') || '').trim()
+  const slotItem = ownSlotItem || String(node.closest?.('[data-slot-item]')?.getAttribute?.('data-slot-item') || '').trim()
+  if (slotItem) {
+    if (slotItem.startsWith('dsh-obsidian-prism:')) return false
+    if (AG_NATIVE_SLOT_ITEM_RE.test(slotItem)) return false
+    return true
+  }
+
+  // 6. Multi-color / explicitly colored `<svg>` icon
+  return agHasColoredSvg(node)
+}
+
+export function agClearThirdPartyHeaderTags(doc) {
+  if (!doc || typeof doc.querySelectorAll !== 'function') return
+  for (const el of doc.querySelectorAll(`[${AG_HDR_EXT_ATTR}]`)) {
+    el.removeAttribute(AG_HDR_EXT_ATTR)
+  }
+}
+
+function agHasMatchedAncestor(node, matched) {
+  let cur = node?.parentElement || null
+  while (cur) {
+    if (matched.has(cur)) return true
+    cur = cur.parentElement || null
+  }
+  return false
+}
+
+function agCollectHeaderUtilityCandidates(doc) {
+  const candidates = new Set()
+  const addCandidate = (el) => {
+    if (!el || typeof el.getAttribute !== 'function') return
+    const tag = String(el.localName || el.tagName || '').toLowerCase()
+    const isInteractive = tag === 'button' || tag === 'a' || el.getAttribute('role') === 'button'
+    const hasSlotItem = Boolean(String(el.getAttribute('data-slot-item') || '').trim())
+    if (!isInteractive && !hasSlotItem && typeof el.querySelectorAll === 'function') {
+      const innerControls = el.querySelectorAll('button, a, [role="button"]')
+      if (innerControls.length > 1) {
+        for (const ctrl of innerControls) candidates.add(ctrl)
+        return
+      }
+    }
+    candidates.add(el)
+  }
+  const addContainerChildren = (container) => {
+    if (!container) return
+    const slotWrap = container.querySelector?.(`[data-slot="${AG_HEADER_SLOT}"]`) || null
+    for (const child of Array.from(container.children || [])) {
+      if (child === slotWrap) {
+        for (const item of Array.from(slotWrap.children || [])) addCandidate(item)
+      } else {
+        addCandidate(child)
+      }
+    }
+  }
+
+  for (const corner of doc.querySelectorAll('[data-conversation-header-corner]')) {
+    const parent = corner?.parentElement
+    if (!parent) continue
+    let utilities = corner.previousElementSibling
+    if (!utilities || utilities === corner) {
+      utilities = parent.querySelector?.('[class*="headerUtilities"]') || null
+    }
+    if (utilities) addContainerChildren(utilities)
+  }
+
+  for (const utilities of doc.querySelectorAll('[class*="headerUtilities"]')) {
+    addContainerChildren(utilities)
+  }
+
+  for (const slotWrap of doc.querySelectorAll(`[data-slot="${AG_HEADER_SLOT}"]`)) {
+    for (const item of Array.from(slotWrap.children || [])) addCandidate(item)
+  }
+
+  return candidates
+}
+
+export function agSyncThirdPartyHeaderUtilities(doc, enabled) {
+  if (!doc || typeof doc.querySelectorAll !== 'function') return 0
+  if (!enabled) {
+    agClearThirdPartyHeaderTags(doc)
+    return 0
+  }
+
+  const matched = new Set()
+  const candidates = agCollectHeaderUtilityCandidates(doc)
+  for (const el of candidates) {
+    if (agIsThirdPartyHeaderUtility(el)) matched.add(el)
+  }
+  for (const shortcut of doc.querySelectorAll('[data-testid="titlebar-extension-shortcut"]')) {
+    if (!agHasMatchedAncestor(shortcut, matched) && agIsThirdPartyHeaderUtility(shortcut)) {
+      matched.add(shortcut)
+    }
+  }
+
+  for (const existing of doc.querySelectorAll(`[${AG_HDR_EXT_ATTR}]`)) {
+    if (!matched.has(existing)) existing.removeAttribute(AG_HDR_EXT_ATTR)
+  }
+  for (const el of matched) {
+    if (el.getAttribute?.(AG_HDR_EXT_ATTR) !== '1') el.setAttribute(AG_HDR_EXT_ATTR, '1')
+  }
+  return matched.size
+}
+
+function agClearAntigravityOrderTags(doc) {
   if (!doc || typeof doc.querySelectorAll !== 'function') return
   for (const el of doc.querySelectorAll('[data-op-ag-utilities]')) {
     el.removeAttribute('data-op-ag-utilities')
@@ -118,6 +347,11 @@ export function clearAntigravityHeaderTags(doc) {
   for (const el of doc.querySelectorAll('[data-op-ag-role]')) {
     el.removeAttribute('data-op-ag-role')
   }
+}
+
+export function clearAntigravityHeaderTags(doc) {
+  agClearAntigravityOrderTags(doc)
+  agClearThirdPartyHeaderTags(doc)
 }
 
 export function createHeaderBarController(store, ctx, deps = {}) {
@@ -303,16 +537,25 @@ export function createHeaderBarController(store, ctx, deps = {}) {
     }
   }
 
+  const isTitlebarBlendActive = (cfg) => {
+    if (!cfg?.enabled) return false
+    const mode = cfg.titlebarIconBlend
+    if (mode === 'subtle' || mode === 'mono') return true
+    const htmlAttr = document.documentElement?.getAttribute?.(AG_BLEND_HTML_ATTR)
+    return htmlAttr === 'subtle' || htmlAttr === 'mono'
+  }
+
   const syncDom = () => {
     if (disposed) return
     const cfg = store.get()
-    const active = Boolean(cfg.enabled) && cfg.antigravityHeader !== false
-    if (!active) {
-      clearAntigravityHeaderTags(document)
-      publish()
-      return
+    const agActive = Boolean(cfg?.enabled) && cfg?.antigravityHeader !== false
+    const blendActive = isTitlebarBlendActive(cfg)
+    if (agActive) {
+      tagAntigravityHeaderUtilities(document, true)
+    } else {
+      agClearAntigravityOrderTags(document)
     }
-    tagAntigravityHeaderUtilities(document, true)
+    agSyncThirdPartyHeaderUtilities(document, blendActive)
     publish()
   }
 
@@ -330,13 +573,11 @@ export function createHeaderBarController(store, ctx, deps = {}) {
 
   const syncObservers = () => {
     const cfg = store.get()
-    const active = Boolean(cfg.enabled) && cfg.antigravityHeader !== false
-    if (!active) {
+    const agActive = Boolean(cfg?.enabled) && cfg?.antigravityHeader !== false
+    const blendActive = isTitlebarBlendActive(cfg)
+    if (!agActive && !blendActive) {
       if (observer) { try { observer.disconnect() } catch { /* ignore */ } observer = null }
-      if (themeObserver) { try { themeObserver.disconnect() } catch { /* ignore */ } themeObserver = null }
-      return
-    }
-    if (!observer && typeof MutationObserver === 'function') {
+    } else if (!observer && typeof MutationObserver === 'function') {
       observer = new MutationObserver((records) => {
         if (disposed || syncRaf) return
         for (let i = 0; i < records.length; i += 1) {
@@ -350,7 +591,9 @@ export function createHeaderBarController(store, ctx, deps = {}) {
       })
       try { observer.observe(document.body, { childList: true, subtree: true }) } catch { /* ignore */ }
     }
-    if (!themeObserver && typeof MutationObserver === 'function' && document.body) {
+    if (!agActive) {
+      if (themeObserver) { try { themeObserver.disconnect() } catch { /* ignore */ } themeObserver = null }
+    } else if (!themeObserver && typeof MutationObserver === 'function' && document.body) {
       themeObserver = new MutationObserver(() => publish())
       try { themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] }) } catch { /* ignore */ }
     }
@@ -494,7 +737,10 @@ export function createHeaderBarController(store, ctx, deps = {}) {
   syncDom()
 
   return {
-    refresh: () => syncDom(),
+    refresh: () => {
+      syncObservers()
+      syncDom()
+    },
     dispose() {
       disposed = true
       ++vtGen

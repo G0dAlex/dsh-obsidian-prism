@@ -1,0 +1,187 @@
+/* ============================================================================
+ * Prism Optical for DSH — Sidebar "Locate Active Conversation & Project"
+ * Upstream RMvdesi/obsidian-prism #590 parity for DSH 0.4.0-rc.2.
+ * Zero `:has()` selectors, zero undefined `--op-*` vars, explicit round corners.
+ * ========================================================================== */
+
+[data-sidebar-workspace-header] .op-sb-locate-btn {
+  appearance: none;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, var(--op-r-sm, 8px));
+  corner-shape: round !important;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, var(--op-ink-2, currentColor));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  cursor: pointer;
+  position: relative;
+  transition:
+    background-color var(--op-motion-fast, 140ms) var(--op-ease-decel, ease),
+    color var(--op-motion-fast, 140ms) var(--op-ease-decel, ease),
+    transform var(--op-motion-fast, 140ms) var(--op-ease-decel, ease),
+    opacity var(--op-motion-fast, 140ms) var(--op-ease-decel, ease),
+    max-width var(--op-motion-fast, 140ms) var(--op-ease-decel, ease);
+}
+
+[data-sidebar-workspace-header] .op-sb-locate-btn svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  [data-sidebar-workspace-header] .op-sb-locate-btn:hover {
+    background: var(--dsw-alias-interactive-bg-hover, var(--op-hover, rgba(255, 255, 255, 0.06)));
+    color: var(--dsw-alias-label-primary, var(--op-ink-1, currentColor));
+  }
+}
+
+[data-sidebar-workspace-header] .op-sb-locate-btn:active {
+  transform: scale(0.94);
+}
+
+[data-sidebar-workspace-header] .op-sb-locate-btn:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--op-accent, var(--dsw-alias-brand-primary, #669DF6));
+  outline-offset: -2px;
+}
+
+/* Light mode & Wallpaper mode native toolbar refinement */
+html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-sidebar-workspace-header] .op-sb-locate-btn {
+  color: var(--dsw-alias-label-secondary, var(--op-ink-2, #334155));
+}
+
+@media (hover: hover) {
+  html[data-dsh-prism="on"] body:not([data-ds-dark-theme]) [data-sidebar-workspace-header] .op-sb-locate-btn:hover {
+    background: var(--op-hover, rgba(15, 23, 42, 0.055));
+    color: var(--op-ink-1, #0F172A);
+  }
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"] [data-sidebar-workspace-header] .op-sb-locate-btn {
+  color: var(--op-ink-2, var(--dsw-alias-label-secondary, currentColor));
+}
+
+@media (hover: hover) {
+  html[data-dsh-prism="on"][data-dsh-prism-wallpaper="on"] [data-sidebar-workspace-header] .op-sb-locate-btn:hover {
+    background: color-mix(in srgb, var(--op-hover, rgba(255, 255, 255, 0.08)) 82%, var(--op-accent-soft, transparent));
+    color: var(--op-ink-1, var(--dsw-alias-label-primary, currentColor));
+  }
+}
+
+/* Hide smoothly in collapsed rail mode or while inline sidebar search is expanded (zero :has()) */
+[class*="_rail"] [data-sidebar-workspace-header] .op-sb-locate-btn {
+  display: none;
+}
+
+[data-sidebar-workspace-header] .op-sb-locate-btn[data-op-sb-search-open="1"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  width: 0;
+  max-width: 0;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+/* Subtle 600ms feedback pulse when no active conversation is available */
+[data-sidebar-workspace-header] .op-sb-locate-btn[data-op-sb-empty="1"] {
+  box-shadow: inset 0 0 0 1px var(--op-line-3, rgba(218, 228, 255, 0.18));
+  animation: op-sb-locate-empty 560ms var(--op-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+@keyframes op-sb-locate-empty {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  30% {
+    transform: scale(0.9);
+    opacity: 0.58;
+  }
+  68% {
+    transform: scale(1.04);
+    opacity: 0.88;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Crisp, calm 1300ms prism focus ring + pulse fade on the located sidebar row.
+ * Uses box-shadow + background-color so DSH's own ::before/::after drop markers stay intact. */
+[data-sidebar-list-area] [data-op-sb-located="1"] {
+  border-radius: var(--op-radius-sm, var(--dsw-radius-md, 8px));
+  corner-shape: round !important;
+  animation: op-sb-located-pulse 1300ms var(--op-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+@keyframes op-sb-located-pulse {
+  0% {
+    box-shadow:
+      inset 0 0 0 1.5px var(--op-accent, var(--dsw-alias-brand-primary, #669DF6)),
+      0 0 0 0 color-mix(in srgb, var(--op-accent, var(--dsw-alias-brand-primary, #669DF6)) 34%, transparent);
+    background-color: var(--op-accent-soft-2, rgba(102, 157, 246, 0.21));
+  }
+  28% {
+    box-shadow:
+      inset 0 0 0 1.5px var(--op-accent, var(--dsw-alias-brand-primary, #669DF6)),
+      0 0 0 3px color-mix(in srgb, var(--op-accent, var(--dsw-alias-brand-primary, #669DF6)) 18%, transparent);
+    background-color: var(--op-accent-soft, rgba(102, 157, 246, 0.13));
+  }
+  78% {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--op-accent, var(--dsw-alias-brand-primary, #669DF6)) 62%, transparent),
+      0 0 0 0 transparent;
+    background-color: var(--op-accent-soft, rgba(102, 157, 246, 0.10));
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 0 transparent,
+      0 0 0 0 transparent;
+  }
+}
+
+/* Reduced motion & motionLevel="off" / battery saver static focus ring */
+html[data-dsh-prism="on"][data-dsh-prism-motion="off"] [data-sidebar-workspace-header] .op-sb-locate-btn,
+html[data-dsh-prism="on"][data-dsh-prism-battery-saver="1"] [data-sidebar-workspace-header] .op-sb-locate-btn {
+  transition: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-motion="off"] [data-sidebar-workspace-header] .op-sb-locate-btn[data-op-sb-empty="1"],
+html[data-dsh-prism="on"][data-dsh-prism-battery-saver="1"] [data-sidebar-workspace-header] .op-sb-locate-btn[data-op-sb-empty="1"] {
+  animation: none !important;
+}
+
+html[data-dsh-prism="on"][data-dsh-prism-motion="off"] [data-sidebar-list-area] [data-op-sb-located="1"],
+html[data-dsh-prism="on"][data-dsh-prism-battery-saver="1"] [data-sidebar-list-area] [data-op-sb-located="1"] {
+  animation: none !important;
+  box-shadow: inset 0 0 0 1.5px var(--op-accent, var(--dsw-alias-brand-primary, #669DF6));
+  background-color: var(--op-accent-soft, rgba(102, 157, 246, 0.13));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-sidebar-workspace-header] .op-sb-locate-btn {
+    transition: none !important;
+  }
+
+  [data-sidebar-workspace-header] .op-sb-locate-btn[data-op-sb-empty="1"] {
+    animation: none !important;
+  }
+
+  [data-sidebar-list-area] [data-op-sb-located="1"] {
+    animation: none !important;
+    box-shadow: inset 0 0 0 1.5px var(--op-accent, var(--dsw-alias-brand-primary, #669DF6));
+    background-color: var(--op-accent-soft, rgba(102, 157, 246, 0.13));
+  }
+}

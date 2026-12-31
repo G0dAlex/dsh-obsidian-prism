@@ -13,17 +13,23 @@ const HTML_ATTRS = [
   'data-dsh-prism-accent',
   'data-dsh-prism-corners',
   'data-dsh-prism-chat-font',
+  'data-dsh-prism-font-size',
+  'data-dsh-prism-font-weight',
   'data-dsh-prism-code-font',
   'data-dsh-prism-ligatures',
   'data-dsh-prism-glass',
   'data-dsh-prism-native-skin',
   'data-dsh-prism-perm-tone',
   'data-dsh-prism-bubble',
+  'data-dsh-prism-spinner-tone',
   'data-dsh-prism-battery-saver',
   'data-dsh-prism-cjk',
   'data-dsh-prism-motion',
   'data-dsh-prism-ripple',
   'data-dsh-prism-rim',
+  'data-dsh-prism-rim-intensity',
+  'data-dsh-prism-rim-tone',
+  'data-dsh-prism-camp',
   'data-dsh-prism-caret',
   'data-dsh-prism-spring',
   'data-dsh-prism-wallpaper',
@@ -55,6 +61,7 @@ const HTML_ATTRS = [
   'data-dsh-prism-ov-animating',
   'data-dsh-prism-overlay-scroll',
   'data-dsh-prism-ag-header',
+  'data-dsh-prism-titlebar-blend',
   'data-dsh-prism-file-chips',
   'data-dsh-prism-flow-style',
   'data-dsh-prism-todo-mode',
@@ -131,6 +138,13 @@ export function syncHtmlAttributes(cfg) {
   if (!active) {
     removeAttrIfPresent(root, 'data-dsh-prism-hero-active')
     removeAttrIfPresent(root, 'data-dsh-prism-todo-mode')
+    removeAttrIfPresent(root, 'data-dsh-prism-font-size')
+    removeAttrIfPresent(root, 'data-dsh-prism-font-weight')
+    removeAttrIfPresent(root, 'data-dsh-prism-spinner-tone')
+    removeAttrIfPresent(root, 'data-dsh-prism-rim-intensity')
+    removeAttrIfPresent(root, 'data-dsh-prism-rim-tone')
+    removeAttrIfPresent(root, 'data-dsh-prism-titlebar-blend')
+    removeAttrIfPresent(root, 'data-dsh-prism-camp')
     return
   }
   setAttrIfChanged(root, 'data-dsh-prism-palette', cfg.palette)
@@ -139,15 +153,36 @@ export function syncHtmlAttributes(cfg) {
   setAttrIfChanged(root, 'data-dsh-prism-accent', cfg.accentTone)
   setAttrIfChanged(root, 'data-dsh-prism-corners', cfg.cornerStyle)
   setAttrIfChanged(root, 'data-dsh-prism-chat-font', cfg.chatFont)
+  if (cfg.chatFontSize && cfg.chatFontSize !== 'default') {
+    setAttrIfChanged(root, 'data-dsh-prism-font-size', cfg.chatFontSize)
+  } else {
+    removeAttrIfPresent(root, 'data-dsh-prism-font-size')
+  }
+  if (cfg.chatFontWeight && cfg.chatFontWeight !== 'default') {
+    setAttrIfChanged(root, 'data-dsh-prism-font-weight', cfg.chatFontWeight)
+  } else {
+    removeAttrIfPresent(root, 'data-dsh-prism-font-weight')
+  }
   setAttrIfChanged(root, 'data-dsh-prism-code-font', cfg.codeFont)
   setAttrIfChanged(root, 'data-dsh-prism-ligatures', cfg.codeLigatures ? '1' : '0')
   setAttrIfChanged(root, 'data-dsh-prism-glass', cfg.glassSurfaces ? '1' : '0')
   setAttrIfChanged(root, 'data-dsh-prism-native-skin', cfg.nativeSkin !== false ? '1' : '0')
   setAttrIfChanged(root, 'data-dsh-prism-bubble', cfg.bubbleStyle || 'classic')
+  setAttrIfChanged(root, 'data-dsh-prism-spinner-tone', cfg.spinnerTone || 'accent')
   setAttrIfChanged(root, 'data-dsh-prism-cjk', cfg.cjkReading ? '1' : '0')
   setAttrIfChanged(root, 'data-dsh-prism-motion', cfg.motionLevel)
   setAttrIfChanged(root, 'data-dsh-prism-ripple', cfg.rippleMode)
   setAttrIfChanged(root, 'data-dsh-prism-rim', cfg.prismRim ? '1' : '0')
+  if (cfg.prismRim) {
+    setAttrIfChanged(root, 'data-dsh-prism-rim-intensity', cfg.prismRimIntensity || 'subtle')
+    setAttrIfChanged(root, 'data-dsh-prism-rim-tone', cfg.prismRimTone || 'prism')
+  } else {
+    removeAttrIfPresent(root, 'data-dsh-prism-rim-intensity')
+    removeAttrIfPresent(root, 'data-dsh-prism-rim-tone')
+  }
+  if (cfg.prismRimTone !== 'camp' && cfg.spinnerTone !== 'camp') {
+    removeAttrIfPresent(root, 'data-dsh-prism-camp')
+  }
   setAttrIfChanged(root, 'data-dsh-prism-caret', cfg.smoothCaret ? '1' : '0')
   setAttrIfChanged(root, 'data-dsh-prism-spring', cfg.springMotion ? '1' : '0')
   setAttrIfChanged(root, 'data-dsh-prism-wp-fit', cfg.wallpaperFit === 'contain' ? 'contain' : 'cover')
@@ -165,6 +200,11 @@ export function syncHtmlAttributes(cfg) {
   setAttrIfChanged(root, 'data-dsh-prism-ov-push', cfg.overviewLayoutPush !== false ? '1' : '0')
   setAttrIfChanged(root, 'data-dsh-prism-overlay-scroll', cfg.overlayScrollbar !== false ? '1' : '0')
   setAttrIfChanged(root, 'data-dsh-prism-ag-header', cfg.antigravityHeader !== false ? '1' : '0')
+  if (cfg.titlebarIconBlend && cfg.titlebarIconBlend !== 'off') {
+    setAttrIfChanged(root, 'data-dsh-prism-titlebar-blend', cfg.titlebarIconBlend)
+  } else {
+    removeAttrIfPresent(root, 'data-dsh-prism-titlebar-blend')
+  }
   setAttrIfChanged(root, 'data-dsh-prism-file-chips', cfg.chatFileChips !== false ? '1' : '0')
   setAttrIfChanged(root, 'data-dsh-prism-flow-style', cfg.codexFlow !== false ? (cfg.thinkingFlowStyle || 'antigravity') : 'native')
   setAttrIfChanged(root, 'data-dsh-prism-todo-mode', cfg.todoDisplayMode === 'native' ? 'native' : 'antigravity')

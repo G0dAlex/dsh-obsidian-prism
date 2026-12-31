@@ -3,7 +3,14 @@ import { bindFirstSearchResult } from './search-keys.js'
 
 // Resolve on demand: a virtual list can reuse a wrapper for another turn.
 const OUTLINE_SKIP = '[hidden],[inert],[aria-hidden="true"],[data-tool],[data-turn-process],[data-step-process],[data-composer-card],aside,[role="dialog"]'
+const OUTLINE_TRIGGER_ID = 'op-prism-outline-trigger'
+export const OUTLINE_MIN_TURNS = 4
 export const OUTLINE_QUESTION = '[data-user-message],[data-message-role="user"],[data-role="user"],[data-chat-flow-kind="user"],[data-message-bubble]'
+
+export function turnOutlineShouldAutoShow(count) {
+  const n = Number(count)
+  return Number.isFinite(n) && n >= OUTLINE_MIN_TURNS
+}
 
 export function loadedQuestions(doc, accepts = () => true) {
   const result = []
@@ -73,18 +80,62 @@ function positionOutlinePopover(dialog) {
 
 export function createTurnOutline(store, reading) {
   let dialog = null
+  let trigger = null
   let session = null
+  let disposed = false
   const sid = () => reading?.sid() ?? null
   const questions = () => {
     const active = sid()
     return loadedQuestions(document, node => !reading || reading.owns(node, active))
   }
-  const enabled = () => store.get().enabled && store.get().turnOutline
+  const enabled = () => Boolean(store.get().enabled && store.get().turnOutline)
+  const removeTrigger = () => {
+    if (trigger?.parentNode) trigger.parentNode.removeChild(trigger)
+    trigger = null
+  }
+  const syncTrigger = () => {
+    if (disposed || !enabled() || dialog) {
+      removeTrigger()
+      return
+    }
+    const rows = questions()
+    if (!turnOutlineShouldAutoShow(rows.length)) {
+      removeTrigger()
+      return
+    }
+    if (document.querySelector?.('[data-conversation-content][data-content-phase="hero"]')) {
+      removeTrigger()
+      return
+    }
+    const { t } = createTranslator(store.get().language)
+    if (!trigger || !trigger.isConnected) {
+      const existing = document.getElementById?.(OUTLINE_TRIGGER_ID)
+      if (existing && existing.parentNode) existing.parentNode.removeChild(existing)
+      const btn = document.createElement('button')
+      btn.id = OUTLINE_TRIGGER_ID
+      btn.type = 'button'
+      btn.className = 'op-outline-trigger'
+      btn.setAttribute('aria-haspopup', 'dialog')
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault()
+        ev.stopPropagation()
+        open()
+      })
+      document.body?.appendChild?.(btn)
+      trigger = btn
+    }
+    const label = `${t('turnOutline')} · ${rows.length}`
+    trigger.setAttribute('aria-label', label)
+    trigger.title = label
+    trigger.setAttribute('data-op-outline-count', String(rows.length))
+    trigger.textContent = `☰ ${rows.length}`
+  }
   const close = () => {
     const current = dialog
     dialog = null
     if (current?.open && typeof current.close === 'function') current.close()
     current?.remove()
+    if (!disposed) syncTrigger()
   }
   const jump = (entry) => {
     if (!entry?.target.isConnected) return
@@ -94,7 +145,8 @@ export function createTurnOutline(store, reading) {
     entry.target.scrollIntoView?.({ block: 'start', behavior: 'instant', inline: 'nearest' })
   }
   const open = () => {
-    if (!enabled() || dialog || document.querySelector('#dsh-prism-studio-host[data-open="1"]')) return
+    if (disposed || !enabled() || dialog || document.querySelector('#dsh-prism-studio-host[data-open="1"]')) return
+    removeTrigger()
     session = sid()
     const { t } = createTranslator(store.get().language)
     const view = document.createElement('dialog')
@@ -203,8 +255,27 @@ export function createTurnOutline(store, reading) {
     ev.preventDefault()
     jump(next)
   }
-  const unsub = store.subscribe(() => { if (!enabled()) close() })
+  const sync = () => {
+    if (dialog && session !== sid()) close()
+    syncTrigger()
+  }
+  const unsub = store.subscribe(() => {
+    if (!enabled()) close()
+    syncTrigger()
+  })
   document.addEventListener('keydown', keydown)
-  return { open, close, sync() { if (dialog && session !== sid()) close() },
-    dispose() { close(); unsub(); document.removeEventListener('keydown', keydown) } }
+  syncTrigger()
+  return {
+    open,
+    close,
+    sync,
+    shouldAutoShow: () => enabled() && turnOutlineShouldAutoShow(questions().length),
+    dispose() {
+      disposed = true
+      close()
+      removeTrigger()
+      unsub()
+      document.removeEventListener('keydown', keydown)
+    },
+  }
 }

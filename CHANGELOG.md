@@ -2,6 +2,26 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.17] - 2026-12-31 (上游 v1.1.7 特性合流：侧栏定位当前会话、全键盘模型选择器、首页模型分组阶梯、银白/阵营光边、顶栏图标和谐与 NTFS ADS 安全封堵)
+
+- **侧边栏一键「定位当前对话与项目」（`sidebar-locate.js`, `sidebar-locate.css`, `test/sidebar-locate.test.mjs`，对应上游 `#590`）**：
+  - 在 DSH 左侧栏项目工具条（`[data-sidebar-workspace-header]`）旁新增紧凑瞄准定位按钮并绑定全局快捷键 `Alt+Shift+G`（零 React 节点搬运，窄轨与展开搜索态自动隐退）。
+  - 自动识别当前激活会话及所属嵌套项目树，按需展开折叠项目与「展开其余 N 个会话」分页（绝不误点收起），平滑滚动居中并触发 `1.3s` 棱镜高亮脉冲。
+- **模型选择器全键盘操作与推理滑块加固（`model-picker.js`, `model-picker.css`, `slider-themes.js`, `test/model-picker-keyboard.test.mjs`, `test/effort-slider-upstream.test.mjs`，对应上游 `#458` / `#555` / `#572` / `#573` / `#593`）**：
+  - 新增 `Alt+Shift+M`（及未冲突时 `Ctrl+/`）快捷呼出模型选择器；支持列表与 2 列周期表网格下 **`↑/↓`** 选模型、**`←/→`**（非空搜索时用 **`Shift+←/→`** 保留光标移动）实时拨动推理滑块、**`[/]`** 切供应商、**`Enter`** 一键确认关闭并返焦输入框，底部附带紧凑键盘提示条。
+  - 9 套品牌滑块与模型选择器全面补齐 **`ultra` 档位**（高于 `max`）与**裸中文 `无|無`** 档位后缀识别（排除「无限 / 无线 / 无损」误判）；修复 `ambientIntensity = 0` 轨道不可见问题；写入 `effortMemoryMap` 前先重读并合并最新存储防止跨视图互相覆盖；锁定滑块坞站高度并延迟模糊暂停消除切档闪烁。
+- **首页用量仪表盘：按基座模型分组 + OKLCH 档位阶梯（`home-dashboard.js`, `home-dashboard.css`, `test/home-dashboard-grouping.test.mjs`，对应上游 `PR #574`）**：
+  - 新增 `groupHomeModels()`，自动合并同一基座模型的不同推理档位与别名（`Extra High`/`XHigh`/`extra`、`Medium`/`Med`、`Minimal`/`Min`、`无`/`無`/`None`、`Ultra`/`Max`），防 `__proto__` 污染且精确保持用量与加权缓存命中率；多档位模型点击展开 OKLCH 渐变阶梯条并支持按基座或单档位联动筛选每日柱图。
+- **光边防漂移、纯银白/阵营色彩预设、顶栏第三方图标和谐与排版阅读细节（`prism-rim.js`, `header-bar.js`, `overview-card.css`, `turn-outline.js`, `reading-nav.js`, `config-schema.js`, `state.js`, `studio-panel.js`, `i18n.js`, `tokens.css`, `surfaces.css`, `workbench.css`，对应上游 `#599` / `#543` / `#552` / `#559` / `#600`）**：
+  - 修复可滚动长菜单（模型菜单、`+` 菜单、右键菜单）向下滚动时光边画布随内容上漂横切错位的问题（被动 `scroll` 监听 + `translate3d` 锁死可视视口）。
+  - 新增 **光边色彩风格（`prismRimTone`：`棱镜虹彩 / 纯银白玻璃 / 跟随模型阵营`）**、三档光边强度（`关闭 / 柔和 / 灵动`，向下兼容布尔 `prismRim`）与 **加载动效色调（`spinnerTone`：`跟随强调色 / 棱镜虹彩 / 跟随模型阵营 / 素雅单色`）**，自动同步 8 大模型阵营 `data-dsh-prism-camp`。
+  - 新增 **顶栏插件图标和谐（`titlebarIconBlend`：`关闭 / 柔和 / 单色`）**，精准识别顶栏第三方彩色插件按钮，静置降噪和谐、悬停/聚焦/展开平滑还原原色。
+  - 新增 **正文字号（`chatFontSize` 含 `18px`）** 与 **正文字重（`chatFontWeight`）** 且「默认」态零覆写保护自定义 CSS；大纲触发按钮在 `< 4` 轮短对话自动隐藏（`Alt+Shift+L` 随时可唤出）；切会话未手动上翻时智能贴底；展开步骤/工具长标题自然换行；灯箱毛玻璃防开关闪烁。
+- **Windows NTFS ADS 非盘符冒号安全封堵与吐司区分（`src/host/index.js`, `omni-preview.js`, `non-git-diff.js`, `chat-file-chips.js`, `test/ntfs-ads-security.test.mjs`，对应上游 `#613`）**：
+  - 在宿主壁纸路由、Omni 预览、非 Git Diff 与对话文件芯片四处路径守卫统一拦截非盘符段冒号（`:stream` / `::$DATA` / `C:img.png` / 百分号编码绕过）与尾部点/空格混淆，保留 `:line:col` 行号芯片功能，并在吐司中明确区分「安全策略已拦截该路径」与「未找到文件」。
+- **插件市场实机截图清单（`screenshots.json`）**：
+  - 新增符合 `awesome-dsh-plugin` 规范的 `screenshots.json`，声明全部 8 张真实 Chromium 渲染 WebP 实机预览图。
+
 ## [1.2.16] - 2026-12-30 (Antigravity 极简思考轨迹、对话内嵌任务卡双模式与文件芯片秒开优化)
 
 - **Antigravity 极简思考与执行轨迹（`codex-flow.js`, `workbench.css`, `wallpaper-optics.css`, `config-schema.js`, `studio-panel.js`, `i18n.js`, `test/thinking-flow.test.mjs`）**：

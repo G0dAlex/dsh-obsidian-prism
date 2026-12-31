@@ -401,16 +401,31 @@ const MAX_BYTES = 196_608
 const MAX_LINES = 1_200
 const MAX_LINE_CHARS = 240
 
+const NGD_NON_FS_SCHEME_RE = /^(?:https?:\/\/|dsh-resource:|blob:|data:|mailto:|javascript:|sidebar:|about:)/i
 const SENSITIVE_PATH_RE = /(?:^|[\\/])(?:\.env(?:\.[^\\/]*)?|id_(?:rsa|ed25519|dsa|ecdsa)(?:\.pub)?|credentials(?:\.json)?|secrets?(?:\.(?:json|ya?ml|toml|env))?|\.npmrc|\.netrc|\.pypirc|state\.vscdb(?:-wal|-shm)?)(?:$|[\\/])|\.(?:pem|key|p12|pfx|jks|keystore)$|(?:^|[\\/])\.(?:ssh|aws|kube|gnupg)(?:[\\/]|$)|[\\/]conversations[\\/][^\\/]+\.db(?:-wal|-shm)?$/i
 
 function ngdStr(value) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+function ngdRawPathStr(value) {
+  if (typeof value !== 'string') return ''
+  return value.trim() ? value.replace(/^[ \t\r\n]+/, '') : ''
+}
+
 function ngdAttr(node, names) {
   if (!node || typeof node.getAttribute !== 'function') return ''
   for (const name of names) {
     const value = ngdStr(node.getAttribute(name))
+    if (value) return value
+  }
+  return ''
+}
+
+function ngdPathAttr(node, names) {
+  if (!node || typeof node.getAttribute !== 'function') return ''
+  for (const name of names) {
+    const value = ngdRawPathStr(node.getAttribute(name))
     if (value) return value
   }
   return ''
@@ -444,14 +459,79 @@ function safeStatCount(value) {
   return Number.isFinite(number) ? Math.trunc(number) : null
 }
 
-export function isSensitiveDiffPath(raw) {
-  let value = ngdStr(raw)
+function ngdStripFileScheme(raw) {
+  let value = ngdRawPathStr(raw)
+  if (!value) return ''
+  if (/^file:\/\//i.test(value)) {
+    value = value.slice(7)
+    if (/^localhost(?=[\\/])/i.test(value)) value = value.slice(9)
+    try { value = decodeURIComponent(value) } catch { /* keep the raw value */ }
+    if (/^\/[A-Za-z]:[\\/]/.test(value)) value = value.slice(1)
+    return value
+  }
+  if (/^file:(?=[A-Za-z]:[\\/]|\/)/i.test(value)) {
+    value = value.slice(5)
+    try { value = decodeURIComponent(value) } catch { /* keep the raw value */ }
+    return value
+  }
+  if (value.includes('%')) {
+    try { value = decodeURIComponent(value) } catch { /* keep the raw value */ }
+  }
+  if (/^\/[A-Za-z]:[\\/]/.test(value)) value = value.slice(1)
+  return value
+}
+
+export function ngdHasNonDriveColonPath(raw) {
+  const trimmed = ngdStr(raw)
+  if (!trimmed || NGD_NON_FS_SCHEME_RE.test(trimmed)) return false
+  const value = ngdStripFileScheme(raw)
   if (!value) return false
-  try { value = decodeURIComponent(value) } catch { /* keep the raw value */ }
-  value = value.replace(/^file:\/\//i, '')
-  if (/^\/[A-Za-z]:/.test(value)) value = value.slice(1)
-  if (/^\\\\/.test(value) || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(value)) return true
-  return SENSITIVE_PATH_RE.test(value)
+  const rawSegs = value.replace(/\\/g, '/').split('/').filter(Boolean)
+  for (let idx = 0; idx < rawSegs.length; idx += 1) {
+    const seg = rawSegs[idx]
+    if (seg.includes(':') && !(idx === 0 && /^[a-zA-Z]:$/.test(seg))) return true
+  }
+  return false
+}
+
+export function ngdHasTrailingDotOrSpaceSegment(raw) {
+  const trimmed = ngdStr(raw)
+  if (!trimmed || NGD_NON_FS_SCHEME_RE.test(trimmed)) return false
+  const value = ngdStripFileScheme(raw)
+  if (!value) return false
+  const rawSegs = value.replace(/\\/g, '/').split('/').filter(Boolean)
+  for (let idx = 0; idx < rawSegs.length; idx += 1) {
+    const seg = rawSegs[idx]
+    if (seg !== '.' && seg !== '..' && /[. ]$/.test(seg)) return true
+  }
+  return false
+}
+
+export function isSensitiveDiffPath(raw) {
+  const rawStr = ngdRawPathStr(raw)
+  if (!rawStr) return false
+  if (NGD_NON_FS_SCHEME_RE.test(rawStr.trim())) return false
+  const value = ngdStripFileScheme(rawStr)
+  if (!value) return false
+  if (/[\x00-\x1f\x7f]/.test(value)) return true
+  if (/^(?:\\\\|\/\/)/.test(value) || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(value)) return true
+  if (/^[A-Za-z]:$/.test(value)) return true
+  if (ngdHasNonDriveColonPath(rawStr) || ngdHasTrailingDotOrSpaceSegment(rawStr)) return true
+  const cleanedForSensitive = value
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((seg) => (seg === '.' || seg === '..' ? seg : seg.replace(/[. ]+$/, '')))
+    .join('/')
+  return SENSITIVE_PATH_RE.test(value) || SENSITIVE_PATH_RE.test(cleanedForSensitive)
+}
+
+export function isSafeDiffPath(raw) {
+  const rawStr = ngdRawPathStr(raw)
+  if (!rawStr) return false
+  if (NGD_NON_FS_SCHEME_RE.test(rawStr.trim())) return false
+  const value = ngdStripFileScheme(rawStr)
+  if (!value || value.endsWith('/') || value.endsWith('\\')) return false
+  return !isSensitiveDiffPath(rawStr)
 }
 
 function parentNodes(node, limit = 14) {
@@ -478,8 +558,8 @@ export function extractNonGitDiffPayload(badge, row, win = globalThis) {
         cascadeId = ngdStr(meta.cascadeId || meta.conversationId)
         const metaStepIndex = safeNonNegativeInt(meta.stepIndex)
         if (metaStepIndex !== null) stepIndex = metaStepIndex
-        uri = ngdStr(meta.uri || meta.filePath || meta.path)
-        workspaceRoot = ngdStr(meta.workspaceRoot || meta.cwd)
+        uri = ngdRawPathStr(meta.uri || meta.filePath || meta.path)
+        workspaceRoot = ngdRawPathStr(meta.workspaceRoot || meta.cwd)
         sessionId = ngdStr(meta.sessionId || meta.conversationId)
       }
     } catch { /* host metadata is optional */ }
@@ -488,8 +568,8 @@ export function extractNonGitDiffPayload(badge, row, win = globalThis) {
   for (const node of nodes) {
     cascadeId ||= ngdAttr(node, ['data-cascade-id', 'data-cascade', 'data-conversation-id'])
     if (stepIndex === null) stepIndex = numberAttr(node, ['data-step-index', 'data-step', 'data-cascade-step'])
-    uri ||= ngdAttr(node, ['data-ag-diff-uri', 'data-file-path', 'data-uri', 'data-path', 'data-file'])
-    workspaceRoot ||= ngdAttr(node, ['data-workspace-root', 'data-cwd'])
+    uri ||= ngdPathAttr(node, ['data-ag-diff-uri', 'data-file-path', 'data-uri', 'data-path', 'data-file'])
+    workspaceRoot ||= ngdPathAttr(node, ['data-workspace-root', 'data-cwd'])
     sessionId ||= ngdAttr(node, ['data-session-id', 'data-cascade-session', 'data-conversation-id'])
     fileName ||= ngdAttr(node, ['data-file-name', 'data-filename'])
   }
@@ -647,8 +727,9 @@ export async function callNonGitDiff(provider, payload) {
 }
 
 function localPreviewPath(raw) {
-  let value = ngdStr(raw).replace(/^file:\/\//i, '')
-  if (/^\/[A-Za-z]:/.test(value)) value = value.slice(1)
+  const rawStr = ngdRawPathStr(raw)
+  if (!rawStr || NGD_NON_FS_SCHEME_RE.test(rawStr.trim()) || isSensitiveDiffPath(rawStr)) return ''
+  const value = ngdStripFileScheme(rawStr)
   return /^(?:[A-Za-z]:[\\/]|\/(?!\/))/.test(value) ? value : ''
 }
 
@@ -659,9 +740,9 @@ export function findNonGitNativePreview(get) {
 
 export function openNonGitNativePreview(provider, payload) {
   const path = localPreviewPath(payload?.uri)
-  if (!provider || !path || !payload?.sessionId || isSensitiveDiffPath(path)) throw new Error('inlineDiffNativeUnavailable')
+  if (!provider || !path || !payload?.sessionId || isSensitiveDiffPath(payload?.uri) || isSensitiveDiffPath(path)) throw new Error('inlineDiffNativeUnavailable')
   const scope = { sessionId: String(payload.sessionId) }
-  if (payload.workspaceRoot && !isSensitiveDiffPath(payload.workspaceRoot)) scope.cwd = payload.workspaceRoot
+  if (payload.workspaceRoot && !isSensitiveDiffPath(payload.workspaceRoot) && !NGD_NON_FS_SCHEME_RE.test(ngdStr(payload.workspaceRoot))) scope.cwd = payload.workspaceRoot
   provider.target.openFile(scope, path)
   return true
 }

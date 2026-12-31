@@ -27,8 +27,10 @@ const OMNI_OWN_BUTTON = 'data-dsh-prism-omni-preview-button'
 const OMNI_WB_BTN_ATTR = 'data-dsh-prism-omni-wb-btn'
 const OMNI_WB_BOUND_ATTR = 'data-dsh-prism-omni-wb-bound'
 const OMNI_MODAL_ID = 'dsh-prism-omni-modal'
+const OP_TOAST_ID = 'dsh-prism-omni-toast'
 const MAX_PATH = 2048
 const MAX_PREVIEW_BYTES = 200 * 1024 * 1024
+const OP_NON_FS_SCHEME_RE = /^(?:https?:\/\/|dsh-resource:|blob:|data:|mailto:|javascript:|sidebar:|about:)/i
 const OMNI_FORMATS = new Map([
   ...['.txt', '.md', '.markdown', '.mdx', '.json', '.jsonl', '.csv', '.tsv', '.log', '.yaml', '.yml', '.toml', '.ini', '.xml', '.html', '.htm', '.css', '.js', '.jsx', '.ts', '.tsx', '.py', '.rs', '.go', '.java', '.c', '.h', '.cpp', '.hpp', '.sql', '.sh', '.ps1', '.vue', '.svelte'].map(extension => [extension, 'text']),
   ...['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.svg'].map(extension => [extension, 'image']),
@@ -38,6 +40,11 @@ const OMNI_FORMATS = new Map([
 const OMNI_SENSITIVE_PATH_RE = /(?:^|[\\/])(?:\.env(?:\.[^\\/]*)?|id_(?:rsa|ed25519|dsa|ecdsa)(?:\.pub)?|credentials(?:\.json)?|secrets?(?:\.(?:json|ya?ml|toml|env))?|\.npmrc|\.netrc|\.pypirc|state\.vscdb(?:-wal|-shm)?)(?:$|[\\/])|\.(?:pem|key|p12|pfx|jks|keystore)$|(?:^|[\\/])\.(?:ssh|aws|kube|gnupg)(?:[\\/]|$)|[\\/]conversations[\\/][^\\/]+\.db(?:-wal|-shm)?$/i
 
 function opvStr(value) { return typeof value === 'string' ? value.trim() : '' }
+
+function opRawPathStr(value) {
+  if (typeof value !== 'string') return ''
+  return value.trim() ? value.replace(/^[ \t\r\n]+/, '') : ''
+}
 
 function parseByteSize(value) {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value
@@ -56,6 +63,15 @@ function opvAttr(node, names) {
   return ''
 }
 
+function opPathAttr(node, names) {
+  if (!node || typeof node.getAttribute !== 'function') return ''
+  for (const name of names) {
+    const value = opRawPathStr(node.getAttribute(name))
+    if (value) return value
+  }
+  return ''
+}
+
 function parents(node, limit = 10) {
   const result = []
   let current = node
@@ -63,24 +79,106 @@ function parents(node, limit = 10) {
   return result
 }
 
+function opStripFileScheme(raw) {
+  let value = opRawPathStr(raw)
+  if (!value) return ''
+  if (/^file:\/\//i.test(value)) {
+    value = value.slice(7)
+    if (/^localhost(?=[\\/])/i.test(value)) value = value.slice(9)
+    try { value = decodeURIComponent(value) } catch { /* keep original */ }
+    if (/^\/[A-Za-z]:[\\/]/.test(value)) value = value.slice(1)
+    return value
+  }
+  if (/^file:(?=[A-Za-z]:[\\/]|\/)/i.test(value)) {
+    value = value.slice(5)
+    try { value = decodeURIComponent(value) } catch { /* keep original */ }
+    return value
+  }
+  if (value.includes('%')) {
+    try { value = decodeURIComponent(value) } catch { /* keep original */ }
+  }
+  if (/^\/[A-Za-z]:[\\/]/.test(value)) value = value.slice(1)
+  return value
+}
+
+export function opHasNonDriveColonPath(raw) {
+  const trimmed = opvStr(raw)
+  if (!trimmed || OP_NON_FS_SCHEME_RE.test(trimmed)) return false
+  const value = opStripFileScheme(raw)
+  if (!value) return false
+  const rawSegs = value.replace(/\\/g, '/').split('/').filter(Boolean)
+  for (let idx = 0; idx < rawSegs.length; idx += 1) {
+    const seg = rawSegs[idx]
+    if (seg.includes(':') && !(idx === 0 && /^[a-zA-Z]:$/.test(seg))) return true
+  }
+  return false
+}
+
+export function opHasTrailingDotOrSpaceSegment(raw) {
+  const trimmed = opvStr(raw)
+  if (!trimmed || OP_NON_FS_SCHEME_RE.test(trimmed)) return false
+  const value = opStripFileScheme(raw)
+  if (!value) return false
+  const rawSegs = value.replace(/\\/g, '/').split('/').filter(Boolean)
+  for (let idx = 0; idx < rawSegs.length; idx += 1) {
+    const seg = rawSegs[idx]
+    if (seg !== '.' && seg !== '..' && /[. ]$/.test(seg)) return true
+  }
+  return false
+}
+
+export function opClassifyPathSecurity(raw) {
+  const trimmed = opvStr(raw)
+  if (!trimmed || OP_NON_FS_SCHEME_RE.test(trimmed)) return ''
+  const value = opStripFileScheme(raw)
+  if (!value) return ''
+  if (/[\x00-\x1f\x7f]/.test(value)) return 'control'
+  if (/^(?:\\\\|\/\/)/.test(value) || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(value)) return 'traversal'
+  if (opHasNonDriveColonPath(raw)) return 'ads'
+  const cleanedForSensitive = value
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((seg) => (seg === '.' || seg === '..' ? seg : seg.replace(/[. ]+$/, '')))
+    .join('/')
+  if (OMNI_SENSITIVE_PATH_RE.test(value) || OMNI_SENSITIVE_PATH_RE.test(cleanedForSensitive)) return 'sensitive'
+  if (opHasTrailingDotOrSpaceSegment(raw)) return 'obfuscated'
+  return ''
+}
+
 export function normalizeOmniLocalPath(raw) {
-  let value = opvStr(raw)
+  const rawStr = opRawPathStr(raw)
+  if (!rawStr || rawStr.length > MAX_PATH) return ''
+  if (OP_NON_FS_SCHEME_RE.test(rawStr.trim())) return ''
+  const value = opStripFileScheme(rawStr)
   if (!value || value.length > MAX_PATH) return ''
-  try { value = decodeURIComponent(value) } catch { /* keep original */ }
-  value = value.replace(/^file:\/\//i, '')
-  if (/^\/[A-Za-z]:/.test(value)) value = value.slice(1)
-  if (/^\\\\/.test(value) || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(value)) return ''
+  if (/[\x00-\x1f\x7f]/.test(value)) return ''
+  if (/^(?:\\\\|\/\/)/.test(value) || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(value)) return ''
+  if (opHasNonDriveColonPath(rawStr) || opHasTrailingDotOrSpaceSegment(rawStr)) return ''
   return /^(?:[A-Za-z]:[\\/]|\/(?!\/))/.test(value) ? value : ''
 }
 
 export function isSensitiveOmniPath(raw) {
+  const trimmed = opvStr(raw)
+  if (!trimmed || OP_NON_FS_SCHEME_RE.test(trimmed)) return false
+  const value = opStripFileScheme(raw)
+  if (!value || value.length > MAX_PATH) return false
+  if (!/^(?:[A-Za-z]:[\\/]|\/(?!\/))/.test(value)) return false
+  const cleanedForSensitive = value
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((seg) => (seg === '.' || seg === '..' ? seg : seg.replace(/[. ]+$/, '')))
+    .join('/')
+  return OMNI_SENSITIVE_PATH_RE.test(value) || OMNI_SENSITIVE_PATH_RE.test(cleanedForSensitive)
+}
+
+export function isSafeOmniPath(raw) {
   const value = normalizeOmniLocalPath(raw)
-  return Boolean(value && OMNI_SENSITIVE_PATH_RE.test(value))
+  return Boolean(value && !opClassifyPathSecurity(raw))
 }
 
 export function getOmniPreviewDescriptor(raw) {
   const value = normalizeOmniLocalPath(raw)
-  if (!value || isSensitiveOmniPath(value)) return null
+  if (!value || isSensitiveOmniPath(raw)) return null
   const match = /(?:^|[\\/])[^\\/]+(\.[A-Za-z0-9]{1,12})$/.exec(value)
   if (!match) return null
   const extension = match[1].toLowerCase()
@@ -95,6 +193,20 @@ export function isOmniPreviewablePath(raw, options = {}) {
   return sizeBytes === null || sizeBytes <= MAX_PREVIEW_BYTES
 }
 
+function opExtractRawUri(node) {
+  const nodes = [...new Set(parents(node))]
+  let uri = ''
+  for (const item of nodes) {
+    uri ||= opPathAttr(item, ['data-file-path', 'data-file', 'data-uri', 'data-path', 'data-omni-file'])
+  }
+  if (!uri) {
+    for (const item of nodes) {
+      if (String(item.tagName || '').toUpperCase() === 'A') { uri = opPathAttr(item, ['href']); if (uri) break }
+    }
+  }
+  return uri
+}
+
 export function extractOmniPreviewPayload(node, win = globalThis) {
   const nodes = [...new Set(parents(node))]
   let uri = ''
@@ -103,20 +215,20 @@ export function extractOmniPreviewPayload(node, win = globalThis) {
   let sizeBytes = null
   let mimeType = ''
   for (const item of nodes) {
-    uri ||= opvAttr(item, ['data-file-path', 'data-file', 'data-uri', 'data-path', 'data-omni-file'])
+    uri ||= opPathAttr(item, ['data-file-path', 'data-file', 'data-uri', 'data-path', 'data-omni-file'])
     sessionId ||= opvAttr(item, ['data-session-id', 'data-cascade-session', 'data-conversation-id'])
-    workspaceRoot ||= opvAttr(item, ['data-workspace-root', 'data-cwd'])
+    workspaceRoot ||= opPathAttr(item, ['data-workspace-root', 'data-cwd'])
     sizeBytes ??= parseByteSize(opvAttr(item, ['data-file-size', 'data-size-bytes', 'data-size']))
     mimeType ||= opvAttr(item, ['data-file-type', 'data-mime-type', 'type'])
   }
   if (!uri) {
     for (const item of nodes) {
-      if (String(item.tagName || '').toUpperCase() === 'A') { uri = opvAttr(item, ['href']); if (uri) break }
+      if (String(item.tagName || '').toUpperCase() === 'A') { uri = opPathAttr(item, ['href']); if (uri) break }
     }
   }
   const bridge = win?.__agPrismHostLsBridge || win?.__dshPrismHostLsBridge || win?.__dshHostLsBridge
   if (bridge && typeof bridge.readWorkspaceRoot === 'function' && !workspaceRoot) {
-    try { workspaceRoot = opvStr(bridge.readWorkspaceRoot()) } catch { /* optional host metadata */ }
+    try { workspaceRoot = opRawPathStr(bridge.readWorkspaceRoot()) } catch { /* optional host metadata */ }
   }
   const normalized = normalizeOmniLocalPath(uri)
   return { uri: normalized, sessionId, workspaceRoot, sizeBytes, mimeType, descriptor: getOmniPreviewDescriptor(normalized) }
@@ -132,9 +244,16 @@ export function findOmniPreviewProvider(get) {
 }
 
 export function openOmniPreview(provider, payload) {
+  const blockReason = payload?.uri ? opClassifyPathSecurity(payload.uri) : ''
+  if (blockReason) {
+    const err = new Error('omniPreviewUnavailable')
+    err.code = 'omniPreviewSecurityBlocked'
+    err.reason = blockReason
+    throw err
+  }
   if (!provider || !payload?.sessionId || !isOmniPreviewablePath(payload.uri, payload) || (payload.sizeBytes != null && parseByteSize(payload.sizeBytes) === null)) throw new Error('omniPreviewUnavailable')
   const scope = { sessionId: String(payload.sessionId) }
-  if (payload.workspaceRoot && !isSensitiveOmniPath(payload.workspaceRoot)) scope.cwd = payload.workspaceRoot
+  if (payload.workspaceRoot && isSafeOmniPath(payload.workspaceRoot)) scope.cwd = payload.workspaceRoot
   provider.target.openFile(scope, payload.uri)
   return true
 }
@@ -373,9 +492,77 @@ export function createOmniPreviewController(ctx, store, options = {}) {
   let modalEl = null
   let returnFocus = null
   let copyTimer = null
+  let toastEl = null
+  let toastTimer = null
+  let toastHideTimer = null
   const mounted = new Map()
   const boundWbBtns = new WeakMap()
   const translate = () => createTranslator(store?.get?.().language || 'auto').t
+  const isZhLocale = () => {
+    const lang = store?.get?.()?.language || 'auto'
+    if (lang === 'zh') return true
+    return String(createTranslator(lang).locale || '').startsWith('zh')
+  }
+
+  const hideToast = () => {
+    if (toastTimer !== null) {
+      clearTimeout(toastTimer)
+      toastTimer = null
+    }
+    if (toastHideTimer !== null) {
+      clearTimeout(toastHideTimer)
+      toastHideTimer = null
+    }
+    if (toastEl) {
+      try { toastEl.remove() } catch { /* ignore */ }
+      toastEl = null
+    }
+    doc.getElementById?.(OP_TOAST_ID)?.remove?.()
+  }
+
+  const showToast = (anchorEl, message, reason = 'missing') => {
+    if (destroyed || !message || !doc?.body || typeof doc.createElement !== 'function') return
+    hideToast()
+    try {
+      const el = doc.createElement('div')
+      el.id = OP_TOAST_ID
+      el.setAttribute('role', 'status')
+      el.setAttribute('aria-live', 'polite')
+      el.setAttribute('data-reason', reason)
+      el.textContent = message
+      el.style.position = 'fixed'
+      el.style.zIndex = '2147483640'
+      el.style.pointerEvents = 'none'
+      doc.body.appendChild(el)
+      toastEl = el
+      const vw = Number(win?.innerWidth) || 1280
+      const vh = Number(win?.innerHeight) || 800
+      const rect = typeof anchorEl?.getBoundingClientRect === 'function' ? anchorEl.getBoundingClientRect() : null
+      const tw = Number(el.offsetWidth) || Math.min(320, message.length * 10 + 24)
+      const th = Number(el.offsetHeight) || 28
+      if (rect && (rect.width > 0 || rect.height > 0)) {
+        const left = Math.round(Math.max(12, Math.min(rect.left + (rect.width - tw) / 2, vw - tw - 12)))
+        const above = rect.top - th - 8
+        const top = Math.round(above >= 12 ? above : Math.min(vh - th - 12, rect.bottom + 8))
+        el.style.left = `${left}px`
+        el.style.top = `${top}px`
+      } else {
+        el.style.left = `${Math.round(Math.max(12, (vw - tw) / 2))}px`
+        el.style.bottom = '24px'
+      }
+      el.setAttribute('data-visible', '1')
+      toastTimer = setTimeout(() => {
+        toastTimer = null
+        if (toastEl === el) {
+          el.removeAttribute('data-visible')
+          toastHideTimer = setTimeout(() => {
+            toastHideTimer = null
+            if (toastEl === el) hideToast()
+          }, 180)
+        }
+      }, 2200)
+    } catch { /* optional toast */ }
+  }
 
   const closeModal = () => {
     clearTimeout(copyTimer)
@@ -547,6 +734,7 @@ export function createOmniPreviewController(ctx, store, options = {}) {
 
   const cleanup = () => {
     closeModal()
+    hideToast()
     for (const entry of mounted.values()) releasePreview(entry)
     try {
       for (const node of doc.querySelectorAll(`[${OMNI_OWN_BUTTON}="1"], [${OMNI_WB_BTN_ATTR}="1"]`)) node.remove()
@@ -586,9 +774,24 @@ export function createOmniPreviewController(ctx, store, options = {}) {
       if (destroyed || !isActive() || !button.isConnected || button.parentElement !== row ||
           !node.isConnected || !node.matches(FILE_SELECTOR) || fileRow(node) !== row) return
       clearTimeout(entry.resetTimer)
+      const rawUri = opExtractRawUri(node)
+      const blockReason = opClassifyPathSecurity(rawUri)
+      if (blockReason) {
+        const msg = isZhLocale() ? '安全策略已拦截该路径' : 'Blocked by security policy'
+        button.dataset.previewState = 'blocked'
+        button.textContent = msg
+        showToast(button, msg, 'blocked')
+        entry.resetTimer = setTimeout(() => {
+          if (!button.isConnected) return
+          button.textContent = translate()('omniPreviewOpen')
+          delete button.dataset.previewState
+        }, 1800)
+        return
+      }
       try {
         // A virtualized row may change between a scan and the actual click.
         openOmniPreview(findOmniPreviewProvider(get), extractOmniPreviewPayload(node, win))
+        hideToast()
         button.dataset.previewState = 'opened'
         button.textContent = translate()('omniPreviewOpened')
         entry.resetTimer = setTimeout(() => {
@@ -596,7 +799,38 @@ export function createOmniPreviewController(ctx, store, options = {}) {
           button.textContent = translate()('omniPreviewOpen')
           delete button.dataset.previewState
         }, 900)
-      } catch { button.textContent = translate()('omniPreviewFailed'); delete button.dataset.previewState }
+      } catch (err) {
+        const errMsg = String(err?.code || err?.message || '')
+        const isNotFound = /enoent|not[ _-]?found|no such file|missing/i.test(errMsg)
+        if (err?.code === 'omniPreviewSecurityBlocked') {
+          const msg = isZhLocale() ? '安全策略已拦截该路径' : 'Blocked by security policy'
+          button.dataset.previewState = 'blocked'
+          button.textContent = msg
+          showToast(button, msg, 'blocked')
+          entry.resetTimer = setTimeout(() => {
+            if (!button.isConnected) return
+            button.textContent = translate()('omniPreviewOpen')
+            delete button.dataset.previewState
+          }, 1800)
+        } else if (isNotFound) {
+          const zh = isZhLocale()
+          const label = (rawUri.replace(/\\/g, '/').split('/').pop() || '').trim()
+          const msg = zh
+            ? (label ? `未找到文件：${label}` : '未找到文件')
+            : (label ? `File not found: ${label}` : 'File not found')
+          button.dataset.previewState = 'missing'
+          button.textContent = zh ? '未找到文件' : 'File not found'
+          showToast(button, msg, 'missing')
+          entry.resetTimer = setTimeout(() => {
+            if (!button.isConnected) return
+            button.textContent = translate()('omniPreviewOpen')
+            delete button.dataset.previewState
+          }, 1800)
+        } else {
+          button.textContent = translate()('omniPreviewFailed')
+          delete button.dataset.previewState
+        }
+      }
     })
     row.appendChild(button)
     mounted.set(row, entry)
@@ -690,6 +924,7 @@ export function createOmniPreviewController(ctx, store, options = {}) {
               n.getAttribute?.(OMNI_OWN_BUTTON) === '1'
               || n.getAttribute?.(OMNI_WB_BTN_ATTR) === '1'
               || n.id === OMNI_MODAL_ID
+              || n.id === OP_TOAST_ID
               || n.closest?.(`#${OMNI_MODAL_ID}`)
             )
           )
