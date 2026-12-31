@@ -2,6 +2,16 @@
 
 All notable changes to dsh-obsidian-prism will be documented in this file.
 
+## [1.2.19] - 2027-01-01 (AI 极速上下文提示词优化、原地镜像流式改写与草稿/密钥安全加固)
+
+- **AI 极速提示词优化与双层上下文感知（`src/host/prompt-enhancer.js`, `src/host/index.js`, `src/client/features/prompt-enhancer.js`, `prompt-enhancer-ui.js`, `prompt-enhancer.css`, `studio-panel.js`, `config-schema.js`, `i18n.js`）**：
+  - **零配置直连 DSH 原生模型 + 可选自定义 API**：新增受鉴权保护的 `/api/dsh-obsidian-prism/prompt-enhancer/*` 路由（`auth: 'required'`、跨站 403、Host `connection` 回退与 SSRF 防护）；默认直连 DSH `ctx.llm` 自动按名称挑选低延迟快速模型并请求最低推理档位（关闭深度思考、零工具、2 分钟按语言隔离 LRU 缓存）；同时支持自定义 OpenAI 兼容 / Anthropic / Gemini 端点及本机回环转发，密钥以 `0o600` 仅保存在宿主配置中。
+  - **真实会话上下文与改动文件感知**：宿主端按实际对话轮次读取可见 `user/message`、`assistant/message` 与压缩摘要，并通过 `tool/result` 的 `toolCallId` 精确配对工作区内成功写入及 `apply_patch` 改动文件路径（过滤失败、中止与越界路径）；关闭上下文后客户端与宿主均不附带历史内容。
+  - **原地镜像流式体验 + 全程草稿保护（感谢 `@G0dAlex` 贡献 PR #18 & PR #19）**：默认启用 AI 改写并保留已保存的本地模板偏好；流式改写通过像素级对齐的 `.op-pe-stream` 镜像层在输入框内实时展示全文并平滑撑高，**仅在收到完整结果且原稿未变时才原子写入编辑器一次**，彻底杜绝半成品污染自动保存、IME 组字冲突或误按 `Enter` 提交隐藏草稿；支持 `Esc` / 点击继续编辑 / 切会话立即取消并保留原稿、一键撤回以及离线/断连按确认偏好自动回退本地模板。
+  - **Prism Dock 统一配置卡片与密钥隔离**：在 Prism Dock → 工作台接入磨砂质感 AI 提示词优化配置卡片（支持切换推理通道、选择或自动推荐模型、配置上下文轮数、开关自动回退与实时连接测试），右键折耳可直接打开并滚动聚焦该配置卡；更换自定义 API 地址或协议时强制解绑旧密钥并支持手动清除已存密钥。
+- **CI 与回归测试强化（`.github/workflows/ci.yml`, `test/prompt-enhancer-*.test.mjs`, `test/we-host-engine.test.mjs`，感谢 `@G0dAlex`）**：
+  - CI 安装 `jsdom` 开发依赖以执行全部 DOM 回归用例；隔离 Steam 探测夹具防止本机已安装库干扰；新增 57 项提示词优化器专项回归测试（全量 511 项单元测试全部通过）。
+
 ## [1.2.18] - 2026-12-31 (Wallpaper 引擎专区全套落地与 Antigravity 右侧分栏展开 Prism Dock v3)
 
 - **Wallpaper 引擎专区（Steam 431960 创意工坊 + WGC 实时动态场景 + 烘焙与参数定制，`src/host/we-steam.js`, `we-properties.js`, `we-dlc.js`, `we-scene-runner.js`, `src/client/features/wallpaper-live-scene.js`, `wallpaper-we-ui.js`, `tools/wgc-scene-bridge/*`, `scripts/build-we-dlc.mjs`, `.github/workflows/build-we-dlc.yml`）**：
