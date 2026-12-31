@@ -82,6 +82,7 @@ function minifyCss(css) {
 function buildHost() {
   const hostSrc = readUtf8('src/host/index.js')
     .replace(/(\bfrom\s+|\bimport\s*\(\s*)(['"])\.\/we-/g, '$1$2./src/host/we-')
+    .replace(/(\bfrom\s+|\bimport\s*\(\s*)(['"])\.\/prompt-enhancer\.js/g, '$1$2./src/host/prompt-enhancer.js')
   const banner = [
     '/**',
     ` * ${pkg.name} v${pkg.version} — Built Host Entry (do not edit directly; edit src/host/index.js)`,
@@ -180,6 +181,7 @@ function buildClient() {
     'src/client/features/turn-rail.js',
     'src/client/features/reading-nav.js',
     'src/client/dock-tools.js',
+    'src/client/features/prompt-enhancer-ui.js',
     'src/client/features/wallpaper-we-ui.js',
     'src/client/studio-panel.js',
     'src/client/settings-rows.js',

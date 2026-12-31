@@ -13,6 +13,7 @@ import { DEFAULT_CONFIG, exportConfigJson, importConfigJson } from '../shared/co
 import { createTranslator } from '../shared/i18n.js'
 import { duplicateWallpaperIds, formatWallpaperCleanupNotice, formatWallpaperSaveNotice } from './features/wallpaper.js'
 import { dockPlacement, effectivePrismKey, prismBindingProblem, prismSettingIndex, prismSettingsSearch } from './dock-tools.js'
+import { createPromptEnhancerStudioCard } from './features/prompt-enhancer-ui.js'
 import { createWeZonePanel } from './features/wallpaper-we-ui.js'
 import { bindPrismSearchKeys } from './features/search-keys.js'
 import { THEME_GALLERY_PRESETS, BOREALIS_STUDIO_PRESETS, activeThemePreset, activeBorealisPreset, prismPaletteState } from './features/theme-gallery.js'
@@ -108,6 +109,7 @@ const STUDIO_MOD_LABEL_KEYS = Object.freeze({
   todoDisplayMode: 'lblTodoDisplayMode',
   sidePanelVtabs: 'lblSidePanelVtabs',
   promptEnhancer: 'lblPromptEnhancer',
+  promptEnhancerMode: 'lblPromptEnhancerMode',
   promptHints: 'lblPromptHints',
   unifiedModelPicker: 'lblUnifiedModelPicker',
   overviewCardMode: 'lblOverviewCardMode',
@@ -2548,6 +2550,83 @@ const SHADOW_CSS = `
   gap: 5px;
   margin-top: auto;
 }
+.op-pe-ai-card {
+  margin-top: 6px;
+  padding: 12px 13px;
+  gap: 10px;
+}
+.op-pe-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.op-pe-card-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.op-pe-card-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--st-ink-1);
+}
+.op-pe-card-sub {
+  font-size: 11px;
+  line-height: 1.42;
+  color: var(--st-ink-3);
+}
+.op-pe-model-badge {
+  flex: none;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 999px;
+  corner-shape: round !important;
+  font-size: 10.5px;
+  font-weight: 550;
+  font-family: var(--op-font-mono, ui-monospace, Consolas, monospace);
+  color: var(--st-ink-1);
+  background: var(--st-accent-soft);
+  border: 1px solid var(--st-accent-line);
+}
+.op-pe-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.op-pe-field-lbl {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--st-ink-2);
+}
+.op-pe-select-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.op-pe-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+.op-pe-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 2px;
+}
+.op-pe-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
 .op-we-empty {
   font-size: 11.5px;
   color: var(--st-ink-3);
@@ -3065,6 +3144,8 @@ export function createStudioPanel(store, services = {}) {
   let stopPlacement = null
   let stopCompanions = null
   let weZoneCtrl = null
+  let peAiCardCtrl = null
+  let peAiCardLocale = ''
   let dockAnimTimer = null
   let lastPublishedOpen = false
   let lastHostPush = false
@@ -3124,6 +3205,13 @@ export function createStudioPanel(store, services = {}) {
     if (!weZoneCtrl) return
     try { weZoneCtrl.dispose() } catch { /* ignore */ }
     weZoneCtrl = null
+  }
+
+  const disposePeAiCard = () => {
+    if (!peAiCardCtrl) return
+    try { peAiCardCtrl.dispose() } catch { /* ignore */ }
+    peAiCardCtrl = null
+    peAiCardLocale = ''
   }
 
   const setToast = (msg) => {
@@ -3796,6 +3884,9 @@ export function createStudioPanel(store, services = {}) {
 
     if (!isOpen || activeTab !== 'wallpaper' || modifiedOnly) {
       disposeWeZone()
+    }
+    if (!isOpen || activeTab !== 'workbench' || modifiedOnly || cfg.promptEnhancer === false || cfg.promptEnhancerMode === 'local') {
+      disposePeAiCard()
     }
 
     if (!isOpen) {
@@ -4625,14 +4716,41 @@ export function createStudioPanel(store, services = {}) {
           renderToggle(t('lblCodeFold'), t('descCodeFold'), cfg.codeFold, (v) => store.update({ codeFold: v })),
           renderToggle(t('lblSingleTildeGuard'), t('descSingleTildeGuard'), cfg.singleTildeGuard !== false, (v) => store.update({ singleTildeGuard: v })),
         ]),
-        dockEl('section', { className: 'group' }, [
-          dockEl('div', { className: 'group-title', text: t('secWbComposer') }),
-          renderToggle(t('lblStudioComposer'), t('descStudioComposer'), cfg.studioComposer, (v) => store.update({ studioComposer: v })),
-          renderToggle(t('lblPromptEnhancer'), t('descPromptEnhancer'), cfg.promptEnhancer !== false, (v) => store.update({ promptEnhancer: v })),
-          renderToggle(t('lblPromptHints'), t('descPromptHints'), cfg.promptHints === true, (v) => store.update({ promptHints: v })),
-          renderToggle(t('lblComposerDrafts'), t('descComposerDrafts'), cfg.composerDrafts, (v) => store.update({ composerDrafts: v })),
-          renderToggle(t('lblStrictInputFocus'), t('descStrictInputFocus'), cfg.strictInputFocus, (v) => store.update({ strictInputFocus: v })),
-        ]),
+        dockEl('section', { className: 'group' }, (() => {
+          const composerChildren = [
+            dockEl('div', { className: 'group-title', text: t('secWbComposer') }),
+            renderToggle(t('lblStudioComposer'), t('descStudioComposer'), cfg.studioComposer, (v) => store.update({ studioComposer: v })),
+            renderToggle(t('lblPromptEnhancer'), t('descPromptEnhancer'), cfg.promptEnhancer !== false, (v) => store.update({ promptEnhancer: v })),
+            renderSegmented(
+              t('lblPromptEnhancerMode'),
+              t('descPromptEnhancerMode'),
+              cfg.promptEnhancerMode || 'ai',
+              [
+                ['ai', t('optPeModeAi')],
+                ['local', t('optPeModeLocal')],
+              ],
+              (v) => store.update({ promptEnhancerMode: v }),
+            ),
+          ]
+          if (cfg.promptEnhancer !== false && (cfg.promptEnhancerMode || 'ai') !== 'local') {
+            if (!peAiCardCtrl || peAiCardLocale !== locale) {
+              disposePeAiCard()
+              peAiCardCtrl = createPromptEnhancerStudioCard({
+                document,
+                window,
+                t,
+              })
+              peAiCardLocale = locale
+            }
+            composerChildren.push(peAiCardCtrl.element)
+          }
+          composerChildren.push(
+            renderToggle(t('lblPromptHints'), t('descPromptHints'), cfg.promptHints === true, (v) => store.update({ promptHints: v })),
+            renderToggle(t('lblComposerDrafts'), t('descComposerDrafts'), cfg.composerDrafts, (v) => store.update({ composerDrafts: v })),
+            renderToggle(t('lblStrictInputFocus'), t('descStrictInputFocus'), cfg.strictInputFocus, (v) => store.update({ strictInputFocus: v })),
+          )
+          return composerChildren
+        })()),
         dockEl('section', { className: 'group' }, [
           dockEl('div', { className: 'group-title', text: t('secWbReading') }),
           renderToggle(t('turnOutline'), t('outlineDesc'), cfg.turnOutline, (v) => store.update({ turnOutline: v })),
@@ -5412,6 +5530,7 @@ export function createStudioPanel(store, services = {}) {
     stopPlacement?.()
     stopCompanions?.()
     disposeWeZone()
+    disposePeAiCard()
     releaseModal?.()
     unsub()
     document.removeEventListener('keydown', onKeyDown)

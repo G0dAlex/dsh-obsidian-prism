@@ -192,7 +192,7 @@ export function createClientPlugin(React, bundledCss, version, buildHash = (type
               version,
               getConfig: () => store.get(),
               updateConfig: (patch) => store.update(patch),
-              openStudio: () => studio.open(),
+              openStudio: (tab) => studio.open(tab),
               closeStudio: () => studio.close(),
               toggleStudio: () => studio.toggle(),
               toggleTheme: () => store.update({ enabled: !store.get().enabled }),

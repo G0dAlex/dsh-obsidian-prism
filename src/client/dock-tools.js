@@ -6,7 +6,7 @@ const DOCK_INDEX = {
   appearance: 'lblPalette lblLightPreset lblAccentTone lblThemeGallery lblBorealisGallery lblNativeSkin lblChromeMatch lblPermissionIconTone lblGlassSurfaces lblBubbleStyle lblSpinnerTone lblCornerStyle lblChatFont lblChatFontSize lblChatFontWeight lblCodeFont lblCodeLigatures lblCjkReading lblLanguage',
   wallpaper: 'secWallpaper lblWallpaperEnabled lblWallpaperAdaptiveTint lblWallpaperDirectorMood lblWallpaperBuiltin lblWallpaperFit lblWallpaperHomePlaque lblWallpaperMica lblWallpaperParallax lblWallpaperFilmGrain lblWallpaperOpacity lblWallpaperCohesion lblWallpaperBlur lblWallpaperScrim lblWallpaperConvOverlay weZoneTitle',
   motion: 'lblMotionLevel lblAnimatedIcons lblStreamFade lblConvAura lblRippleMode lblAmbientIntensity lblPrismRim lblPrismRimTone lblSmoothCaret lblSpringMotion lblBatterySaver',
-  workbench: 'lblUnifiedModelPicker lblHomeDashboardMode lblOverviewCardMode lblOverviewLayoutPush lblOverlayScrollbar lblAgHeader lblTitlebarIconBlend lblNavRail lblConvReorder lblContextTools lblInlineDiff lblOmniPreview lblChatFileChips lblSideStage lblCodexFlow lblThinkingFlowStyle lblTodoDisplayMode lblSidePanelVtabs lblPromptEnhancer lblPromptHints turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus lblSingleTildeGuard',
+  workbench: 'lblUnifiedModelPicker lblHomeDashboardMode lblOverviewCardMode lblOverviewLayoutPush lblOverlayScrollbar lblAgHeader lblTitlebarIconBlend lblNavRail lblConvReorder lblContextTools lblInlineDiff lblOmniPreview lblChatFileChips lblSideStage lblCodexFlow lblThinkingFlowStyle lblTodoDisplayMode lblSidePanelVtabs lblPromptEnhancer lblPromptEnhancerMode lblPromptHints turnOutline readingReturn lblCodeFold lblStudioComposer lblComposerDrafts lblContextGuard lblContextGuardThreshold lblTelemetryOrder lblHideTelemetrySpeed lblHideTelemetryLatency lblHideTelemetryCache lblMiddleAutoscroll lblStrictInputFocus lblSingleTildeGuard',
   companions: 'lblVialEnabled lblCapsuleSkin lblVialCeiling lblMascot lblMascotWinter lblMascotHabitat lblMascotCodex masTavernTitle',
   system: 'dockPlace lblStudioPinned lblConflictMode lblCustomCss shortcutPanelLabel shortcutToggleLabel secConfig secAbout lblEnabled btnHotReloadHost',
 }
@@ -56,7 +56,8 @@ const DOCK_TERMS = {
   lblTodoDisplayMode: '任务清单 todo 步骤 反重力任务 checklist antigravity 内嵌 底部停靠 task',
   lblSidePanelVtabs: '右栏 纵向 垂直 标签 vtabs vertical tabs sash',
   lblPromptHints: '提示 结构 模板 清单 prompt hints checklist scaffold',
-  lblPromptEnhancer: '折耳 润色 一键 优化 撤回 prompt enhancer ear sparkle polish debug architecture',
+  lblPromptEnhancer: '折耳 润色 一键 优化 撤回 ai 模型 流式 上下文 prompt enhancer ear sparkle polish debug architecture',
+  lblPromptEnhancerMode: 'ai 提示词 优化 引擎 模型 极速 上下文 api prompt enhancer ai fast stream context model',
   shortcutPanelLabel: '改键 热键 快捷键 按键 面板 rebind keybind hotkey shortcut panel',
   shortcutToggleLabel: '改键 主题切换 rebind hotkey shortcut theme',
   lblContextGuardThreshold: '阈值 75 85 90 压缩 compact threshold',

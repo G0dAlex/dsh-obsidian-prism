@@ -980,12 +980,14 @@ test('8. Host HTTP routes enforce auth: required, sec-fetch-site 403, connection
   })
   const weRoute = routes.find((r) => r.path === '/api/dsh-obsidian-prism/we')
   const wpRoute = routes.find((r) => r.path === '/api/dsh-obsidian-prism/wallpapers')
-  assert.ok(weRoute && wpRoute)
+  const peRoute = routes.find((r) => r.path === '/api/dsh-obsidian-prism/prompt-enhancer')
+  assert.ok(weRoute && wpRoute && peRoute)
   assert.equal(weRoute.auth, 'required')
   assert.equal(wpRoute.auth, 'required')
+  assert.equal(peRoute.auth, 'required')
   assert.equal(weRoute.kind, 'prefix')
   cleanup()
-  assert.equal(disposedCount, 2)
+  assert.equal(disposedCount, routes.length)
 
   // Real HTTP server testing all 14 /api/dsh-obsidian-prism/we routes
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-we-http-'))

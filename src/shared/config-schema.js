@@ -74,6 +74,7 @@ export const CONFIG_SCHEMA = Object.freeze({
   todoDisplayMode: Object.freeze({ type: 'enum', values: Object.freeze(['antigravity', 'native']), default: 'antigravity' }),
   sidePanelVtabs: Object.freeze({ type: 'boolean', default: false }),
   promptEnhancer: Object.freeze({ type: 'boolean', default: true }),
+  promptEnhancerMode: Object.freeze({ type: 'enum', values: Object.freeze(['ai', 'local']), default: 'ai' }),
   promptHints: Object.freeze({ type: 'boolean', default: false }),
   unifiedModelPicker: Object.freeze({ type: 'boolean', default: true }),
   overviewCardMode: Object.freeze({ type: 'enum', values: Object.freeze(['auto', 'always', 'off']), default: 'auto' }),

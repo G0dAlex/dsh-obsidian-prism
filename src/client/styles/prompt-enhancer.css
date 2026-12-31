@@ -16,6 +16,27 @@
   }
 }
 
+@keyframes op-pe-spin {
+  from {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.08);
+  }
+  to {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes op-pe-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--op-accent, #669DF6) 34%, transparent), 0 2px 8px -2px rgba(0, 0, 0, 0.30);
+  }
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--op-accent, #669DF6) 18%, transparent), 0 2px 12px -2px color-mix(in srgb, var(--op-accent, #669DF6) 40%, transparent);
+  }
+}
+
 .op-pe-root {
   position: absolute;
   inset: 0;
@@ -150,6 +171,28 @@
 .op-pe-ear[data-pe-has-draft="1"]:hover {
   opacity: 1;
   border-color: var(--op-accent, #669DF6);
+}
+
+.op-pe-ear[data-pe-busy="1"] {
+  opacity: 1;
+  color: var(--op-accent, #669DF6);
+  border-color: color-mix(in srgb, var(--op-accent, #669DF6) 62%, transparent);
+  background: color-mix(in srgb, var(--op-accent, #669DF6) 12%, var(--op-surface-2, #1C1C22));
+  animation: op-pe-pulse 1.3s ease-in-out infinite;
+}
+
+.op-pe-ear[data-pe-busy="1"] svg {
+  animation: op-pe-spin 1.1s linear infinite;
+}
+
+.op-pe-mi-action {
+  color: var(--op-accent, #669DF6);
+  font-weight: 500;
+}
+
+.op-pe-mi-action:hover {
+  background: color-mix(in srgb, var(--op-accent, #669DF6) 14%, transparent);
+  color: var(--op-accent, #669DF6);
 }
 
 .op-pe-undo {
@@ -364,14 +407,14 @@ body:not([data-ds-dark-theme]) .op-pe-mi[role="menuitemradio"][data-on="1"] {
   color: #0F172A;
 }
 
-html:is([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) .op-pe-root :is(.op-pe-ear, .op-pe-undo, .op-pe-menu, .op-pe-mi, .op-pe-sw, .op-pe-toast),
+html:is([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) .op-pe-root :is(.op-pe-ear, .op-pe-ear svg, .op-pe-undo, .op-pe-menu, .op-pe-mi, .op-pe-sw, .op-pe-toast),
 html:is([data-dsh-prism-motion="off"], [data-dsh-prism-battery-saver="1"]) .op-pe-root .op-pe-sw::after {
   transition: none !important;
   animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .op-pe-root :is(.op-pe-ear, .op-pe-undo, .op-pe-menu, .op-pe-mi, .op-pe-sw, .op-pe-toast),
+  .op-pe-root :is(.op-pe-ear, .op-pe-ear svg, .op-pe-undo, .op-pe-menu, .op-pe-mi, .op-pe-sw, .op-pe-toast),
   .op-pe-root .op-pe-sw::after {
     transition: none !important;
     animation: none !important;

@@ -44,6 +44,10 @@ import {
 } from './we-properties.js'
 import { createWeSceneRunner } from './we-scene-runner.js'
 import {
+  PE_ROUTE_PREFIX,
+  createPromptEnhancerApiHandler,
+} from './prompt-enhancer.js'
+import {
   WE_MEDIA_URL_PREFIX,
   WORKSHOP_ID_RE,
   detectSteamEnvironment,
@@ -59,7 +63,13 @@ import {
 } from './we-steam.js'
 
 export const name = 'ui-obsidian-prism'
-export { hasNonDriveColonPath, hasTrailingDotOrSpaceSegment, resolvePluginDataDir }
+export {
+  PE_ROUTE_PREFIX,
+  createPromptEnhancerApiHandler,
+  hasNonDriveColonPath,
+  hasTrailingDotOrSpaceSegment,
+  resolvePluginDataDir,
+}
 
 const WALLPAPER_ROUTE_PREFIX = '/api/dsh-obsidian-prism/wallpapers'
 const WE_ROUTE_PREFIX = '/api/dsh-obsidian-prism/we'
@@ -907,7 +917,7 @@ export function createWeApiHandler(opts = {}) {
   }
 }
 
-function mountWallpaperRoutes(scope, logger) {
+function mountWallpaperRoutes(scope, logger, rootCtx = null) {
   const ws = scope && scope.webServer
   if (!ws) return
   // DSH 0.3.0+ uses `webServer.register(route)` (returning a disposer);
@@ -919,20 +929,41 @@ function mountWallpaperRoutes(scope, logger) {
       : (typeof ws.addRoute === 'function' ? ws.addRoute.bind(ws) : null))
   if (!reg) return
   const wallpaperDir = resolveWallpaperDir()
-  const getConnection = () => {
+  const getService = (serviceName) => {
     try {
-      return (scope && scope.connection)
-        || (scope && typeof scope.get === 'function' ? scope.get('connection') : null)
+      return (scope && scope[serviceName])
+        || (scope && typeof scope.get === 'function' ? scope.get(serviceName) : null)
+        || (rootCtx && rootCtx[serviceName])
+        || (rootCtx && typeof rootCtx.get === 'function' ? rootCtx.get(serviceName) : null)
         || null
     } catch {
       return null
     }
   }
+  const getConnection = () => getService('connection')
   const wallpaperHandler = createWallpaperHandler(wallpaperDir, getConnection)
   const weApi = createWeApiHandler({ getConnection, logger })
+  const peApi = createPromptEnhancerApiHandler({
+    getConnection,
+    getLlm: () => getService('llm'),
+    getAgents: () => getService('agents'),
+    getSessionController: () => getService('sessionController'),
+    getDefaultModel: () => getService('agentDefaultModel'),
+    checkRequestAdmission,
+    readJsonRequestBody,
+    sendJson,
+    logger,
+  })
 
   const registerAll = () => {
     const disposers = []
+    try {
+      // Mount `/api/dsh-obsidian-prism/prompt-enhancer` for context-aware streaming AI prompt optimization.
+      const dPe = reg({ kind: 'prefix', path: PE_ROUTE_PREFIX, auth: 'required', handler: peApi.handler })
+      if (typeof dPe === 'function') disposers.push(dPe)
+    } catch (error) {
+      logger?.debug?.('[dsh-obsidian-prism] prompt-enhancer route registration skipped:', error?.message ?? error)
+    }
     try {
       // Mount `/api/dsh-obsidian-prism/we` alongside `/api/dsh-obsidian-prism/wallpapers`
       // enforcing host `webserver/authorize` authentication via `auth: 'required'`.
@@ -954,6 +985,7 @@ function mountWallpaperRoutes(scope, logger) {
       for (const dispose of disposers) {
         try { dispose() } catch { /* ignore */ }
       }
+      try { peApi.dispose() } catch { /* ignore */ }
       try { void weApi.dispose() } catch { /* ignore */ }
     }
   }
@@ -981,9 +1013,9 @@ export function apply(ctx) {
 
   try {
     if (ctx && typeof ctx.inject === 'function') {
-      ctx.inject(['webServer'], (scope) => mountWallpaperRoutes(scope, ctx.logger))
+      ctx.inject(['webServer'], (scope) => mountWallpaperRoutes(scope, ctx.logger, ctx))
     } else if (ctx && ctx.webServer) {
-      mountWallpaperRoutes(ctx, ctx.logger)
+      mountWallpaperRoutes(ctx, ctx.logger, ctx)
     }
   } catch (error) {
     ctx?.logger?.debug?.('[dsh-obsidian-prism] webServer hook skipped:', error?.message ?? error)
