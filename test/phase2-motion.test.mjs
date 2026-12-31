@@ -154,6 +154,86 @@ test('resolveContentEditableCaretBox drops down to the new line after Shift+Ente
   assert.equal(boxEmpty2.top, 430)
 })
 
+function composerCaretFixture() {
+  const ed = {
+    nodeType: 1, nodeName: 'DIV',
+    getBoundingClientRect: () => ({ left: 20, top: 400, right: 620, bottom: 452, width: 600, height: 52 }),
+  }
+  const style = { fontSize: '14px', lineHeight: '24px', paddingLeft: '14px', paddingTop: '4px' }
+  const getStyle = node => node === ed ? style : { ...style, paddingLeft: '0px', paddingTop: '0px' }
+  const resolve = (anchorNode, rects = [], startOffset = 0) => resolveContentEditableCaretBox(ed, {
+    rangeCount: 1, isCollapsed: true, anchorNode,
+    getRangeAt: () => ({ startContainer: anchorNode, startOffset, getClientRects: () => rects }),
+  }, getStyle)
+  return { ed, style, resolve }
+}
+
+test('empty composer centers the caret on the first placeholder line, even in a tall editor', () => {
+  const { ed, style, resolve } = composerCaretFixture()
+  assert.deepEqual(resolve(ed), { left: 34, top: 407, height: 18 })
+
+  // CSS zoom scales the content insets and line box, unlike viewport rects which are already scaled.
+  ed.currentCSSZoom = 1.25
+  const zoomed = resolve(ed)
+  assert.equal(zoomed.left, 37.5)
+  assert.equal(zoomed.top + zoomed.height / 2, 420)
+
+  ed.currentCSSZoom = 1
+  Object.assign(style, { paddingTop: '0px', paddingLeft: '0px', borderLeftWidth: '2px', borderTopWidth: '1px' })
+  assert.deepEqual(resolve(ed), { left: 22, top: 404, height: 18 })
+})
+
+test('empty paragraphs center on their own line without moving measured Lexical breaks', () => {
+  const { ed, resolve } = composerCaretFixture()
+  const paragraph = {
+    nodeType: 1, nodeName: 'P', parentElement: ed, childNodes: [],
+    getBoundingClientRect: () => ({ left: 34, top: 428, height: 24 }),
+  }
+  assert.deepEqual(resolve(paragraph), { left: 34, top: 431, height: 18 })
+  paragraph.childNodes.push({ nodeType: 1, nodeName: 'BR', getBoundingClientRect: () => ({ left: 34, top: 430, height: 20 }) })
+  assert.deepEqual(resolve(paragraph), { left: 34, top: 430, height: 20 })
+})
+
+test('a collapsed selection before a pre-wrap newline stays on the new line', () => {
+  const { ed, resolve } = composerCaretFixture()
+  const newline = { nodeType: 3, data: '\n', parentElement: ed }
+  // Chromium can split Shift+Enter into two text nodes and anchor at the start of
+  // the second one. Only the non-collapsed range has a measurable rectangle.
+  ed.ownerDocument = {
+    createRange: () => ({
+      setStart(node, offset) { this.start = node === newline && offset === 0 },
+      setEnd(node, offset) { this.end = node === newline && offset === 1 },
+      getBoundingClientRect() { return this.start && this.end ? { left: 34, top: 431, height: 18 } : null },
+    }),
+  }
+  assert.deepEqual(resolve(newline), { left: 34, top: 431, height: 18 })
+  const next = { left: 34, top: 455, height: 18 }
+  ed.getBoundingClientRect = () => ({ left: 20, top: 400, right: 620, bottom: 500, width: 600, height: 100 })
+  assert.deepEqual(resolve(newline, [next], 1), next, 'a range already on the next line must not advance twice')
+  assert.deepEqual(resolve(newline, [{ ...next, top: 431 }], 1), next, 'a stale range should advance once')
+})
+
+test('caret height limits preserve the measured text center before viewport clipping', () => {
+  const { ed, resolve } = composerCaretFixture()
+  const text = { nodeType: 3, parentElement: ed, data: '发消息' }
+  assert.deepEqual(resolve(text, [{ left: 34, top: 406, height: 30 }]), { left: 34, top: 409, height: 24 })
+  assert.deepEqual(resolve(text, [{ left: 34, top: 408, height: 13 }]), { left: 34, top: 407, height: 15 })
+  assert.deepEqual(resolve(text, [{ left: 34, top: 392, height: 30 }]), { left: 34, top: 400, height: 19 })
+})
+
+test('zoomed editor and scroll wrapper clip measured carets at their own inner edges', () => {
+  const { ed, style, resolve } = composerCaretFixture()
+  const text = { nodeType: 3, parentElement: ed, data: 'x' }
+  ed.currentCSSZoom = 2
+  Object.assign(style, { borderTopWidth: '2px', overflowY: 'auto' })
+  assert.deepEqual(resolve(text, [{ left: 50, top: 400, height: 20 }]), { left: 50, top: 404, height: 16 })
+  ed.parentElement = {
+    nodeType: 1, nodeName: 'DIV', currentCSSZoom: 1.5,
+    getBoundingClientRect: () => ({ left: 20, top: 410, right: 620, bottom: 500, width: 600, height: 90 }),
+  }
+  assert.deepEqual(resolve(text, [{ left: 50, top: 400, height: 20 }]), { left: 50, top: 413, height: 7 })
+})
+
 test('resolveContentEditableCaretBox clips caret to ancestor scroll viewport so it never floats outside composer', () => {
   const scrollWrapper = {
     nodeType: 1,
