@@ -362,7 +362,9 @@ test('2. Steam root validation rejects ADS, UNC, URL schemes, traversal, sensiti
 })
 
 test('3. detectSteamEnvironment resolves registry, VDF libraries, 431960 workshop root, and wallpaper64/32.exe', async (t) => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-we-detect-'))
+  // Steam validation resolves real paths. Use the same spelling for the
+  // fixture so TEMP aliases and Windows short names stay inside its boundary.
+  const tmpDir = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'prism-we-detect-'))
   try {
     const steamPrimary = path.join(tmpDir, 'SteamPrimary')
     const steamLibD = path.join(tmpDir, 'SteamLibD')
