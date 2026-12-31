@@ -86,9 +86,10 @@ function parseSseEvents(raw) {
   return events
 }
 
-test('AI rewriting requires an explicit opt-in, including for existing configurations', () => {
-  assert.equal(DEFAULT_CONFIG.promptEnhancerMode, 'local')
-  assert.equal(normalizeConfig({ promptEnhancer: true }).promptEnhancerMode, 'local')
+test('New and legacy profiles start in AI mode and keep explicit engine choices', () => {
+  assert.equal(DEFAULT_CONFIG.promptEnhancerMode, 'ai')
+  assert.equal(normalizeConfig({ promptEnhancer: true }).promptEnhancerMode, 'ai')
+  assert.equal(normalizeConfig({ promptEnhancerMode: 'local' }).promptEnhancerMode, 'local')
   assert.equal(normalizeConfig({ promptEnhancerMode: 'ai' }).promptEnhancerMode, 'ai')
 })
 

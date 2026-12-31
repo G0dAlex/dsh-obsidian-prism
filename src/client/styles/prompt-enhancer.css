@@ -241,6 +241,7 @@
 .op-pe-menu {
   position: absolute;
   pointer-events: auto;
+  width: max-content;
   min-width: 168px;
   padding: 5px;
   contain: layout style;
@@ -268,6 +269,13 @@ html[data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) .op-pe-toast 
   right: 0;
   bottom: calc(100% + 10px);
   transform-origin: right bottom;
+}
+
+.op-pe-root[data-pe-dock="right"] .op-pe-menu[data-pe-side] {
+  left: calc(100% + 6px);
+  right: auto;
+  bottom: 16px;
+  transform-origin: left bottom;
 }
 
 .op-pe-root[data-pe-dock="top"] .op-pe-menu {
@@ -365,11 +373,20 @@ html[data-dsh-prism-glass="1"]:not([data-dsh-prism-ext-glass="1"]) .op-pe-toast 
   bottom: calc(100% + 36px);
 }
 
-.op-pe-toast[data-pe-streaming="1"] {
-  max-height: min(9em, 30vh);
+[data-op-pe-previewing="1"] {
+  --op-pe-stream-height: 0px;
+  opacity: 0 !important;
+  min-height: var(--op-pe-stream-height) !important;
+}
+
+.op-pe-stream {
+  position: absolute;
+  box-sizing: border-box;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   overflow: hidden;
   pointer-events: none;
+  user-select: none;
 }
 
 .op-pe-toast {
