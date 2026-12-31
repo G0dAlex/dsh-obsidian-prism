@@ -361,7 +361,7 @@ test('2. Steam root validation rejects ADS, UNC, URL schemes, traversal, sensiti
   }
 })
 
-test('3. detectSteamEnvironment resolves registry, VDF libraries, 431960 workshop root, and wallpaper64/32.exe', async () => {
+test('3. detectSteamEnvironment resolves registry, VDF libraries, 431960 workshop root, and wallpaper64/32.exe', async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-we-detect-'))
   try {
     const steamPrimary = path.join(tmpDir, 'SteamPrimary')
@@ -390,6 +390,15 @@ test('3. detectSteamEnvironment resolves registry, VDF libraries, 431960 worksho
       }
     }
 
+    // Registry discovery also probes standard Steam locations. Keep real
+    // libraries out of this fixture even on machines with Wallpaper Engine.
+    const { lstatSync } = fs
+    t.mock.method(fs, 'lstatSync', (file, ...args) => {
+      if (!path.resolve(file).startsWith(tmpDir + path.sep)) {
+        throw Object.assign(new Error('Outside Steam fixture'), { code: 'ENOENT' })
+      }
+      return lstatSync(file, ...args)
+    })
     const res1 = await detectSteamEnvironment({ platform: 'win32', execFileImpl: mockExecFile, env: {} })
     const expectedWorkshop = typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native(workshopDir) : fs.realpathSync(workshopDir)
     assert.equal(res1.steamDetectedRoot, expectedWorkshop)
