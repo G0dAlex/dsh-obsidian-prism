@@ -36,6 +36,18 @@ function scGetRect(node) {
   }
 }
 
+function scCharacterRect(ed, text, offset) {
+  if (typeof ed.ownerDocument?.createRange !== 'function') return null
+  try {
+    const probe = ed.ownerDocument.createRange()
+    probe.setStart(text, offset)
+    probe.setEnd(text, offset + 1)
+    return scGetRect(probe)
+  } catch {
+    return null
+  }
+}
+
 const SC_CLIP_OVERFLOW_RE = /(hidden|auto|scroll|clip|overlay)/i
 const SC_CLIP_CONTAIN_RE = /(paint|strict|content)/i
 
@@ -48,10 +60,11 @@ function scVisibleClipRect(el, elRect, getStyleFn) {
 
   const ownCs = getStyleFn ? getStyleFn(el) : null
   if (ownCs) {
-    left += parseFloat(ownCs.borderLeftWidth) || 0
-    top += parseFloat(ownCs.borderTopWidth) || 0
-    right -= parseFloat(ownCs.borderRightWidth) || 0
-    bottom -= parseFloat(ownCs.borderBottomWidth) || 0
+    const zoom = el.currentCSSZoom || 1
+    left += (parseFloat(ownCs.borderLeftWidth) || 0) * zoom
+    top += (parseFloat(ownCs.borderTopWidth) || 0) * zoom
+    right -= (parseFloat(ownCs.borderRightWidth) || 0) * zoom
+    bottom -= (parseFloat(ownCs.borderBottomWidth) || 0) * zoom
   }
 
   let cur = el && el.parentElement
@@ -71,13 +84,14 @@ function scVisibleClipRect(el, elRect, getStyleFn) {
       if (clipsX || clipsY) {
         const cr = scGetRect(cur)
         if (cr && cr.width > 0 && cr.height > 0) {
+          const zoom = cur.currentCSSZoom || 1
           if (clipsX) {
-            left = Math.max(left, cr.left + (parseFloat(cs.borderLeftWidth) || 0))
-            right = Math.min(right, cr.right - (parseFloat(cs.borderRightWidth) || 0))
+            left = Math.max(left, cr.left + (parseFloat(cs.borderLeftWidth) || 0) * zoom)
+            right = Math.min(right, cr.right - (parseFloat(cs.borderRightWidth) || 0) * zoom)
           }
           if (clipsY) {
-            top = Math.max(top, cr.top + (parseFloat(cs.borderTopWidth) || 0))
-            bottom = Math.min(bottom, cr.bottom - (parseFloat(cs.borderBottomWidth) || 0))
+            top = Math.max(top, cr.top + (parseFloat(cs.borderTopWidth) || 0) * zoom)
+            bottom = Math.min(bottom, cr.bottom - (parseFloat(cs.borderBottomWidth) || 0) * zoom)
           }
         }
       }
@@ -100,7 +114,10 @@ function scVisibleClipRect(el, elRect, getStyleFn) {
 }
 
 function scClampToClip(left, top, rawH, defaultH, clip) {
-  const h = Math.max(15, Math.min(24, Math.round(rawH || defaultH)))
+  const measured = rawH || defaultH
+  const h = Math.max(15, Math.min(24, Math.round(measured)))
+  // Keep the glyph midpoint when limiting the caret height. Clip only after centering.
+  top += (measured - h) / 2
   if (!clip) return { left, top, height: h }
   if (clip.empty) return null
   if (left < clip.left - 2 || left > clip.right + 2) return null
@@ -111,6 +128,10 @@ function scClampToClip(left, top, rawH, defaultH, clip) {
   return { left, top: visTop, height: visH }
 }
 
+function scContentLeft(rect, style, zoom) {
+  return rect.left + ((parseFloat(style?.borderLeftWidth) || 0) + (parseFloat(style?.paddingLeft) || 0)) * zoom
+}
+
 function scBlockLeft(container, ed, edRect, getStyleFn) {
   let cur = container && container.nodeType === 1 ? container : container?.parentElement || container?.parentNode
   while (cur && cur !== ed && cur.nodeType === 1) {
@@ -118,14 +139,14 @@ function scBlockLeft(container, ed, edRect, getStyleFn) {
       const br = scGetRect(cur)
       if (br && (br.left > 0 || br.top > 0)) {
         const bcs = getStyleFn ? getStyleFn(cur) : null
-        return br.left + (parseFloat(bcs?.paddingLeft) || 0)
+        return scContentLeft(br, bcs, cur.currentCSSZoom || 1)
       }
       break
     }
     cur = cur.parentElement || cur.parentNode
   }
   const ecs = getStyleFn ? getStyleFn(ed) : null
-  return (edRect ? edRect.left : 0) + (parseFloat(ecs?.paddingLeft) || 8)
+  return scContentLeft(edRect, ecs, ed.currentCSSZoom || 1)
 }
 
 /**
@@ -145,8 +166,9 @@ export function resolveContentEditableCaretBox(ed, sel, getStyleFn) {
   const edRect = scGetRect(ed) || { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }
   const cs = getStyleFn ? getStyleFn(ed) : null
   const fs = parseFloat(cs?.fontSize) || 14
-  const lineHeight = parseFloat(cs?.lineHeight) || Math.round(fs * 1.45)
-  const defaultH = Math.max(15, Math.min(24, Math.round(fs * 1.28)))
+  const zoom = ed.currentCSSZoom || 1
+  const lineHeight = (parseFloat(cs?.lineHeight) || Math.round(fs * 1.45)) * zoom
+  const defaultH = Math.max(15, Math.min(24, Math.round(fs * 1.28 * zoom)))
   const clip = scVisibleClipRect(ed, edRect, getStyleFn)
 
   const rects = typeof range.getClientRects === 'function' ? range.getClientRects() : null
@@ -201,20 +223,17 @@ export function resolveContentEditableCaretBox(ed, sel, getStyleFn) {
     }
   }
 
-  // 2. Text node ending with `\n` (`pre-wrap` soft break where Chromium reports line 1 rect)
-  if (sc && sc.nodeType === 3 && so > 0 && typeof sc.data === 'string' && sc.data.charCodeAt(so - 1) === 10) {
-    if (scIsValidRect(r0)) {
-      let stuckOnPrevLine = true
-      if (so >= 2 && typeof ed.ownerDocument?.createRange === 'function') {
-        try {
-          const probe = ed.ownerDocument.createRange()
-          probe.setStart(sc, so - 2)
-          probe.setEnd(sc, so - 1)
-          const pr = scGetRect(probe)
-          if (scIsValidRect(pr) && r0.top > pr.top + 2) stuckOnPrevLine = false
-        } catch { /* ignore */ }
-      }
-      if (stuckOnPrevLine) {
+  // 2. Chromium can split a pre-wrap break into adjacent newline text nodes.
+  // A collapsed range before the sentinel can be empty even though the glyph has a rect.
+  if (sc?.nodeType === 3 && typeof sc.data === 'string') {
+    if (!scIsValidRect(r0) && sc.data.charCodeAt(so) === 10) {
+      const newline = scCharacterRect(ed, sc, so)
+      if (scIsValidRect(newline)) return clampBox(newline.left, newline.top, newline.height)
+    }
+    if (so > 0 && sc.data.charCodeAt(so - 1) === 10 && scIsValidRect(r0)) {
+      // Measure the break itself, including when it is the only character in its node.
+      const prev = scCharacterRect(ed, sc, so - 1)
+      if (!scIsValidRect(prev) || r0.top <= prev.top + 2) {
         const left = scBlockLeft(sc, ed, edRect, getStyleFn)
         const step = Math.max(r0.height || 0, lineHeight)
         return clampBox(left, r0.top + step, r0.height || defaultH)
@@ -227,23 +246,17 @@ export function resolveContentEditableCaretBox(ed, sel, getStyleFn) {
     return clampBox(r0.left, r0.top, r0.height)
   }
 
-  // 4. Empty block / paragraph fallback (uses actual block `sc` rect instead of jumping to Line 1!)
-  if (scIsEl && sc !== ed) {
-    const sr = scGetRect(sc)
-    if (sr && (sr.left > 0 || sr.top > 0)) {
-      const scs = getStyleFn ? getStyleFn(sc) : null
-      const padL = parseFloat(scs?.paddingLeft) || 0
-      const padT = parseFloat(scs?.paddingTop) || 0
-      return clampBox(sr.left + padL, sr.top + padT, Math.min(defaultH, sr.height || defaultH))
-    }
-  }
-
-  // 5. Completely empty editor fallback
-  return clampBox(
-    edRect.left + (parseFloat(cs?.paddingLeft) || 8),
-    edRect.top + (parseFloat(cs?.paddingTop) || 8),
-    defaultH,
-  )
+  // 4. Empty Lexical ranges have no glyph rect. The placeholder shares the first
+  // line of the content box, even when the editor is taller or the hint wraps.
+  const blockRect = scIsEl && sc !== ed ? scGetRect(sc) : null
+  const block = blockRect && (blockRect.width || blockRect.height) ? sc : ed
+  const rect = block === ed ? edRect : blockRect
+  const style = block === ed || !getStyleFn ? cs : getStyleFn(block)
+  const scale = block.currentCSSZoom || zoom
+  const firstLine = parseFloat(style?.lineHeight) * scale || lineHeight
+  const inset = (parseFloat(style?.borderTopWidth) || 0) + (parseFloat(style?.paddingTop) || 0)
+  const top = rect.top + inset * scale + (firstLine - defaultH) / 2
+  return clampBox(scContentLeft(rect, style, scale), top, defaultH)
 }
 
 export function createSmoothCaretController(store) {
